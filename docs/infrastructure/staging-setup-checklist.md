@@ -1,16 +1,21 @@
 # Fly staging twin: owner setup checklist
 
-*Prepared 2026-12-05 against `main` at `3bf5600`. This is an ordering aid
-for the owner, not a new procedure. It sequences steps that are already
+*Prepared 2026-12-05 against `main` at `ecf44c4`. This is an ordering aid
+for the owner, not a new procedure. It puts in order steps that are already
 written in [the Fly runbook](fly-deployment.md):
 [§3a](fly-deployment.md#3a-staging-rehearsal--before-the-permanent-world-begins),
 ["Participation notice and adult confirmation"](fly-deployment.md#participation-notice-and-adult-confirmation),
 ["Approved live controlled text"](fly-deployment.md#approved-live-controlled-text)
-and [§8](fly-deployment.md#8-launch-window). It also follows owner decisions
+and [§8](fly-deployment.md#8-launch-window). It also draws on
+[the backup bucket guide](backup-bucket.md) and on owner decisions
 [O2](../roadmap/owner-decisions-2026-11-20.md#o2-fly-staging-twin-and-check-key),
+[O5](../roadmap/owner-decisions-2026-11-20.md#o5-call-and-cap-integers-item-29),
+[O7](../roadmap/owner-decisions-2026-11-20.md#o7-backup-bucket-lifecycle-and-the-delete-lock-items-11-12),
 [O8](../roadmap/owner-decisions-2026-11-20.md#o8-people-and-dates),
-[O12](../roadmap/owner-decisions-2026-11-20.md#o12-deploy-time-steps-on-the-twin)
-and [O13](../roadmap/owner-decisions-2026-11-20.md#o13-operator-rehearsals).
+[O12](../roadmap/owner-decisions-2026-11-20.md#o12-deploy-time-steps-on-the-twin),
+[O13](../roadmap/owner-decisions-2026-11-20.md#o13-operator-rehearsals),
+[O14](../roadmap/owner-decisions-2026-11-20.md#o14-observability-and-alerts-items-11-13)
+and [O17](../roadmap/owner-decisions-2026-11-20.md#o17-recruiting-admission-and-the-read-out).
 Where this list and the runbook differ, the runbook governs. No Fly, GitHub
 environment or provider state was checked when this was written. The staging
 deploy workflow had never run, and the backup job's secrets were unset.
@@ -22,12 +27,17 @@ backwards:
 
 | By | Phase |
 |---|---|
-| Sun 6 Dec | A–B: account, app, token, first all-off deploy, check key |
-| Mon 7 Dec | C: notice and community policy live; #193 merged and redeployed |
-| Tue 8 Dec | D: AI on, `ai: true` confirmed |
-| Wed 9 Dec | E: rehearsals; tester keys minted |
+| Sun 6 Dec | A–B: account, app, token, first all-off deploy, check key, Sentry |
+| Mon 7 Dec | C: off-host backups, dispatcher, heartbeat and alerts running |
+| Mon 7 Dec | D: notice and community policy live |
+| Tue 8 Dec | E: AI on, caps set, `ai: true` confirmed |
+| Wed 9 Dec | F: rehearsals, admission evidence, then tester keys |
 
-Phases A and B need no pull request to merge first.
+Phases A and B need no pull request to merge first. Phase F needs #189 (G3)
+merged and deployed. F is a full day of work, so start any of its drills that
+don't need G3 as soon as E is done. Phase C should start by 7 December: the
+14 December read-out's world-status default needs a downloaded backup restored
+and seven days of validated snapshots (O17).
 
 ---
 
@@ -51,7 +61,7 @@ Phases A and B need no pull request to merge first.
   - **Never** store it as a repository secret.
   - **Never** use an org token or `fly auth token` instead.
 
-## B. First deploy, all-off (O2 steps 4–5)
+## B. First deploy, all-off (O2 steps 4–5, O14)
 
 Run from your terminal, on an up-to-date `main` checkout.
 
@@ -77,26 +87,71 @@ Run from your terminal, on an up-to-date `main` checkout.
   curl -i https://enfolded-staging.fly.dev/world
   ```
   Expect `ok` from the first and a 403 from the second.
-- [ ] Optional: Sentry.
+- [ ] Sentry, which O14 adopts for the twin. Skipping it needs a recorded
+  decision, and the notice then leaves out the Sentry line.
   1. Run `fly secrets set -a enfolded-staging SENTRY_ENVIRONMENT=staging`.
   2. Check that `printenv SENTRY_ENVIRONMENT` on the machine prints `staging`.
   3. Only then set `SENTRY_DSN`.
-- [ ] Tell Claude Code the deployed commit, so it can open the F2 evidence record.
 
-## C. Notice and community policy (O6, O12 steps 1–6)
+## C. Off-host backups and alerts (O7, O14, G4)
+
+O7 lets the twin run without off-host backup only while chat and Report are
+off. This watch runs with them on. #193's notice tells testers that backups are
+kept in a private bucket, and its teardown needs a validated twin snapshot.
+O17 holds invitations until you confirm the world's recovery status. So this
+phase comes before any tester key. Follow the
+[backup bucket rehearsal checklist](backup-bucket.md#rehearsal-checklist).
+The key points:
+
+- [ ] The R2 bucket, its Object Read & Write token, the 7-day lock and the
+  37-day lifecycle rule on `offhost/` ([O7](../roadmap/owner-decisions-2026-11-20.md#o7-backup-bucket-lifecycle-and-the-delete-lock-items-11-12)).
+- [ ] The GitHub `backup` environment: deployment branches `main` only, and
+  administrator bypass off.
+- [ ] Its environment secrets:
+  - `BACKUP_FLY_SSH_TOKEN`;
+  - `ENFOLDED_BACKUP_S3_ACCESS_KEY_ID` and `ENFOLDED_BACKUP_S3_SECRET_ACCESS_KEY`;
+  - `ENFOLDED_BACKUP_S3_BUCKET` and `ENFOLDED_BACKUP_S3_ENDPOINT`;
+  - the read-only list pair. Set both list secrets or neither; one alone fails
+    the gate.
+
+  Then delete any repository copies of those names and of `FLY_API_TOKEN`.
+- [ ] The backup Fly token is an SSH token, not a deploy token:
+  ```bash
+  fly tokens create ssh -a enfolded-staging --expiry 720h
+  ```
+  It can add a WireGuard peer that reaches every app in the Fly organization.
+  Decide whether that reach is acceptable ([Fly token](backup-bucket.md#fly-token)).
+- [ ] Repository variables: `ENFOLDED_BACKUP_APP=enfolded-staging` and
+  `ENFOLDED_BACKUP_S3_REGION=auto`. Left unset, the app variable backs up
+  `enfolded-beta`.
+- [ ] One manual dispatch of "Off-host backup" from `main` stores a validated
+  snapshot. Check it:
+  ```bash
+  python scripts/backup_health.py --app enfolded-staging
+  ```
+  It must exit 0. Only then set `ENFOLDED_BACKUP_REQUIRED=true`.
+- [ ] The dispatcher and the heartbeat monitor, on two separate hosts
+  ([backup dispatch](backup-dispatch.md)). Set the heartbeat URL as the
+  environment secret `ENFOLDED_BACKUP_HEARTBEAT_URL`.
+- [ ] The `/guide` uptime check and the voice-health alert, sent to the project
+  address with the second operator copied (O14).
+
+## D. Notice and community policy (O6, O12 steps 1–6)
 
 **Needs:** #193 (C2), merged on 2026-12-05 as `ecf44c4`. It carries the notice
 template and the watch community-policy template. Redeploy through the
 **Deploy staging** workflow (Actions → Deploy staging → Run workflow, on `main`).
 
-Your values (each one a single line; never copy a placeholder into a secret):
+Your values (never copy a placeholder into a secret):
 - [ ] **Contact address:** the project address you read daily.
-- [ ] **Twin destroy date:** 17 Dec (seven days after a 10 Dec last session),
-  or 18 Dec if the 11 Dec spare day is used.
+- [ ] **Twin destroy date:** seven days after the last session. With sessions
+  on 10 and 11 December that is **18 December**. It is 17 December only if no
+  session runs on the 11th. An open or acknowledged report extends it.
 - [ ] **Research-record deletion date.**
 - [ ] **Data-use sentence:** from your signed data-use note. It names the
-  provider and says tester text is not used for training. Add the Sentry line
-  only if you enabled Sentry.
+  provider and says tester text is not used for training.
+- [ ] **Sentry line:** required, since Sentry is on (O14). #193's template
+  has a draft.
 
 Steps:
 - [ ] Fill the community policy from the
@@ -108,16 +163,21 @@ Steps:
   ```
 - [ ] Put it on the volume: `fly ssh sftp shell -a enfolded-staging`, then
   `put` it to `/data/community-policy.json`.
-- [ ] Set the notice and policy secrets in one command, so there is one restart:
+- [ ] Set the notice and policy secrets in one command, so there is one restart.
+  Each value must be a single line: join the wrapped template lines. #193's
+  text contains apostrophes ("the facilitator's research notes"), which end
+  a single-quoted value. So wrap each value in double quotes, and make sure the
+  text has no `$`, backtick, `"` or `\`.
   ```bash
-  fly secrets set -a enfolded-staging NESTED_WORLDS_COMMUNITY_POLICY=/data/community-policy.json NESTED_WORLDS_TEST_CONTACT='<contact>' NESTED_WORLDS_TEST_RETENTION='<retention statement>' NESTED_WORLDS_TEST_DATA_USE='<data-use sentence>'
+  fly secrets set -a enfolded-staging NESTED_WORLDS_COMMUNITY_POLICY=/data/community-policy.json NESTED_WORLDS_TEST_CONTACT="<contact>" NESTED_WORLDS_TEST_RETENTION="<retention statement>" NESTED_WORLDS_TEST_DATA_USE="<data-use and Sentry lines>"
   ```
 - [ ] Check that `GET /community` shows the expected revision, with chat and
   reports enabled, 90-day reports, your contact and the backup notice.
-- [ ] Check that `GET /participation` shows `required: true` and `ready: true`.
+- [ ] Check that `GET /participation` shows `required: true` and `ready: true`,
+  and that it serves the full contact, retention and data-use text, untruncated.
 - [ ] Open the check key's `/app?key=…` URL yourself and acknowledge the notice.
 
-## D. Turn AI on (O3, O12 steps 1–8)
+## E. Turn AI on (O3, O5, O12 steps 1–8)
 
 **Needs, before any paid call:**
 - [ ] The data-use note for the provider, signed.
@@ -136,59 +196,103 @@ Steps:
 - [ ] `put` the policy file to `/data/model-policy.json`.
 - [ ] One `fly secrets set` with:
   - the policy path;
-  - all four `*_PROVIDER=openai_compatible`;
+  - all five providers set to `openai_compatible`: `NESTED_WORLDS_PROVIDER`,
+    and the node, inhabitant, intent and moderation `*_PROVIDER` variables;
   - all four `*_MODEL` ids;
   - the base URL, API key, `STRUCTURED_OUTPUTS=1`, `SEND_STORE_FALSE=1`,
-    the timeout and the reasoning effort;
-  - the watch call caps, each with its legacy twin
-    (["Watch call caps"](../development/model-policy.md#watch-call-caps)).
+    the timeout and the reasoning effort.
 
   Use the runbook's block ("Approved live controlled text") as the template.
   Kill switches stay at 1 for this restart. Never `printenv` the key.
+- [ ] O5's call caps, all `NESTED_WORLDS_`-prefixed. Set them in one
+  `fly secrets set` before any tester is admitted. Only the voice pairs have a
+  legacy twin; set both names to the same value
+  (["Watch call caps"](../development/model-policy.md#watch-call-caps)).
+
+  | Secret | Value |
+  |---|---|
+  | `VOICE_DAILY_CALLS` and `ANTHROPIC_DAILY_CALLS` | 1000 |
+  | `VOICE_DAILY_CALLS_PER_USER` and `ANTHROPIC_DAILY_CALLS_PER_USER` | 150 |
+  | `MODERATION_DAILY_CALLS` | 2000 |
+  | `MODERATION_DAILY_CALLS_PER_USER` | **120** |
+  | `MODEL_ACTIONS_PER_USER` | 200 |
+
+  Left unset, the per-user moderation cap is 60. Since C1, every shared Speak,
+  Ideas and profile line is a classify call, so a long session would reach it.
 - [ ] Set `NESTED_WORLDS_DISABLE_AI=0`. Keep `NESTED_WORLDS_REQUIRE_MODEL_POLICY=1`
   and `NESTED_WORLDS_DISABLE_IMAGES=1`.
-- [ ] On the machine, check that `printenv NESTED_WORLDS_DISABLE_AI` prints `0`,
-  and that `python main.py models` shows the controlled routes.
+- [ ] Check on the machine:
+  - `printenv NESTED_WORLDS_DISABLE_AI` prints `0`;
+  - `python main.py models` shows the controlled routes;
+  - `python main.py voice-health` passes.
 - [ ] Run the speak check with the check key. It must print `"ai": true`.
   A failed grep is a stop, not a pass. Send it to the place name that
   `GET /world` returns, not the label the panel shows: `/speak` answers a
   panel label with 404.
 - [ ] Revoke the check key. If you need another later, use a new name such
   as `Stagingcheck2`; a revoked name stays taken.
+- [ ] Tell Claude Code the deployed commit, so it can open the F2 evidence
+  record (selected-commit evidence and the installed-wheel smoke).
 
-## E. Rehearsals and testers (O13, O8, O17)
+## F. Rehearsals, admission and testers (O13, O8, O17)
 
-**Needs:** #189 (G3) merged, for the live probes.
+**Needs:** #189 (G3) merged. Then redeploy through **Deploy staging** so the
+machine has `scripts/live_route_probe.py`, and tell Claude Code the new
+deployed commit for the F2 record.
 
-- [ ] Mint one rehearsal key, plus three for the capacity check, from your
-  terminal. Put the three in a private file outside the checkout. Acknowledge
-  the notice with each one.
-- [ ] G3 probes: `--case success`, `hold`, `quiet`, `identity`. Use the runbook
-  §8 command. Put the one-word rehearsal key, not the revoked check key, in
-  the key file the command reads (`/tmp/check-key` on the machine). Remove
-  that file afterwards.
+Commands that act on the world run on the machine, as
+`fly ssh console -a enfolded-staging -C "python …"`. Only `ws_soak.py` runs
+from your checkout.
+
+- [ ] Name the second operator before the drills. The escalation drill needs
+  them, and O8 and O17 want them named before any recruiting.
+- [ ] Mint one one-word rehearsal key, plus three for the capacity check, from
+  your terminal. Put the three in a private file outside the checkout.
+  Acknowledge the notice with each one.
+- [ ] G3 probes, using the runbook §8 command. Put the one-word rehearsal key,
+  not the revoked check key, in the key file the command reads
+  (`/tmp/check-key` on the machine), and remove that file afterwards. Each case
+  needs its own server state first, and each change is a `fly secrets set`
+  with a restart:
+  - **success:** routes approved, allowances unspent;
+  - **hold:** the kill switch on, a spent classify or model-action cap, or a
+    spent dollar ceiling;
+  - **quiet:** only the voice cap spent;
+  - **identity:** the kill switch on.
+
+  Restore O5's values and `NESTED_WORLDS_DISABLE_AI=0` afterwards.
+- [ ] The single-grader rubric run, on your workstation and not against the
+  twin ([model-policy guide](../development/model-policy.md#single-grader-live-rubric-run)).
 - [ ] Capacity check:
   ```bash
   .venv/bin/python scripts/ws_soak.py --url https://enfolded-staging.fly.dev --clients 3 --keys-file <file>
   ```
-- [ ] Drills:
+- [ ] Drills, on the machine where they are commands:
   - block and unblock;
   - sanction suspend and lift;
   - `python main.py redact`;
   - the urgent escalation with your second operator;
-  - the report queue checks: `report list` and `report list --state acknowledged`;
+  - the report queue checks, `python main.py report list` and
+    `python main.py report list --state acknowledged`;
   - `fly machine stop` and restart;
   - `python scripts/beta_metrics.py --days 1`;
   - confirm the 18+ question appears.
-- [ ] Revoke all rehearsal keys.
+- [ ] Revoke all rehearsal keys. Log every rehearsal with its date in the
+  private record.
+- [ ] O17's admission evidence, each item dated against the deployed commit:
+  - C1, C2, G1, G4, X2 and L5 merged and deployed;
+  - O12's checks and the F2 record;
+  - O5's caps set;
+  - G3's probes passed;
+  - every O13 rehearsal logged;
+  - protocol 2's pre-recruitment record written;
+  - the world's recovery status confirmed (phase C).
 - [ ] Record ADR-035 acceptance. It is needed before any tester URL is sent.
-- [ ] Second operator named. Testers confirmed.
+- [ ] Testers confirmed.
 - [ ] Mint one key per tester. Send each URL privately to its tester only:
   never in an issue, a PR, a chat channel or a CI log.
 
-## Not needed for the watch, but due before the cohort
+## Due before the cohort, not the watch
 
-- **Off-host backups.** Create the `backup` environment (main-only) and its
-  secrets: the Fly SSH token and the six R2 values. Delete any repository
-  copies of those secrets.
-- **Hosted restore rehearsal (P4)** and **timed rollback (F4)**. Both run on this twin.
+- **Hosted restore rehearsal (P4)** and **timed rollback (F4)**. Both run on
+  this twin. P4 is also what the read-out's world-status default needs.
