@@ -85,8 +85,8 @@ Run from your terminal, on an up-to-date `main` checkout.
 
 ## C. Notice and community policy (O6, O12 steps 1–6)
 
-**Needs:** #193 (C2) merged. It carries the notice template and the watch
-community-policy template. After merging it, redeploy through the
+**Needs:** #193 (C2), merged on 2026-12-05 as `ecf44c4`. It carries the notice
+template and the watch community-policy template. Redeploy through the
 **Deploy staging** workflow (Actions → Deploy staging → Run workflow, on `main`).
 
 Your values (each one a single line; never copy a placeholder into a secret):
@@ -99,9 +99,9 @@ Your values (each one a single line; never copy a placeholder into a secret):
   only if you enabled Sentry.
 
 Steps:
-- [ ] Fill the community policy from the watch template in
-  [the community reporting guide](../development/community-reporting.md).
-  The template arrives with #193 (C2).
+- [ ] Fill the community policy from the
+  [watch policy template](../development/community-reporting.md#watch-policy-template),
+  merged with #193 (C2).
   Then check it offline:
   ```bash
   python main.py community-policy --check --policy <file>
