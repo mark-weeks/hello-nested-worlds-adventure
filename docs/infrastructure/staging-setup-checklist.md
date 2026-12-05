@@ -150,7 +150,9 @@ Steps:
 - [ ] On the machine, check that `printenv NESTED_WORLDS_DISABLE_AI` prints `0`,
   and that `python main.py models` shows the controlled routes.
 - [ ] Run the speak check with the check key. It must print `"ai": true`.
-  A failed grep is a stop, not a pass.
+  A failed grep is a stop, not a pass. Send it to the place name that
+  `GET /world` returns, not the label the panel shows: `/speak` answers a
+  panel label with 404.
 - [ ] Revoke the check key. If you need another later, use a new name such
   as `Stagingcheck2`; a revoked name stays taken.
 
@@ -162,7 +164,9 @@ Steps:
   terminal. Put the three in a private file outside the checkout. Acknowledge
   the notice with each one.
 - [ ] G3 probes: `--case success`, `hold`, `quiet`, `identity`. Use the runbook
-  §8 command, with the key file at `/tmp/check-key` on the machine.
+  §8 command. Put the one-word rehearsal key, not the revoked check key, in
+  the key file the command reads (`/tmp/check-key` on the machine). Remove
+  that file afterwards.
 - [ ] Capacity check:
   ```bash
   .venv/bin/python scripts/ws_soak.py --url https://enfolded-staging.fly.dev --clients 3 --keys-file <file>
