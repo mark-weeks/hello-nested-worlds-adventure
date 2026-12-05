@@ -1104,7 +1104,12 @@ Take what the research record needs before this point (the
    [bucket runbook](backup-bucket.md#retiring-the-twins-backup-schedule)).
    Stopping the outside dispatcher is not enough: `backup.yml` also runs on
    its own cron at :17 and :47 each hour, and with
-   `ENFOLDED_BACKUP_REQUIRED=true` every later run fails.
+   `ENFOLDED_BACKUP_REQUIRED=true` every later run fails. First take the
+   final snapshot, so the off-host copy covers the last sessions: dispatch
+   the "Off-host backup" workflow once from `main`, wait for that run to
+   finish, and confirm that `python scripts/backup_health.py --app
+   enfolded-staging` reports a validated snapshot stamped after the last
+   session. Then:
    1. Stop the external dispatcher.
    2. Disable the "Off-host backup" workflow (Actions → Off-host backup →
       Disable workflow, or `gh workflow disable backup.yml`). Disabling does

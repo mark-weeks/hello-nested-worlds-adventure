@@ -545,7 +545,9 @@ A tester's request to delete their chat, or to leave, is handled with
    evidence, and no tool moves a case elsewhere. Then follow the runbook's
    [Teardown before launch](../infrastructure/fly-deployment.md#teardown-before-launch)
    in its order:
-   1. retire the twin's backup schedule after its final snapshot (stop the
+   1. take a final snapshot (one manual dispatch of the "Off-host backup"
+      workflow, confirmed as a validated object), then retire the twin's
+      backup schedule (stop the
       external dispatcher, disable the "Off-host backup" workflow and wait
       until no run is queued or in progress, delete the
       `ENFOLDED_BACKUP_REQUIRED` and `ENFOLDED_BACKUP_APP` variables, revoke
@@ -587,7 +589,8 @@ Open with protocol 2's explanation
 (`docs/evaluation/2026-09-12-pilot-protocol.md:49-51`), then say:
 
 - "This world is temporary. This world will be destroyed on <the twin's
-  destroy date>, later only if a report is still open then. The research
+  destroy date>, later only if a report is still open or acknowledged
+  then. The research
   team keeps a restricted copy of the world: your name, your gameplay, your
   exchanges with places and inhabitants, Ideas you submit and any profile
   you publish, but not your private chat, reports, journal notes or
