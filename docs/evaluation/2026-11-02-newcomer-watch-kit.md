@@ -560,7 +560,8 @@ A tester's request to delete their chat, or to leave, is handled with
       provider key;
    4. once the 7-day bucket lock allows it, remove the twin's off-host
       snapshots by hand with `scripts/backup_store.py delete-before`, then
-      `delete` for the newest one.
+      `delete` for the newest snapshot and for its `.ready` marker (the
+      runbook's two `delete` lines).
 
    Step 4 deletes objects by key. It is not erasure, and no deletion date is
    promised for backup copies until the bucket's erasure check is recorded
@@ -586,9 +587,14 @@ Open with protocol 2's explanation
 (`docs/evaluation/2026-09-12-pilot-protocol.md:49-51`), then say:
 
 - "This world is temporary. This world will be destroyed on <the twin's
-  destroy date>, later only if a report is still open then. What the
-  research team keeps from this session will be deleted on <the research
-  record's deletion date>." Protocol 2 requires this
+  destroy date>, later only if a report is still open then. The research
+  team keeps a restricted copy of the world: your name, your gameplay, your
+  exchanges with places and inhabitants, Ideas you submit and any profile
+  you publish, but not your private chat, reports, journal notes or
+  unpublished profile. We delete that copy and our notes on <the research
+  record's deletion date>. Your journal notes and unpublished profile are
+  not shown to other testers, but the operator can read them until the
+  world is destroyed." Protocol 2 requires this
   (`docs/evaluation/2026-09-12-pilot-protocol.md:18-19`). Use the dates in
   the served notice (runbook,
   ["Participation notice and adult confirmation"](../infrastructure/fly-deployment.md#participation-notice-and-adult-confirmation)).
@@ -634,7 +640,8 @@ Open with protocol 2's explanation
   there is no AI-on session to describe (item 3 in "Decide before session
   one").
 - "You can report anything that worries you with Report, beside a traveler
-  or a chat line. Reports go privately to the operator."
+  or a chat line. Reports are private: the owner and the designated second
+  operator can read them."
 - "Participation and observation are voluntary."
 
 Then follow script steps 1 to 3

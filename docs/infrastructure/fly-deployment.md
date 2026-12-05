@@ -581,9 +581,13 @@ placeholder into a secret, and do not set these until each one is filled.
   The test contact names the facilitator, for example
   "The facilitator, Enfolded's owner: `<OWNER: contact address>`".
 - **Retention.** `NESTED_WORLDS_TEST_RETENTION`, with the destroy date from
-  O6 (seven days after the last watch session: 17 December 2026 with O8's
-  sessions, 18 December if the spare day is used, 15 December if both
-  testers sit on 8 December) and the research record's deletion date from
+  O6 (seven days after the actual last watch session). G3 (#189) had not
+  merged by 2 December, so O8 moves the first session to the 10 and
+  11 December slots: the date is 17 December 2026 if the watch ends on
+  10 December, or 18 December if it ends on 11 December. O6's 15 December
+  case, two testers both on 8 December, no longer applies. An open or
+  acknowledged report still extends the date. Add the research record's
+  deletion date from
   protocol 2's pre-recruitment record
   ([O17](../roadmap/owner-decisions-2026-11-20.md#o17-recruiting-admission-and-the-read-out)):
 
@@ -594,19 +598,39 @@ placeholder into a secret, and do not set these until each one is filled.
   > Reports are kept for 90 days from when they are made, or until the world
   > is destroyed if that comes first; an open report, and the lines it cites,
   > are kept until it is closed. Closing a report does not restart its 90
-  > days and does not delete the lines it cited. To delete your chat messages
-  > or leave the study at any time, write to `<OWNER: contact address>`. The
-  > facilitator's research notes and the record of your acknowledgement are
-  > kept privately, without your chat or reports, and deleted on
-  > `<OWNER: research record deletion date>`. Backup copies are removed when
-  > those backups are deleted, as the backup statement above says.
+  > days and does not delete the lines it cited. Reports are private: the
+  > owner and the designated second operator can read them, and so can read
+  > the chat log. Private journal notes and unpublished profile text are
+  > stored where the operator can read them. They are not shown to other
+  > testers or sent to the model provider, and they are deleted when the
+  > world is destroyed. To delete your chat messages or leave the study at
+  > any time, write to `<OWNER: contact address>`. We keep a restricted
+  > research copy of the test world. It includes your name, your recorded
+  > gameplay, your exchanges with places and inhabitants, Ideas you
+  > submitted and any profile you published. It does not include your
+  > private chat, reports, journal notes or unpublished profile text. We
+  > delete that copy, the facilitator's research notes and our record of
+  > your acknowledgement on `<OWNER: research record deletion date>`.
+  > Backup copies are removed when those backups are deleted, as the backup
+  > statement above says.
+
+  After filling it, check that the served `GET /participation` notice
+  describes both the research copy's contents and its deletion date.
 
 - **Data use.** `NESTED_WORLDS_TEST_DATA_USE` is the owner's signed data-use
   note, as its row in the table above says. For the AI-on watch it names the
   provider, `<OWNER: provider name>`, and says that tester text is sent to it
   only to run the game and is not used to train models. This template does not
-  write that sentence. O14 adds a line about error reports to Sentry (item 13);
-  that line is also the owner's.
+  write that sentence. O14 adds a line about error reports to Sentry
+  (item 13), `<OWNER: Sentry line>`. Include it only if `SENTRY_DSN` is
+  actually set on the twin; if it is unset, the notice does not mention
+  Sentry. A draft for the owner to edit, accurate for the current code
+  (`server/observability.py` sets `include_local_variables=False` and
+  `send_default_pii=False`):
+
+  > If the app fails, a brief error report may be sent to Sentry, an
+  > error-monitoring service. Those reports are configured not to include
+  > the local variables of the failing code or your IP address.
 - **Backup copies.** The policy `backup_notice` is O6's adopted wording, in
   the [watch policy template](../development/community-reporting.md#watch-policy-template).
   It covers the private bucket, which keeps copies until the operator deletes
