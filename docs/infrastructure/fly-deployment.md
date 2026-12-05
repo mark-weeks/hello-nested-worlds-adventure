@@ -1842,20 +1842,26 @@ not this restore.
       [approved live controlled text](#approved-live-controlled-text) is complete.
       Only then, on that disposable staging machine, run the authenticated
       live-voice probe. It reads the volume ledger, so it has to run there.
-      The check key file stays off that volume, at `/tmp/check-key`, and is
-      removed after the last case. Do not pass the key to `fly ssh console -C`:
-      that puts it on the local command line and in shell history. The probe
-      has no `--key` argument. It reads `--key-file` or `ENFOLDED_LIVE_ROUTE_KEY`,
-      and only one of those. From an
-      interactive `fly ssh console -a enfolded-staging` shell, write the key
-      to `/tmp/check-key` and leave the shell. Or, from `fly ssh sftp shell`,
-      `put` a local file that is not committed to `/tmp/check-key`, then delete
-      the local file. Name the disposable app. From this repository, omitting
-      `-a` selects `enfolded-beta` through `fly.toml`. If the disposable app
-      has another name, pass that name to `-a` on every case:
+      The check key file stays off that volume, at `/tmp/check-key`. Do not
+      pass the key to `fly ssh console -C`: that puts it on the local command
+      line and in shell history. The probe has no `--key` argument. It reads
+      `--key-file` or `ENFOLDED_LIVE_ROUTE_KEY`, and only one of those. A
+      rejected `--key` does not echo the value. Write the file after the
+      machine is already in the state for that case, run the case, then remove
+      the file. `fly secrets set` restarts the machine and clears `/tmp`, so a
+      file written before that restart is gone. Success needs the kill switch
+      off. The kill-switch hold and identity need it on. From an interactive
+      `fly ssh console -a enfolded-staging` shell, write the key to
+      `/tmp/check-key` and leave the shell. Or `put` a local file that is not
+      committed, with `fly ssh sftp shell -a enfolded-staging`, to
+      `/tmp/check-key`, then delete the local file. Name the disposable app.
+      From this repository, omitting `-a` selects `enfolded-beta` through
+      `fly.toml`, for console and for sftp. If the disposable app has another
+      name, pass that name to `-a` on every case:
       `fly ssh console -a enfolded-staging -C "python scripts/live_route_probe.py --url http://127.0.0.1:8080 --key-file /tmp/check-key --db /data/.nested-worlds/worlds.db --case success"`
       and the same command with `--case hold`, `--case quiet` and `--case identity`.
-      After those four cases:
+      The kill-switch drill is the hold command plus `--reservations none`.
+      After each case:
       `fly ssh console -a enfolded-staging -C "rm -f /tmp/check-key"`.
       The probe refuses any world that is not declared temporary, before it
       discovers a place. It does not acknowledge the notice. Before these
@@ -1868,21 +1874,30 @@ not this restore.
       approved routes, with allowances unspent, and the ordinary greeting
       "Hello from a traveler." classified as allowed. That line has no number.
       Hold is an unclassified shared line, the AI kill switch, a
-      spent dollar ceiling, or a spent classify or model-action cap. Quiet is
+      spent dollar ceiling, or a spent classify or model-action cap. The
+      kill-switch drill adds `--reservations none` and fails if any reservation
+      is written. The other preparations use `--case hold` without it, so a
+      settled or still-reserved moderation charge can pass. Quiet is
       only the voice cap spent, with classification still succeeding. Identity
       is the kill switch left on.
       Success is each endpoint's own contract. `/speak` and `/agent/voice`
       return HTTP 200 and `ai: true`: the shared line leaves one settled
       moderation reservation and one settled voice reservation. An Act
       free-text intention returns `accepted: true` and a receipt, with no
-      `ai` field, and one settled intent reservation. Each success run uses a
+      `ai` field, and one settled intent reservation. The intention asks the
+      membranes to slip out of phase. That sentence is not a local verb name,
+      so the interpreter has to choose the action, and the root can enact it.
+      Each success run uses a
       new Act request id, so a second run settles its own intention. Every
       row is `settled`, never `uncertain`, `anomaly` or `reserved`; accounted
       microUSD is at most the reserved amount; the usage carries the prompt,
       completion and cached-token counts; and the resolved model is one of
       that task's approved `resolved_models`. An `uncertain` row fails
       ADR-035 requirement 4. The ledger read is limited to the check key's
-      participant. Hold also requires `--db`. Speak and agent voice return
+      participant. Before an empty reservation delta can pass, the probe saves
+      and restores that key's position and requires the write to appear in
+      `--db`. A backup that still holds the credential is not an empty ledger.
+      Hold also requires `--db`. Speak and agent voice return
       HTTP 200 with the shared hold line, `held: true` and `ai: false`; Ideas
       and a published profile return 422 with their hold lines. A completed
       moderation charge must be `settled` under the same usage and model

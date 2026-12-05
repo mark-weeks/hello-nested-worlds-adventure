@@ -23,6 +23,7 @@ import pytest
 
 import persistence
 from consciousness import honesty, model_dispatch, model_policy, runtime
+from multiverse.interventions_v2 import parse_score
 from consciousness import openai_compat_provider as compat
 from server import _Handler, _ThreadedServer, guard, moderation
 from tests.test_openai_compat_provider import _Loopback, _chat_body, _stop_loopback
@@ -331,6 +332,7 @@ def _quiet_output(capsys, key=_KEY):
 
 
 def test_success_settles_each_task(stage, capsys):
+    assert parse_score(probe.INTENTION, "Multiverse") is None
     fake, _game, url = stage()
     probe.main(_argv(url, "success"))
     captured = _quiet_output(capsys)
@@ -372,8 +374,9 @@ def test_uncertain_usage_fails_requirement_4(stage, capsys):
 
 def test_hold_when_the_kill_switch_is_on(stage, capsys):
     fake, game, url = stage(extra={guard.DISABLE_AI_ENV: "1"})
-    probe.main(_argv(url, "hold"))
-    _quiet_output(capsys)
+    probe.main(_argv(url, "hold") + ["--reservations", "none"])
+    captured = _quiet_output(capsys)
+    assert '"reservations": "none"' in captured.out
     assert fake.seen == []
     held = [item for item in game.calls if item["path"] in {"/speak", "/agent/voice"}]
     assert len(held) == 2
@@ -565,6 +568,17 @@ def test_anomalous_classifier_charge_fails_a_hold(stage, capsys):
     assert any(row[1] == "anomaly" for row in _rows())
 
 
+def test_a_billed_hold_fails_the_kill_switch_expectation(stage, capsys):
+    fake, _game, url = stage(mode="held")
+    with pytest.raises(SystemExit) as caught:
+        probe.main(_argv(url, "hold") + ["--reservations", "none"])
+    assert caught.value.code == 1
+    captured = _quiet_output(capsys)
+    assert "kill-switch hold" in captured.err
+    assert {item["model"] for item in fake.seen} == {"fixture-moderation"}
+    assert _rows() and {row[0] for row in _rows()} == {"moderation"}
+
+
 def test_a_settled_undecided_verdict_still_passes_the_hold(stage, capsys):
     fake, game, url = stage(mode="held")
     probe.main(_argv(url, "hold"))
@@ -626,6 +640,25 @@ def test_another_participant_cannot_supply_or_spoil_this_call(stage, monkeypatch
         probe._assert_dispatch(db, earlier, {"intent": 1}, _KEY)
 
 
+def test_a_backup_that_still_holds_the_credential_is_not_this_run(stage, tmp_path, capsys):
+    _fake, _game, url = stage(mode="undecided")
+    copy = tmp_path / "backup.db"
+    with persistence._connection() as source, sqlite3.connect(copy) as dest:
+        source.backup(dest)
+    argv = _argv(url, "hold", db=False)
+    argv.extend(["--db", str(copy)])
+    with pytest.raises(SystemExit) as caught:
+        probe.main(argv)
+    assert caught.value.code == 1
+    captured = _quiet_output(capsys)
+    assert "did not record this run" in captured.err
+    assert "served database" in captured.err
+    assert _rows() == []
+    with sqlite3.connect(copy) as dest:
+        assert dest.execute("SELECT COUNT(*) FROM participant_credentials").fetchone()[0] == 1
+        assert dest.execute("SELECT COUNT(*) FROM model_spend_reservations").fetchone()[0] == 0
+
+
 def test_a_ledger_without_the_check_key_is_refused(stage, tmp_path, capsys):
     _fake, _game, url = stage(mode="undecided")
     copy = tmp_path / "not-the-served.db"
@@ -660,7 +693,13 @@ def test_a_command_line_key_and_two_sources_are_refused(stage, tmp_path, monkeyp
     with pytest.raises(SystemExit) as unrecognized:
         probe.main(["--url", url, "--case", "identity", "--key", "nw_not-a-flag", "--timeout", "30"])
     assert unrecognized.value.code == 2
-    capsys.readouterr()
+    rejected = capsys.readouterr()
+    assert "nw_not-a-flag" not in rejected.out + rejected.err
+    assert "no --key argument" in rejected.err
+    with pytest.raises(SystemExit) as not_a_hold:
+        probe.main(_argv(url, "identity") + ["--reservations", "none"])
+    assert not_a_hold.value.code == 1
+    assert "only the kill-switch hold" in capsys.readouterr().err
     key_file = tmp_path / "check-key"
     key_file.write_text(_KEY, encoding="utf-8")
     with pytest.raises(SystemExit) as caught:

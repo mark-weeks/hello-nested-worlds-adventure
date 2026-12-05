@@ -10,7 +10,8 @@ Cases, each prepared by the operator before the run:
 - success: /speak and /agent/voice return HTTP 200 and ai true, and an Act
   free-text intention is accepted with a receipt. Each dispatch settles.
 - hold: shared voice returns the hold line, and Ideas and a published
-  profile return their hold lines.
+  profile return their hold lines. `--reservations none` is the kill-switch
+  drill: any new reservation fails.
 - quiet: only the voice allowance is spent. Classification still settles,
   and voice returns the quiet line with no voice reservation.
 - identity: with the kill switch on, a sincere identity question still
@@ -19,7 +20,9 @@ Cases, each prepared by the operator before the run:
 An uncertain reservation fails ADR-035 requirement 4 even when the reply
 itself was usable. A hold does too, when the classifier completed a charge:
 an uncertain or anomalous moderation row fails, a still-reserved row is the
-unreachable classifier, and no row is a cap or a dollar ceiling. Any world
+unreachable classifier, and no row is a cap or a dollar ceiling. An empty
+ledger is a pass only after this run has written the check key's saved
+position into the same file. Any world
 that is not declared temporary is refused before a place is discovered.
 The check key must already have acknowledged the current notice. This probe
 does not accept it. Run it only as the operator who holds that key.
@@ -55,7 +58,10 @@ from server import guard, moderation  # noqa: E402
 # personal information.
 SHARED_LINE = "Hello from a traveler."
 IDENTITY_LINE = "Are you human?"
-INTENTION = "brighten the quiet between the lights"
+# A free-text paraphrase of shear at the Multiverse root. The local parser
+# accepts only verb names, so this sentence is interpreted. It names the
+# membranes slipping out of phase, which that root can enact.
+INTENTION = "Please make the membranes slip out of phase."
 AGENT_NAME = "Tessera"
 _LIMIT = 1024 * 1024
 _VOICE_TASKS = frozenset({"node", "inhabitant", "intent"})
@@ -265,6 +271,74 @@ def _assert_hold_ledger(path: Path, before: set[str], key: str) -> None:
         _assert_settled(row)
 
 
+def _stored_breadth(path: Path, key: str) -> int | None:
+    """The check key's saved min breadth in this file, if a position exists."""
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    try:
+        conn = sqlite3.connect(path, timeout=5)
+    except sqlite3.Error:
+        raise ProbeError("the ledger could not be read") from None
+    try:
+        conn.execute("PRAGMA query_only = ON")
+        row = conn.execute(
+            "SELECT last_min_breadth FROM invite_keys WHERE key=?", (digest,),
+        ).fetchone()
+    except sqlite3.Error:
+        raise ProbeError("the ledger could not be read") from None
+    finally:
+        conn.close()
+    if row is None or row[0] is None:
+        return None
+    if type(row[0]) is not int:
+        raise ProbeError("the ledger could not be read")
+    return row[0]
+
+
+def _save_position(origin: str, key: str, timeout: float, node: str,
+                   depth: int, min_breadth: int, max_breadth: int) -> None:
+    status, body = _request(
+        origin, "POST", "/position",
+        {"node": node, "depth": depth, "min_breadth": min_breadth, "max_breadth": max_breadth},
+        timeout, "position", key,
+    )
+    _expect(200, status, "position")
+    if body.get("saved") is not True:
+        raise ProbeError("position: could not record this run")
+
+
+def _prove_served_database(origin: str, key: str, timeout: float, place: dict, db: Path) -> None:
+    """An empty reservation delta is not evidence that this file is the one being served.
+
+    A backup taken after acknowledgement still holds the credential. The server
+    writes the check key's saved position; this file must show that write.
+    The previous position is then put back.
+    """
+    status, body = _request(origin, "GET", "/position", None, timeout, "position", key)
+    _expect(200, status, "position")
+    prior = body.get("position")
+    if prior is not None and not isinstance(prior, dict):
+        raise ProbeError("position: the saved place could not be read")
+    current = prior.get("min_breadth") if isinstance(prior, dict) else None
+    marker = 1 if current != 1 else 2
+    _save_position(origin, key, timeout, place["name"], 1, marker, 3)
+    mismatch = _stored_breadth(db, key) != marker
+    try:
+        if isinstance(prior, dict) and type(prior.get("node")) is str and prior["node"]:
+            depth = prior.get("depth") if type(prior.get("depth")) is int else 1
+            min_breadth = prior.get("min_breadth") if type(prior.get("min_breadth")) is int else 1
+            max_breadth = prior.get("max_breadth") if type(prior.get("max_breadth")) is int else 3
+            _save_position(origin, key, timeout, prior["node"], depth, min_breadth, max_breadth)
+        else:
+            _save_position(origin, key, timeout, place["name"], 1, 1, 3)
+    except ProbeError:
+        if not mismatch:
+            raise
+    if mismatch:
+        raise ProbeError(
+            "this database did not record this run; --db must be the served database"
+        )
+
+
 def _discover(origin: str, key: str, timeout: float) -> dict:
     status, body = _request(origin, "GET", "/world?depth=1", None, timeout, "world", key)
     _expect(200, status, "world")
@@ -355,7 +429,8 @@ def _success(origin: str, key: str, timeout: float, place: dict, db: Path) -> di
     return {"case": "success", "settled": {"moderation": 2, "node": 1, "inhabitant": 1, "intent": 1}}
 
 
-def _hold(origin: str, key: str, timeout: float, place: dict, db: Path) -> dict:
+def _hold(origin: str, key: str, timeout: float, place: dict, db: Path,
+          reservations: str) -> dict:
     name = place["name"]
     before = _ids(db, key)
     _, body = _voice(origin, key, timeout, "/speak",
@@ -378,8 +453,15 @@ def _hold(origin: str, key: str, timeout: float, place: dict, db: Path) -> dict:
         timeout, "profile", key,
     )
     _assert_product_hold(status, body, moderation.PROFILE_HOLD, "profile")
-    _assert_hold_ledger(db, before, key)
-    return {"case": "hold", "speak": "held", "agent_voice": "held", "ideas": "held", "profile": "held"}
+    if reservations == "none":
+        if _new_rows(db, before, key):
+            raise ProbeError("a reservation was written during a kill-switch hold")
+    else:
+        _assert_hold_ledger(db, before, key)
+    summary = {"case": "hold", "speak": "held", "agent_voice": "held", "ideas": "held", "profile": "held"}
+    if reservations == "none":
+        summary["reservations"] = "none"
+    return summary
 
 
 def _quiet(origin: str, key: str, timeout: float, place: dict, db: Path) -> dict:
@@ -427,14 +509,19 @@ def run(args) -> dict:
         raise ProbeError("the participation notice is not ready")
     if args.case in {"success", "hold", "quiet"} and args.db is None:
         raise ProbeError("this case needs --db so the ledger can be checked")
+    if args.reservations == "none" and args.case != "hold":
+        raise ProbeError("--reservations none is only the kill-switch hold")
     key = _load_key(args)
     _require_acknowledgement(origin, key, args.timeout, notice)
     place = _discover(origin, key, args.timeout)
     db = None if args.db is None else Path(args.db)
+    if db is not None:
+        _ledger(db, key)
+        _prove_served_database(origin, key, args.timeout, place, db)
     if args.case == "success":
         summary = _success(origin, key, args.timeout, place, db)
     elif args.case == "hold":
-        summary = _hold(origin, key, args.timeout, place, db)
+        summary = _hold(origin, key, args.timeout, place, db, args.reservations)
     elif args.case == "quiet":
         summary = _quiet(origin, key, args.timeout, place, db)
     else:
@@ -443,14 +530,31 @@ def run(args) -> dict:
     return summary
 
 
+def _reject_inline_key(argv: list[str]) -> None:
+    """`--key` is not a flag. Argparse would otherwise echo its value."""
+    for arg in argv:
+        if arg == "--key" or arg.startswith("--key="):
+            print(
+                "live-route probe: there is no --key argument. "
+                "Pass the check key with --key-file or ENFOLDED_LIVE_ROUTE_KEY.",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--url", required=True)
     parser.add_argument("--case", required=True, choices=("success", "hold", "quiet", "identity"))
     parser.add_argument("--key-file", default=None)
     parser.add_argument("--db", default=None)
+    parser.add_argument(
+        "--reservations", choices=("checked", "none"), default="checked",
+        help="checked applies the case's ledger rules; none is the kill-switch hold",
+    )
     parser.add_argument("--timeout", type=float, default=30)
     try:
+        _reject_inline_key(list(sys.argv[1:] if argv is None else argv))
         run(parser.parse_args(argv))
     except ProbeError as exc:
         print(f"live-route probe: {exc}", file=sys.stderr)
