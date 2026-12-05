@@ -1144,13 +1144,17 @@ Take what the research record needs before this point (the
    python scripts/backup_store.py delete-before --app enfolded-staging --before <cutoff> --dry-run
    python scripts/backup_store.py delete-before --app enfolded-staging --before <cutoff>
    python scripts/backup_store.py delete --app enfolded-staging --key <kept-key>
+   python scripts/backup_store.py delete --app enfolded-staging --key <kept-marker>
    python scripts/backup_store.py delete-before --app enfolded-staging --before <verify-at> --dry-run
    python scripts/backup_health.py --app enfolded-staging
    ```
 
    `delete-before` removes every validated and quarantine object at or
    before `<cutoff>` except the newest validated one, which it always keeps;
-   `delete` then removes that one by name. The last dry run, stamped at
+   `delete` then removes that one by name. `delete-before` also keeps that
+   snapshot's `.ready` completion marker, so the second `delete` removes it:
+   `<kept-marker>` is `<kept-key>` with `.db` replaced by `.ready`. The last
+   dry run, stamped at
    `<verify-at>`, lists every validated and quarantine object of the twin
    stamped up to that moment, so it must print "No matching backup objects."
    If it lists a key, delete it and repeat. The health check counts only

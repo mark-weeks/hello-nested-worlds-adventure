@@ -114,8 +114,11 @@ Replace the two placeholders before the offline check:
 Backup copies of this test world are kept in a private storage bucket. They stay until the operator deletes them after the test world is destroyed; no deletion date is promised. The host also keeps its own snapshots of the world's disk for about five days, and the operator deletes any copy downloaded for testing.
 ```
 
-Each value is one line of 1 to 1,000 characters, with no leading or trailing
-space and no control characters; the check refuses anything else. The check
+Supply each value as one line of 1 to 1,000 characters, with no leading or
+trailing space. The check refuses ASCII control characters, including line
+breaks, and DEL, but it accepts Unicode line and paragraph separators
+(U+2028, U+2029), so a pasted value can pass the check and still display on
+two lines: keeping each value to one line is the operator's check. The check
 does **not** refuse a placeholder left in place: `<OWNER: contact>` is valid
 text, so an unfilled file passes and would be served to testers. Search for
 `<OWNER` in the filled file and find nothing before you run the check.

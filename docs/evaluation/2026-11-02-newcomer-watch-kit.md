@@ -333,6 +333,14 @@ superseded; that adapter is refused in controlled mode. For this watch:
 - Bring the twin up as section 3a says, through step 7's all-off checks, and
   install the community policy from the
   [watch policy template](../development/community-reporting.md#watch-policy-template).
+  In step 5, run only its first command, which mints the operator's check
+  key. Skip its second command, the tester keys: those are minted under
+  "Inviting testers" below, once O17's admission evidence is recorded
+  ([O2](../roadmap/owner-decisions-2026-11-20.md#o2-fly-staging-twin-and-check-key)).
+  O12 revokes the check key after its own checks. G3's live probes later use
+  O13's separately minted rehearsal key, acknowledged before use and revoked
+  afterwards
+  ([O13](../roadmap/owner-decisions-2026-11-20.md#o13-operator-rehearsals)).
 - Turn AI on only through the runbook's
   ["Approved live controlled text"](../infrastructure/fly-deployment.md#approved-live-controlled-text):
   first for the operator's check-key probes, once the three probe conditions
@@ -393,11 +401,16 @@ playbook and the backup workflow do (`docs/infrastructure/incident-response.md:4
    and that `GET /participation` reports
    `required: true` and `ready: true`
    ([watch policy template](../development/community-reporting.md#activating-the-template-on-the-twin)).
-   Then, with the check key acknowledged, send an ordinary greeting to the
-   place shown in the panel, as runbook section 3a step 7 does:
+   Then, with the check key acknowledged, send an ordinary greeting, as
+   runbook section 3a step 7 does. The place must be the canonical node name
+   that `GET /world` returns, not the label the panel shows: the panel shows
+   `Elder Reed Cosmos` for the seed-382 root, which `/speak` answers with 404
+   before the voice route runs, while its canonical name is
+   `Elder Reed Cosmos-1`. Read the name first, then send the greeting to it:
 
    ```bash
-   curl -s -X POST https://<staging app>.fly.dev/speak -H "X-Beta-Key: $KEY" -H 'Content-Type: application/json' -d '{"message":"hello","node_name":"<the place in the panel>"}'
+   curl -s -H "X-Beta-Key: $KEY" 'https://<staging app>.fly.dev/world?depth=1' | python3 -c 'import json, sys; print(json.load(sys.stdin)["world"]["name"])'
+   curl -s -X POST https://<staging app>.fly.dev/speak -H "X-Beta-Key: $KEY" -H 'Content-Type: application/json' -d '{"message":"hello","node_name":"<the name printed above>"}'
    ```
 
    With AI on it must answer `"ai": true`. Use a greeting, not an identity
@@ -474,8 +487,11 @@ before the conditions below; invitations and admission may not
   twin (`docs/evaluation/2026-09-12-pilot-protocol.md:44-45`).
 - Each tester acknowledges the served notice themselves before play. Do not
   accept it on their behalf.
-- The 8 December session has two testers in the world at once, on purpose
-  (item 4); record the overlap. Run no soak or probe during a session.
+- The first session has two testers in the world at once, on purpose
+  (item 4); record the overlap. Under O8 that session was 8 December, but
+  G3 (#189) had not merged by Wednesday 2 December, so it moves to the
+  10 and 11 December slots. Keep both testers together in the first
+  rescheduled session. Run no soak or probe during a session.
 
 ### After each session, twin
 
