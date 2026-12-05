@@ -295,7 +295,8 @@ def _stored_breadth(path: Path, key: str) -> int | None:
 
 
 def _save_position(origin: str, key: str, timeout: float, node: str,
-                   depth: int, min_breadth: int, max_breadth: int) -> None:
+                   depth: int, min_breadth: int, max_breadth: int, *,
+                   failure: str) -> None:
     status, body = _request(
         origin, "POST", "/position",
         {"node": node, "depth": depth, "min_breadth": min_breadth, "max_breadth": max_breadth},
@@ -303,40 +304,58 @@ def _save_position(origin: str, key: str, timeout: float, node: str,
     )
     _expect(200, status, "position")
     if body.get("saved") is not True:
-        raise ProbeError("position: could not record this run")
+        raise ProbeError(failure)
 
 
 def _prove_served_database(origin: str, key: str, timeout: float, place: dict, db: Path) -> None:
     """An empty reservation delta is not evidence that this file is the one being served.
 
-    A backup taken after acknowledgement still holds the credential. The server
-    writes the check key's saved position; this file must show that write.
-    The previous position is then put back.
+    The marker is chosen from this file's saved breadth, not from the server's,
+    and the file must change to that marker. A backup that already holds the
+    value the server is about to be given does not count. When the key already
+    stands on a node, only that node's breadth changes, so a seal around it
+    can still accept the restore.
     """
     status, body = _request(origin, "GET", "/position", None, timeout, "position", key)
     _expect(200, status, "position")
     prior = body.get("position")
     if prior is not None and not isinstance(prior, dict):
         raise ProbeError("position: the saved place could not be read")
-    current = prior.get("min_breadth") if isinstance(prior, dict) else None
-    marker = 1 if current != 1 else 2
-    _save_position(origin, key, timeout, place["name"], 1, marker, 3)
-    mismatch = _stored_breadth(db, key) != marker
+    if isinstance(prior, dict) and type(prior.get("node")) is str and prior["node"]:
+        node = prior["node"]
+        depth = prior.get("depth") if type(prior.get("depth")) is int else 1
+        restore_min = prior.get("min_breadth") if type(prior.get("min_breadth")) is int else 1
+        max_breadth = prior.get("max_breadth") if type(prior.get("max_breadth")) is int else 3
+    else:
+        node = place["name"]
+        depth = 1
+        restore_min = 1
+        max_breadth = 3
+    file_breadth = _stored_breadth(db, key)
+    marker = 1 if file_breadth != 1 else 2
+    _save_position(
+        origin, key, timeout, node, depth, marker, max_breadth,
+        failure="position: could not record this run",
+    )
+    failure = None
     try:
-        if isinstance(prior, dict) and type(prior.get("node")) is str and prior["node"]:
-            depth = prior.get("depth") if type(prior.get("depth")) is int else 1
-            min_breadth = prior.get("min_breadth") if type(prior.get("min_breadth")) is int else 1
-            max_breadth = prior.get("max_breadth") if type(prior.get("max_breadth")) is int else 3
-            _save_position(origin, key, timeout, prior["node"], depth, min_breadth, max_breadth)
-        else:
-            _save_position(origin, key, timeout, place["name"], 1, 1, 3)
-    except ProbeError:
-        if not mismatch:
-            raise
-    if mismatch:
-        raise ProbeError(
-            "this database did not record this run; --db must be the served database"
+        after = _stored_breadth(db, key)
+        if after != marker or after == file_breadth:
+            failure = ProbeError(
+                "this database did not record this run; --db must be the served database"
+            )
+    except ProbeError as exc:
+        failure = exc
+    try:
+        _save_position(
+            origin, key, timeout, node, depth, restore_min, max_breadth,
+            failure="position: could not restore the saved place",
         )
+    except ProbeError:
+        if failure is None:
+            raise
+    if failure is not None:
+        raise failure
 
 
 def _discover(origin: str, key: str, timeout: float) -> dict:
@@ -530,20 +549,20 @@ def run(args) -> dict:
     return summary
 
 
-def _reject_inline_key(argv: list[str]) -> None:
-    """`--key` is not a flag. Argparse would otherwise echo its value."""
-    for arg in argv:
-        if arg == "--key" or arg.startswith("--key="):
-            print(
-                "live-route probe: there is no --key argument. "
-                "Pass the check key with --key-file or ENFOLDED_LIVE_ROUTE_KEY.",
-                file=sys.stderr,
-            )
-            raise SystemExit(2)
+class _QuietParser(argparse.ArgumentParser):
+    """Argparse errors name the rejected tokens. A check key must not be one of them."""
+
+    def error(self, _message: str) -> None:
+        print(
+            "live-route probe: the command was not recognized. "
+            "Pass the check key with --key-file or ENFOLDED_LIVE_ROUTE_KEY.",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser = _QuietParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--url", required=True)
     parser.add_argument("--case", required=True, choices=("success", "hold", "quiet", "identity"))
     parser.add_argument("--key-file", default=None)
@@ -554,7 +573,6 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--timeout", type=float, default=30)
     try:
-        _reject_inline_key(list(sys.argv[1:] if argv is None else argv))
         run(parser.parse_args(argv))
     except ProbeError as exc:
         print(f"live-route probe: {exc}", file=sys.stderr)

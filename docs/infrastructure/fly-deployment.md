@@ -2137,9 +2137,12 @@ not this restore.
       completion and cached-token counts; and the resolved model is one of
       that task's approved `resolved_models`. An `uncertain` row fails
       ADR-035 requirement 4. The ledger read is limited to the check key's
-      participant. Before an empty reservation delta can pass, the probe saves
-      and restores that key's position and requires the write to appear in
-      `--db`. A backup that still holds the credential is not an empty ledger.
+      participant. Before an empty reservation delta can pass, the probe reads
+      the breadth stored in `--db`, writes a different breadth on the check
+      key's saved node, and requires that same file to change. It then restores
+      the breadth. A backup that still holds the credential, including one that
+      already contains the breadth the server currently has, is not an empty
+      ledger.
       Hold also requires `--db`. Speak and agent voice return
       HTTP 200 with the shared hold line, `held: true` and `ai: false`; Ideas
       and a published profile return 422 with their hold lines. A completed

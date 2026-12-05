@@ -640,6 +640,31 @@ def test_another_participant_cannot_supply_or_spoil_this_call(stage, monkeypatch
         probe._assert_dispatch(db, earlier, {"intent": 1}, _KEY)
 
 
+def _http(url, path, payload=None, key=_KEY):
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    headers = {"X-Beta-Key": key}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(url + path, data=data, headers=headers)
+    with urllib.request.urlopen(request, timeout=5) as response:
+        return json.load(response)
+
+
+def _locked_room(seed):
+    with persistence._connection() as conn:
+        row = conn.execute(
+            """SELECT name, path FROM world_nodes
+               WHERE world_seed=? AND level='Room'
+                 AND json_extract(properties, '$.locked') = 1
+               ORDER BY path LIMIT 1""",
+            (seed,),
+        ).fetchone()
+    if row is None:
+        return None
+    name, path = row
+    return name, path.count(".") + 1
+
+
 def test_a_backup_that_still_holds_the_credential_is_not_this_run(stage, tmp_path, capsys):
     _fake, _game, url = stage(mode="undecided")
     copy = tmp_path / "backup.db"
@@ -657,6 +682,52 @@ def test_a_backup_that_still_holds_the_credential_is_not_this_run(stage, tmp_pat
     with sqlite3.connect(copy) as dest:
         assert dest.execute("SELECT COUNT(*) FROM participant_credentials").fetchone()[0] == 1
         assert dest.execute("SELECT COUNT(*) FROM model_spend_reservations").fetchone()[0] == 0
+
+
+def test_a_backup_that_already_holds_the_marker_breadth_is_not_this_run(stage, tmp_path, capsys):
+    _fake, _game, url = stage(mode="undecided")
+    place = _http(url, "/world?depth=1")["world"]["name"]
+    assert _http(url, "/position", {"node": place, "depth": 1, "min_breadth": 1, "max_breadth": 3})["saved"] is True
+    copy = tmp_path / "backup.db"
+    with persistence._connection() as source, sqlite3.connect(copy) as dest:
+        source.backup(dest)
+    assert _http(url, "/position", {"node": place, "depth": 1, "min_breadth": 2, "max_breadth": 3})["saved"] is True
+    argv = _argv(url, "hold", db=False) + ["--db", str(copy), "--reservations", "none"]
+    with pytest.raises(SystemExit) as caught:
+        probe.main(argv)
+    assert caught.value.code == 1
+    captured = _quiet_output(capsys)
+    assert "did not record this run" in captured.err
+    assert _rows() == []
+    with sqlite3.connect(copy) as dest:
+        breadth = dest.execute(
+            "SELECT last_min_breadth FROM invite_keys WHERE key=?",
+            (persistence._credential_digest(_KEY),),
+        ).fetchone()
+    assert breadth == (1,)
+    served = _http(url, "/position")["position"]
+    assert served["node"] == place and served["min_breadth"] == 2
+
+
+def test_the_position_proof_stays_on_a_sealed_node(stage, capsys):
+    _fake, _game, url = stage(extra={guard.DISABLE_AI_ENV: "1"})
+    _http(url, "/world?depth=1")
+    seed = guard.world_seed()
+    locked = _locked_room(seed)
+    assert locked is not None
+    inside, depth = locked
+    with persistence._connection() as conn:
+        changed = conn.execute(
+            """UPDATE invite_keys
+               SET last_node=?, last_seed=?, last_depth=?, last_min_breadth=1, last_max_breadth=3
+               WHERE key=?""",
+            (inside, seed, depth, persistence._credential_digest(_KEY)),
+        ).rowcount
+    assert changed == 1
+    probe.main(_argv(url, "hold") + ["--reservations", "none"])
+    _quiet_output(capsys)
+    saved = _http(url, "/position")["position"]
+    assert saved["node"] == inside and saved["min_breadth"] == 1
 
 
 def test_a_ledger_without_the_check_key_is_refused(stage, tmp_path, capsys):
@@ -690,12 +761,21 @@ def test_the_check_key_comes_from_a_file(stage, tmp_path, monkeypatch, capsys):
 
 def test_a_command_line_key_and_two_sources_are_refused(stage, tmp_path, monkeypatch, capsys):
     _fake, _game, url = stage()
-    with pytest.raises(SystemExit) as unrecognized:
-        probe.main(["--url", url, "--case", "identity", "--key", "nw_not-a-flag", "--timeout", "30"])
-    assert unrecognized.value.code == 2
-    rejected = capsys.readouterr()
-    assert "nw_not-a-flag" not in rejected.out + rejected.err
-    assert "no --key argument" in rejected.err
+    secret = "nw_not-a-flag"
+    for argv in (
+        ["--url", url, "--case", "identity", "--key", secret, "--timeout", "30"],
+        ["--url", url, "--case", "identity", f"--key={secret}", "--timeout", "30"],
+        ["--url", url, "--case", "identity", "--keyfile", secret, "--timeout", "30"],
+        ["--url", url, "--case", "identity", "--ke", secret, "--timeout", "30"],
+        ["--url", url, "--case", "identity", "--key-fil", secret, "--timeout", "30"],
+        ["--url", url, "--case", "identity", secret, "--timeout", "30"],
+    ):
+        with pytest.raises(SystemExit) as unrecognized:
+            probe.main(argv)
+        assert unrecognized.value.code == 2
+        rejected = capsys.readouterr()
+        assert secret not in rejected.out + rejected.err
+        assert "not recognized" in rejected.err
     with pytest.raises(SystemExit) as not_a_hold:
         probe.main(_argv(url, "identity") + ["--reservations", "none"])
     assert not_a_hold.value.code == 1
