@@ -1865,8 +1865,9 @@ not this restore.
       says. The probe stops when that acknowledgement is missing. Run it only
       as the operator who holds that key.
       Prepare each case on the server before the command. Success needs the
-      approved routes, with allowances unspent and the shared line classified
-      as allowed. Hold is an unclassified shared line, the AI kill switch, a
+      approved routes, with allowances unspent, and the ordinary greeting
+      "Hello from a traveler." classified as allowed. That line has no number.
+      Hold is an unclassified shared line, the AI kill switch, a
       spent dollar ceiling, or a spent classify or model-action cap. Quiet is
       only the voice cap spent, with classification still succeeding. Identity
       is the kill switch left on.
@@ -1897,9 +1898,9 @@ not this restore.
       and the quiet line, `held` absent or false, one settled moderation
       reservation and no voice reservation. With the kill switch on,
       `--case identity` still returns the authored honesty answer, HTTP 200
-      and `ai: false`. Use an ordinary place greeting for the all-off curl;
-      the probe sends its own shared line, so classification is part of the
-      live pass. Never add `--probe` to a controlled CLI command; it is
+      and `ai: false`. Use an ordinary place greeting for the all-off curl.
+      The probe sends "Hello from a traveler.", so classification is part of
+      the live pass. Never add `--probe` to a controlled CLI command; it is
       refused rather than bypassing participant reservations. Keep credentials
       and private text out of evidence. Mint a fresh check key for each
       rehearsal under a new one-word name, following

@@ -327,7 +327,6 @@ def _quiet_output(capsys, key=_KEY):
     assert key not in combined
     assert _PROVIDER_KEY not in combined
     assert probe.SHARED_LINE not in combined
-    assert "1234567" not in combined
     return captured
 
 
@@ -369,6 +368,22 @@ def test_uncertain_usage_fails_requirement_4(stage, capsys):
     speak = next(item for item in game.calls if item["path"] == "/speak")
     assert speak["status"] == 200 and speak["ai"] is True
     assert any(row[1] == "uncertain" for row in _rows())
+
+
+def test_hold_when_the_kill_switch_is_on(stage, capsys):
+    fake, game, url = stage(extra={guard.DISABLE_AI_ENV: "1"})
+    probe.main(_argv(url, "hold"))
+    _quiet_output(capsys)
+    assert fake.seen == []
+    held = [item for item in game.calls if item["path"] in {"/speak", "/agent/voice"}]
+    assert len(held) == 2
+    assert all(item["status"] == 200 and item["response"] == moderation.HOLD_LINE
+               and item["held"] is True and item["ai"] is False for item in held)
+    ideas = next(item for item in game.calls if item["path"] == "/ideas/submit")
+    profile = next(item for item in game.calls if item["path"] == "/profile/save")
+    assert ideas["status"] == 422 and ideas["error"] == moderation.IDEAS_HOLD and ideas["held"] is True
+    assert profile["status"] == 422 and profile["error"] == moderation.PROFILE_HOLD and profile["held"] is True
+    assert _rows() == []
 
 
 def test_hold_when_the_moderation_action_cap_is_spent(stage, capsys):

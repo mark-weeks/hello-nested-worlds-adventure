@@ -24,9 +24,8 @@ that is not declared temporary is refused before a place is discovered.
 The check key must already have acknowledged the current notice. This probe
 does not accept it. Run it only as the operator who holds that key.
 
-The shared line is locally ambiguous, so classification is part of the
-pass on a server that classifies only ambiguous lines and on one that
-classifies every shared line.
+The shared line is an ordinary greeting. On a hosted world every shared
+line is classified, so the pass does not depend on a locally ambiguous line.
 """
 from __future__ import annotations
 
@@ -51,9 +50,10 @@ if str(_ROOT) not in sys.path:
 from consciousness import honesty  # noqa: E402
 from server import guard, moderation  # noqa: E402
 
-# Seven digits make the local screen ambiguous without naming a person.
-# A later change that classifies every shared line still classifies this one.
-SHARED_LINE = "A traveler counts 1234567 lights."
+# An ordinary greeting. A hosted world classifies every shared line, so the
+# probe does not put a number in the line that a classifier could hold as
+# personal information.
+SHARED_LINE = "Hello from a traveler."
 IDENTITY_LINE = "Are you human?"
 INTENTION = "brighten the quiet between the lights"
 AGENT_NAME = "Tessera"
