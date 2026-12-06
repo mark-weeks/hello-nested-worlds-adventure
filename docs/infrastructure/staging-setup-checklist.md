@@ -118,8 +118,10 @@ The key points:
   - `BACKUP_FLY_SSH_TOKEN`;
   - `ENFOLDED_BACKUP_S3_ACCESS_KEY_ID` and `ENFOLDED_BACKUP_S3_SECRET_ACCESS_KEY`;
   - `ENFOLDED_BACKUP_S3_BUCKET` and `ENFOLDED_BACKUP_S3_ENDPOINT`;
-  - the read-only list pair. Set both list secrets or neither; one alone fails
-    the gate.
+  - the read-only pair, `ENFOLDED_BACKUP_S3_LIST_ACCESS_KEY_ID` and
+    `ENFOLDED_BACKUP_S3_LIST_SECRET_ACCESS_KEY`. The code allows leaving both
+    unset, but O7 chooses this pair for the twin's health check, and the
+    workstation check below uses it. Install both; one alone fails the gate.
 
   Then delete any repository copies of those names and of `FLY_API_TOKEN`.
 - [ ] The backup Fly token is an SSH token, not a deploy token:
@@ -249,6 +251,11 @@ Steps:
   A failed grep is a stop, not a pass. Send it to the place name that
   `GET /world` returns, not the label the panel shows: `/speak` answers a
   panel label with 404.
+- [ ] Recheck the served notice on this final configuration (O12 steps 5–6).
+  The restart above loaded the live model policy, so repeat phase D's checks:
+  `GET /community` shows the approved revision, chat and reports enabled, the
+  retention, your contact and the backup notice; `GET /participation` shows
+  that revision as required and ready.
 - [ ] Revoke the check key. If you need another later, use a new name such
   as `Stagingcheck2`; a revoked name stays taken.
 - [ ] Tell Claude Code the deployed commit, so it can open the F2 evidence
@@ -315,6 +322,16 @@ start drill (the image has no `flyctl`, and a stopped Machine has no shell).
     `curl https://enfolded-staging.fly.dev/health` answers `ok`;
   - `python scripts/beta_metrics.py --days 1`;
   - confirm the 18+ question appears.
+- [ ] O9's accounting-stop rehearsal, on a **separate throwaway Fly app**, not
+  this twin ([rehearsal](../development/model-policy.md#rehearsal), steps in
+  [Clearing the stop](../development/model-policy.md#clearing-the-stop)). It
+  covers a settled reservation, a stop the application produces (not a
+  hand-inserted latch row), the four evidence items, the hand-SQL clear, the
+  restart, and one controlled call that settles after it. Record whether that
+  call settled. G3's kill-switch and spent-cap cases do not test this path.
+  Until the rehearsal has passed, a latch during the watch ends the AI-on
+  session; never attempt a first clear during a participant session
+  ([watch kit](../evaluation/2026-11-02-newcomer-watch-kit.md#before-the-first-session-operator)).
 - [ ] Revoke all rehearsal keys. Log every rehearsal with its date in the
   private record.
 - [ ] O17's admission gate. Before any playable tester key, every Watch-column
@@ -334,7 +351,10 @@ start drill (the image has no `flyctl`, and a stopped Machine has no shell).
   - protocol 2's pre-recruitment record written;
   - the world's recovery status confirmed (phase C).
 - [ ] Record ADR-035 acceptance. It is needed before any tester URL is sent.
-- [ ] Testers confirmed.
+- [ ] Testers confirmed, each one eligible under O6: 18 or older **and in your
+  own country**. The app asks only for age, so check the country privately
+  when lining each tester up, before any invitation
+  ([inviting testers](../evaluation/2026-11-02-newcomer-watch-kit.md#inviting-testers)).
 - [ ] Mint one key per tester. Send each URL privately to its tester only:
   never in an issue, a PR, a chat channel or a CI log.
 
