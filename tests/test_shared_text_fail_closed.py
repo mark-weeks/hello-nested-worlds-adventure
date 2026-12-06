@@ -1120,7 +1120,12 @@ def test_ideas_budget_and_cap_publish_nothing(http, monkeypatch):
 
 
 def test_cli_speak_command_screens_lines_into_the_canonical_world(monkeypatch, capsys):
-    """`python main.py speak` follows the same rule as interactive play."""
+    """`python main.py speak` follows the same rule as interactive play.
+
+    The disabled-moderation and local-mode rule itself is covered for
+    ``_speak_to`` above; this drives ``main.cmd_speak``. The hosted
+    (every-line policy) path is in ``tests/test_every_line_moderation.py``.
+    """
     import consciousness
     import main
     from multiverse import store
@@ -1135,7 +1140,9 @@ def test_cli_speak_command_screens_lines_into_the_canonical_world(monkeypatch, c
     assert spoken == []
     assert _rows(382, root.name, "PLAYER_SPEAK") == []
 
-    # A line the screen cannot judge is held, not recorded.
+    # An unreadable seed setting counts as the shared world, so a line the
+    # screen cannot judge is held rather than published past the boundary.
+    monkeypatch.setenv("NESTED_WORLDS_CANONICAL_SEED", "abc")
     monkeypatch.setenv(moderation.DISABLE_MODERATION_ENV, "1")
     main.cmd_speak(SimpleNamespace(seed=382, node=None, message="a held line"))
     assert moderation.HOLD_LINE in capsys.readouterr().out
@@ -1143,16 +1150,9 @@ def test_cli_speak_command_screens_lines_into_the_canonical_world(monkeypatch, c
     assert _rows(382, root.name, "PLAYER_SPEAK") == []
 
     # A clean line still reaches the voice and records.
+    monkeypatch.setenv("NESTED_WORLDS_CANONICAL_SEED", "382")
     monkeypatch.setenv(moderation.DISABLE_MODERATION_ENV, "0")
     main.cmd_speak(SimpleNamespace(seed=382, node=None, message="a clean shared line"))
     assert spoken == ["a clean shared line"]
     rows = _rows(382, root.name, "PLAYER_SPEAK")
     assert len(rows) == 1 and rows[0]["data"]["message"] == "a clean shared line"
-
-    # Local multi-world mode stays the unscreened operator terminal.
-    monkeypatch.setenv("NESTED_WORLDS_CANONICAL_SEED", "")
-    monkeypatch.setenv(moderation.DISABLE_MODERATION_ENV, "1")
-    local = store.world_tree(42)
-    main.cmd_speak(SimpleNamespace(seed=42, node=None, message="hello from the terminal"))
-    assert spoken[-1] == "hello from the terminal"
-    assert _rows(42, local.name, "PLAYER_SPEAK")

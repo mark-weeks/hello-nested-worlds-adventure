@@ -927,7 +927,9 @@ def cmd_speak(args):
     # Same rule as interactive play (interface._speak_to): the operator
     # terminal is unscreened only while it is not writing the hosted
     # canonical world. Speech into that world is shared text, so it is
-    # screened before the voice is called or any row is written.
+    # screened before the voice is called or a PLAYER_SPEAK row is written.
+    # CLI speech keeps the local-first rule ("cli" is not in
+    # EVERY_LINE_SURFACES): only an ambiguous line is classified.
     from server.moderation import player_line, screen, writes_shared_chronicle
     if writes_shared_chronicle(args.seed):
         verdict = screen(args.message, surface="cli")
