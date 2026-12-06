@@ -107,6 +107,11 @@ The key points:
 
 - [ ] The R2 bucket, its Object Read & Write token, the 7-day lock and the
   37-day lifecycle rule on `offhost/` ([O7](../roadmap/owner-decisions-2026-11-20.md#o7-backup-bucket-lifecycle-and-the-delete-lock-items-11-12)).
+- [ ] Repository variables first: `ENFOLDED_BACKUP_APP=enfolded-staging` and
+  `ENFOLDED_BACKUP_S3_REGION=auto`. The backup workflow already runs on a
+  schedule, and with the app variable unset it targets `enfolded-beta`. Set it
+  before the last secret below, so no scheduled run between the two steps
+  aims at production.
 - [ ] The GitHub `backup` environment: deployment branches `main` only, and
   administrator bypass off.
 - [ ] Its environment secrets:
@@ -123,9 +128,6 @@ The key points:
   ```
   It can add a WireGuard peer that reaches every app in the Fly organization.
   Decide whether that reach is acceptable ([Fly token](backup-bucket.md#fly-token)).
-- [ ] Repository variables: `ENFOLDED_BACKUP_APP=enfolded-staging` and
-  `ENFOLDED_BACKUP_S3_REGION=auto`. Left unset, the app variable backs up
-  `enfolded-beta`.
 - [ ] One manual dispatch of "Off-host backup" from `main` stores a validated
   snapshot. Check it from your terminal. First export
   `ENFOLDED_BACKUP_S3_BUCKET`, `ENFOLDED_BACKUP_S3_ENDPOINT`,
@@ -184,6 +186,11 @@ Steps:
 - [ ] Check that `GET /participation` shows `required: true` and `ready: true`,
   and that it serves the full contact, retention and data-use text, untruncated.
 - [ ] Open the check key's `/app?key=…` URL yourself and acknowledge the notice.
+- [ ] The all-off control, while AI is still off (runbook §8): read a place name
+  from `GET /world?depth=1` with the check key, send an ordinary greeting to it
+  on `/speak`, and confirm the reply carries `"ai": false`. Record it as all-off
+  evidence, with the date and deployed commit. It is not a live-model pass;
+  phase E records the `"ai": true` result after it.
 
 ## E. Turn AI on (O3, O5, O12 steps 1–8)
 
@@ -194,7 +201,12 @@ Steps:
 - [ ] A staging-only provider key.
 - [ ] `config/model-policy.watch.example.json`, filled as a private copy:
   prices, USD ceilings, model ids and resolved-model allowlist, and
-  `reasoning_effort` set to `none`. Then check it offline:
+  `reasoning_effort` set to `none`. Then check it offline, in a local shell
+  that has the same provider, model, base URL, adapter-option and timeout
+  variables you will set on the machine in the next step (the key itself is
+  not needed). The check compares the enabled routes with the process's
+  environment, so a valid file alone fails on a fresh workstation; see the
+  runbook's [approved live controlled text](fly-deployment.md#approved-live-controlled-text).
   ```bash
   python main.py model-policy --check --policy <file>
   ```
@@ -249,22 +261,30 @@ machine has `scripts/live_route_probe.py`, and tell Claude Code the new
 deployed commit for the F2 record.
 
 Commands that act on the world run on the machine, as
-`fly ssh console -a enfolded-staging -C "python …"`. Only `ws_soak.py` runs
-from your checkout.
+`fly ssh console -a enfolded-staging -C "python …"`. Three things run from your
+workstation instead: `ws_soak.py`, the rubric run, and the Machine stop and
+start drill (the image has no `flyctl`, and a stopped Machine has no shell).
 
 - [ ] Name the second operator before the drills. The escalation drill needs
   them, and O8 and O17 want them named before any recruiting.
 - [ ] Mint one one-word rehearsal key, plus three for the capacity check, from
   your terminal. Put the three in a private file outside the checkout.
   Acknowledge the notice with each one.
-- [ ] G3 probes, using the runbook §8 command. Put the one-word rehearsal key,
-  not the revoked check key, in the key file the command reads
-  (`/tmp/check-key` on the machine), and remove that file afterwards. Each case
-  needs its own server state first, and each change is a `fly secrets set`
-  with a restart:
-  - **success:** routes approved, allowances unspent;
-  - **hold:** the kill switch on, a spent classify or model-action cap, or a
-    spent dollar ceiling;
+- [ ] G3 probes, using the runbook §8 command, with the one-word rehearsal key,
+  not the revoked check key. For each case, in this order:
+  1. Apply that case's server state with `fly secrets set` and wait for the
+     restart to finish.
+  2. Write the key to `/tmp/check-key` on the machine. The restart clears
+     `/tmp`, so a file written before step 1 is gone.
+  3. Run the case.
+  4. Remove the file: `fly ssh console -a enfolded-staging -C "rm -f /tmp/check-key"`.
+
+  The cases:
+  - **success:** kill switch off, routes approved, allowances unspent;
+  - **hold:** a spent classify or model-action cap, or a spent dollar ceiling;
+  - **kill-switch hold:** the kill switch on, and the hold command plus
+    `--reservations none`. Plain `--case hold` accepts some billed moderation
+    calls, so it cannot certify the kill switch;
   - **quiet:** only the voice cap spent;
   - **identity:** the kill switch on.
 
@@ -282,12 +302,24 @@ from your checkout.
   - the urgent escalation with your second operator;
   - the report queue checks, `python main.py report list` and
     `python main.py report list --state acknowledged`;
-  - `fly machine stop` and restart;
+  - Machine stop and start, from your workstation: find the Machine id with
+    `fly machine list -a enfolded-staging`, run
+    `fly machine stop <id> -a enfolded-staging`, then
+    `fly machine start <id> -a enfolded-staging`, and check that
+    `curl https://enfolded-staging.fly.dev/health` answers `ok`;
   - `python scripts/beta_metrics.py --days 1`;
   - confirm the 18+ question appears.
 - [ ] Revoke all rehearsal keys. Log every rehearsal with its date in the
   private record.
-- [ ] O17's admission evidence, each item dated against the deployed commit:
+- [ ] O17's admission gate. Before any playable tester key, every Watch-column
+  entry requirement, 1 to 8, in the
+  [admission table](../roadmap/beta-launch-checklist.md#admission-gate) has dated
+  evidence against the deployed commit, or a written not-applicable decision
+  that names the selected scope. This checklist covers only part of that table:
+  requirement 3, for example, also needs the arrival, navigation,
+  Speak/Puzzle/Act, consequence and reconnect smoke on each admitted device, with
+  keyboard, reduced-motion, sound and fallback checks. O17 names these among
+  the evidence:
   - C1, C2, G1, G4, X2 and L5 merged and deployed;
   - O12's checks and the F2 record;
   - O5's caps set;
