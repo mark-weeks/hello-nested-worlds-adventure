@@ -279,14 +279,19 @@ start drill (the image has no `flyctl`, and a stopped Machine has no shell).
   3. Run the case.
   4. Remove the file: `fly ssh console -a enfolded-staging -C "rm -f /tmp/check-key"`.
 
-  The cases:
-  - **success:** kill switch off, routes approved, allowances unspent;
-  - **hold:** a spent classify or model-action cap, or a spent dollar ceiling;
-  - **kill-switch hold:** the kill switch on, and the hold command plus
-    `--reservations none`. Plain `--case hold` accepts some billed moderation
-    calls, so it cannot certify the kill switch;
-  - **quiet:** only the voice cap spent;
-  - **identity:** the kill switch on.
+  Run the cases in this order:
+  1. **success:** kill switch off, routes approved, allowances unspent.
+  2. **kill-switch hold**, straight after success: change only the kill switch
+     to on, with every cap and ceiling still having headroom, and run the hold
+     command plus `--reservations none`. A spent cap or ceiling produces the
+     same hold with zero reservations even while AI is on, so this case
+     certifies the switch only when nothing else is spent. Plain `--case hold`
+     accepts some billed moderation calls, so it cannot certify the switch
+     either.
+  3. **identity:** the kill switch still on.
+  4. **hold:** kill switch off again, then a spent classify or model-action cap,
+     or a spent dollar ceiling.
+  5. **quiet:** only the voice cap spent.
 
   Restore O5's values and `NESTED_WORLDS_DISABLE_AI=0` afterwards.
 - [ ] The single-grader rubric run, on your workstation and not against the
@@ -304,8 +309,9 @@ start drill (the image has no `flyctl`, and a stopped Machine has no shell).
     `python main.py report list --state acknowledged`;
   - Machine stop and start, from your workstation: find the Machine id with
     `fly machine list -a enfolded-staging`, run
-    `fly machine stop <id> -a enfolded-staging`, then
-    `fly machine start <id> -a enfolded-staging`, and check that
+    `fly machine stop <id> -a enfolded-staging --wait-timeout 60s` (without
+    `--wait-timeout` the command returns before the Machine has stopped), then
+    `fly machine start <id> -a enfolded-staging`, and wait until
     `curl https://enfolded-staging.fly.dev/health` answers `ok`;
   - `python scripts/beta_metrics.py --days 1`;
   - confirm the 18+ question appears.
