@@ -317,3 +317,53 @@ test('/map: a jump answered late does not pull the player back from where they w
     await expect(page.locator('#node-name')).toHaveAttribute('title', DEEP);
   } finally { await page.unrouteAll({ behavior: 'wait' }).catch(() => {}); await server.close(); }
 });
+
+// Leaving and coming back is still having gone elsewhere: the late answer
+// must not move a player who is standing where they started.
+test('/app: a jump answered late does not move a player who left and came back', async ({ page }) => {
+  const server = await serveBrowser({ preseed: 382, invite: KEY, player: NAME });
+  try {
+    await acknowledgeCurrentStudy(server.url, KEY);
+    await returning(page);
+    const saved = savedPositions(page);
+    await page.goto(`${server.url}/app?key=${KEY}&name=${encodeURIComponent(NAME)}`);
+    await expect(page.locator('#node-name')).toHaveAttribute('title', /.+/);
+    const start = await page.locator('#node-name').getAttribute('title');
+    const reads = await refuseFirst(page, 2);
+    await page.evaluate(deep => { document.querySelector('enfolded-navigation').ctx.jump(deep); }, DEEP);
+    await expect.poll(() => reads.count).toBeGreaterThan(0);
+    await page.locator('enfolded-navigation button', { hasText: '↑' }).first().click();
+    await expect(page.locator('#node-name')).not.toHaveAttribute('title', start);
+    await page.evaluate(name => { document.querySelector('enfolded-navigation').ctx.jump(name); }, start);
+    await expect(page.locator('#node-name')).toHaveAttribute('title', start);
+    await expect.poll(() => reads.count).toBe(3);
+    await page.waitForTimeout(1500);
+    await expect(page.locator('#node-name')).toHaveAttribute('title', start);
+    expect(saved).not.toContain(DEEP);
+  } finally { await page.unrouteAll({ behavior: 'wait' }).catch(() => {}); await server.close(); }
+});
+
+test('/map: a jump answered late does not move a player who left and came back', async ({ page }) => {
+  const server = await serveBrowser({ preseed: 382, invite: KEY, player: NAME });
+  try {
+    await acknowledgeCurrentStudy(server.url, KEY);
+    await returning(page);
+    const saved = savedPositions(page);
+    await page.goto(`${server.url}/map?key=${KEY}&name=${encodeURIComponent(NAME)}`);
+    await expect(page.locator('#node-name')).toHaveAttribute('title', /.+/);
+    const start = await page.locator('#node-name').getAttribute('title');
+    const reads = await refuseFirst(page, 2);
+    await page.evaluate(deep => { jumpTo(deep); }, DEEP);
+    await expect.poll(() => reads.count).toBeGreaterThan(0);
+    await page.evaluate(() => {
+      const home = selected;
+      const other = hierLayout.descendants().find(n => n.data.name !== home.name && n.depth > 0);
+      selectNode(other.data);
+      selectNode(home);
+    });
+    await expect.poll(() => reads.count).toBe(3);
+    await page.waitForTimeout(1500);
+    await expect(page.locator('#node-name')).toHaveAttribute('title', start);
+    expect(saved).not.toContain(DEEP);
+  } finally { await page.unrouteAll({ behavior: 'wait' }).catch(() => {}); await server.close(); }
+});

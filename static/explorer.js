@@ -449,7 +449,11 @@ function drawSigil(data) {
   }
 }
 
+// Counts every change of place, so a waiting jump can tell "still here"
+// from "left and came back".
+let placeMoves = 0;
 function selectNode(data, { refresh = false } = {}) {
+  if (!selected || selected.name !== data.name) placeMoves += 1;
   selected = data;
   // One resolution per selected place, reused for the page tokens and the marker.
   const tokens = window.EnfoldedInterface.resolve(data);
@@ -1227,13 +1231,14 @@ function deepestVisibleAncestor(address) {
 
 // A jump that has to wait (for an address, or for a deeper view) is dropped
 // when the player has chosen another place, or another jump, by the time
-// the wait ends: where they went since is where they stay.
+// the wait ends: where they went since is where they stay, also when they
+// have since come back to where they started.
 let jumpSerial = 0;
 async function jumpTo(nodeName, address) {
   if (!nodeName) return;
   const serial = ++jumpSerial;
-  const from = selected && selected.name;
-  const movedOn = () => serial !== jumpSerial || (selected && selected.name) !== from;
+  const moves = placeMoves;
+  const movedOn = () => serial !== jumpSerial || placeMoves !== moves;
   let hit = findNodeByName(hierLayout && hierLayout.data, nodeName);
   if (!hit) {
     // A place named without its address (a frame or a caller that carried

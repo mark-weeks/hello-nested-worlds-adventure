@@ -284,6 +284,10 @@ export default function App() {
   const currentNodeName = nodeStack[nodeStack.length - 1]?.name;
   // Where the player stands now, for work that finishes after a wait.
   const currentNodeNameRef = useRef(currentNodeName);
+  // Counts every change of place, so a wait can tell "still here" from
+  // "left and came back".
+  const movesRef = useRef(0);
+  if (currentNodeNameRef.current !== currentNodeName) movesRef.current += 1;
   currentNodeNameRef.current = currentNodeName;
   const jumpSerial = useRef(0);
   const currentAddress = nodeAddress(nodeStack[nodeStack.length - 1]);
@@ -597,6 +601,8 @@ export default function App() {
   const jumpTo = useCallback(async (nodeName, address) => {
     const root = worldRootRef.current;
     if (!root || !nodeName) return;
+    // Every request to go somewhere supersedes a jump still waiting.
+    const serial = ++jumpSerial.current;
     const inView = findPath(root, nodeName);
     if (inView) {
       setNodeStack(inView);
@@ -605,11 +611,11 @@ export default function App() {
     // A place named without its address (a frame that carried only the
     // name): ask the server where it stands. A name says nothing of position.
     // The answer can take a while. A player who has gone elsewhere, or asked
-    // for another jump, by then stays where they went.
-    const serial = ++jumpSerial.current;
-    const from = currentNodeNameRef.current;
+    // for another jump, by then stays where they went, also when they have
+    // since come back to where they started.
+    const moves = movesRef.current;
     const destination = await destinationAddress(nodeName, address, readAddress);
-    if (serial !== jumpSerial.current || currentNodeNameRef.current !== from) return;
+    if (serial !== jumpSerial.current || movesRef.current !== moves) return;
     if (destination.status === "retry") {
       // Not answered, so not refused: stay here and say so.
       pushEvent({ type: "system", text: placeUnreachedLine(nodeName) });
