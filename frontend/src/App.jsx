@@ -136,8 +136,11 @@ export default function App() {
   const [passageRetry, setPassageRetry] = useState(0);
   const ambienceRef = useRef(null);
 
+  // A feed row keeps one identity for its lifetime: its controls must not
+  // become another traveler's when a newer event arrives above it.
+  const eventIds = useRef(0);
   const pushEvent = useCallback((evt) => {
-    setEvents(ev => [evt, ...ev].slice(0, MAX_EVENTS));
+    setEvents(ev => [{ ...evt, id: ++eventIds.current }, ...ev].slice(0, MAX_EVENTS));
   }, []);
 
   function applyBlocks(list) {
@@ -259,7 +262,7 @@ export default function App() {
         if (historyResponse.ok) {
           const history = await historyResponse.json();
           const past = (history.mutations || []).slice(0, MAX_HISTORY)
-            .map(m => ({ type: "history", text: describeMutation(m) }));
+            .map(m => ({ type: "history", text: describeMutation(m), id: ++eventIds.current }));
           if (past.length) setEvents(ev => [...ev, ...past].slice(0, MAX_EVENTS));
         }
       }
