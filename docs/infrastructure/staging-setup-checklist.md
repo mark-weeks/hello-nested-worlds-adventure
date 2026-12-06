@@ -1,6 +1,7 @@
 # Fly staging twin: owner setup checklist
 
-*Prepared 2026-12-05 against `main` at `ecf44c4`. This is an ordering aid
+*Prepared 2026-12-05 against `main` at `ecf44c4`; updated 2026-12-06 for
+#189 (G3), merged as `3452dbe`. This is an ordering aid
 for the owner, not a new procedure. It puts in order steps that are already
 written in [the Fly runbook](fly-deployment.md):
 [§3a](fly-deployment.md#3a-staging-rehearsal--before-the-permanent-world-begins),
@@ -33,9 +34,10 @@ backwards:
 | Tue 8 Dec | E: AI on, caps set, `ai: true` confirmed |
 | Wed 9 Dec | F: rehearsals, admission evidence, then tester keys |
 
-Phases A and B need no pull request to merge first. Phase F needs #189 (G3)
-merged and deployed. F is a full day of work, so start any of its drills that
-don't need G3 as soon as E is done. Phase C should start by 7 December: the
+Phases A and B need no pull request to merge first. Phase F needs #189 (G3),
+merged as `3452dbe`, deployed: redeploy so the machine has
+`scripts/live_route_probe.py`. F is a full day of work, so start any of its
+drills that don't need the probe as soon as E is done. Phase C should start by 7 December: the
 14 December read-out's world-status default needs a downloaded backup restored
 and seven days of validated snapshots (O17).
 
@@ -125,11 +127,17 @@ The key points:
   `ENFOLDED_BACKUP_S3_REGION=auto`. Left unset, the app variable backs up
   `enfolded-beta`.
 - [ ] One manual dispatch of "Off-host backup" from `main` stores a validated
-  snapshot. Check it:
+  snapshot. Check it from your terminal. First export
+  `ENFOLDED_BACKUP_S3_BUCKET`, `ENFOLDED_BACKUP_S3_ENDPOINT`,
+  `ENFOLDED_BACKUP_S3_REGION` and the read pair (`ENFOLDED_BACKUP_S3_LIST_*`;
+  see [the backup bucket guide](backup-bucket.md)); the AWS CLI must be
+  installed. Then run:
   ```bash
   python scripts/backup_health.py --app enfolded-staging
   ```
-  It must exit 0. Only then set `ENFOLDED_BACKUP_REQUIRED=true`.
+  It must exit 0. Exit 2 means status unavailable (credentials, CLI or bucket
+  access), not a missing backup; exit 1 means no fresh validated snapshot.
+  Only then set `ENFOLDED_BACKUP_REQUIRED=true`.
 - [ ] The dispatcher and the heartbeat monitor, on two separate hosts
   ([backup dispatch](backup-dispatch.md)). Set the heartbeat URL as the
   environment secret `ENFOLDED_BACKUP_HEARTBEAT_URL`.
@@ -236,7 +244,7 @@ Steps:
 
 ## F. Rehearsals, admission and testers (O13, O8, O17)
 
-**Needs:** #189 (G3) merged. Then redeploy through **Deploy staging** so the
+**Needs:** #189 (G3), merged as `3452dbe`. Redeploy through **Deploy staging** so the
 machine has `scripts/live_route_probe.py`, and tell Claude Code the new
 deployed commit for the F2 record.
 
