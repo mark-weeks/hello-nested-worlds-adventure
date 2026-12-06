@@ -545,6 +545,110 @@ enable it; absent/empty, `0`, `false`, `off` and `no` turn temporary mode off.
 The continuing-study condition above still applies. An unknown value keeps
 participation required but not ready, so a typo cannot silently open staging.
 
+**Watch notice text (template).** For the disposable watch on
+`enfolded-staging`, the served notice is assembled from five operator values:
+the three `TEST_` secrets above (`server/participation.py`) and the community
+policy's `contact` and `backup_notice`
+([watch policy template](../development/community-reporting.md#watch-policy-template)).
+The server writes the other lines itself (`server/participation.py`,
+`community_policy.disclosure()`):
+
+- the temporary-world line;
+- the shared-history line (your name, exchanges and gameplay are recorded);
+- the AI-travelers line;
+- the acknowledgement-copy line: the operator keeps a private copy of the
+  notice and the time you acknowledged it with the study records and their
+  backups, under the retention statement. This line is why the retention
+  template needs a research-record deletion date;
+- the chat-log and 90-day report lines, derived from the policy;
+- the recorded-exchanges line: place and inhabitant exchanges, and authored
+  ambient conversations, stay in shared world history;
+- the 18-or-older limit.
+
+It shows them in this order: the fixed lines, then the chat, report and
+recorded-exchanges lines; "Community questions and reports:" with the policy
+`contact`; "Copies in backups are removed when those backups are deleted."
+followed by the `backup_notice`; the age limit; then "Questions or
+concerns:", "Retention and deletion, including backups:" and "Use of data and
+model providers:" with the three `TEST_` values. Each value is one line. The template
+below leaves every owner value as a named placeholder. Do not copy a
+placeholder into a secret, and do not set these until each one is filled.
+
+- **Contact.** `NESTED_WORLDS_TEST_CONTACT` and the policy `contact` are both
+  `<OWNER: contact address>`: the project address the owner reads daily, not a
+  personal inbox
+  ([O6](../roadmap/owner-decisions-2026-11-20.md#o6-notice-and-community-policy-values-item-6)).
+  The test contact names the facilitator, for example
+  "The facilitator, Enfolded's owner: `<OWNER: contact address>`".
+- **Retention.** `NESTED_WORLDS_TEST_RETENTION`, with the destroy date from
+  O6 (seven days after the actual last watch session). G3 (#189) had not
+  merged by 2 December, so O8 moves the first session to the 10 and
+  11 December slots: the date is 17 December 2026 if the watch ends on
+  10 December, or 18 December if it ends on 11 December. O6's 15 December
+  case, two testers both on 8 December, no longer applies. An open or
+  acknowledged report still extends the date. Add the research record's
+  deletion date from
+  protocol 2's pre-recruitment record
+  ([O17](../roadmap/owner-decisions-2026-11-20.md#o17-recruiting-admission-and-the-read-out)):
+
+  > This test world, with its private chat log and reports, will be
+  > destroyed on `<OWNER: twin destroy date>`. If a report is still open or
+  > acknowledged then, the world and the chat lines that report cites are
+  > kept until the operator closes it, and the world is destroyed after that.
+  > Reports are kept for 90 days from when they are made, or until the world
+  > is destroyed if that comes first; an open report, and the lines it cites,
+  > are kept until it is closed. Closing a report does not restart its 90
+  > days and does not delete the lines it cited. Reports are private: the
+  > owner and the designated second operator can read them, and so can read
+  > the chat log. Private journal notes and unpublished profile text are
+  > stored where the operator can read them. They are not shown to other
+  > testers or sent to the model provider, and they are deleted when the
+  > world is destroyed. To delete your chat messages or leave the study at
+  > any time, write to `<OWNER: contact address>`. We keep a restricted
+  > research copy of the test world. It includes your name, your recorded
+  > gameplay, your exchanges with places and inhabitants, Ideas you
+  > submitted and any profile you published. It does not include your
+  > private chat, reports, journal notes or unpublished profile text. We
+  > delete that copy, the facilitator's research notes and our record of
+  > your acknowledgement on `<OWNER: research record deletion date>`.
+  > Backup copies are removed when those backups are deleted, as the backup
+  > statement above says.
+
+  After filling it, check that the served `GET /participation` notice
+  describes both the research copy's contents and its deletion date.
+
+- **Data use.** `NESTED_WORLDS_TEST_DATA_USE` is the owner's signed data-use
+  note, as its row in the table above says. For the AI-on watch it names the
+  provider, `<OWNER: provider name>`, and says that tester text is sent to it
+  only to run the game and is not used to train models. This template does not
+  write that sentence. O14 adds a line about error reports to Sentry
+  (item 13), `<OWNER: Sentry line>`. Include it only if `SENTRY_DSN` is
+  actually set on the twin; if it is unset, the notice does not mention
+  Sentry. A draft for the owner to edit, accurate for the current code
+  (`server/observability.py` sets `include_local_variables=False` and
+  `send_default_pii=False`):
+
+  > If the app fails, a brief error report may be sent to Sentry, an
+  > error-monitoring service. Those reports are configured not to include
+  > the local variables of the failing code or your IP address.
+- **Backup copies.** The policy `backup_notice` is O6's adopted wording, in
+  the [watch policy template](../development/community-reporting.md#watch-policy-template).
+  It covers the private bucket, which keeps copies until the operator deletes
+  them after the world is destroyed, with no deletion date promised; the
+  host's own disk snapshots, kept for about five days; and any copy the
+  operator downloaded. Neither statement gives a backup age or a deletion date
+  until the bucket's
+  [erasure check](backup-bucket.md#erasure-check) is recorded
+  ([O6](../roadmap/owner-decisions-2026-11-20.md#o6-notice-and-community-policy-values-item-6),
+  [item 12](../roadmap/owner-decisions-2026-11-18.md#2-adopted-answers)).
+- **Testers and dates.** `<OWNER: tester names/dates>` goes in the restricted
+  research record (protocol 2), never in a secret: every tester reads the same
+  notice. The session dates are
+  [O8](../roadmap/owner-decisions-2026-11-20.md#o8-people-and-dates)'s.
+
+Filling these values changes the notice revision. Every tester, and the check
+identity, acknowledges the new revision before play.
+
 Fly's [secrets documentation](https://docs.fly.io/apps/secrets) documents
 `--stage` as deferring machine updates until a later deploy. That contract was
 checked on 2026-11-10 for step 4's ordering; this batch did not run a live Fly
@@ -709,9 +813,10 @@ separately authorized production activation, naming that app explicitly.
 To restore the committed quiet posture, set the override to `1`, or unset it and
 check again. **Unsetting it restores the committed `1`; it does not enable AI.**
 Restart/redeployment reloads the frozen policy; do not edit a live file or remove
-`NESTED_WORLDS_REQUIRE_MODEL_POLICY` to bypass review. `DISABLE_AI` controls voice
-and intention only, so use the moderation kill switch as well when all classifier
-traffic must stop. Images remain unsupported regardless of their switch.
+`NESTED_WORLDS_REQUIRE_MODEL_POLICY` to bypass review. `DISABLE_AI` holds hosted voice
+lines (`"held":true`, not the quiet line), quiets intention, and holds hosted
+Ideas and published profiles without classifying them; chat and puzzle text can still be classified, so use the moderation kill
+switch as well when all classifier traffic must stop. Images remain unsupported regardless of their switch.
 
 **Before step 8.** Protocol 2's prerequisites apply on staging as they do
 anywhere ([pilot protocol](../evaluation/2026-09-12-pilot-protocol.md),
@@ -974,24 +1079,163 @@ with step 5's check-key line under a new one-word name each time, for
 example `Stagingcheck2`, then `Stagingcheck3`. A revoked name stays taken,
 so step 5's line as written mints nothing once step 7 has revoked
 `Stagingcheck`. Never use a tester's key, and revoke the check key after the
-probe, as step 7 does. Then:
+probe, as step 7 does.
+
+**When.** The twin is destroyed on the destroy date in its notice (seven days
+after the last watch session,
+[O6](../roadmap/owner-decisions-2026-11-20.md#o6-notice-and-community-policy-values-item-6)),
+and only once every report from the watch is closed
+([item 5](../roadmap/owner-decisions-2026-11-18.md#2-adopted-answers)). An
+open or acknowledged report holds the twin, with the chat lines it cites,
+until the owner closes it; exporting a report does not keep that evidence, and
+no tool moves a case elsewhere. Both queues must be empty first:
 
 ```bash
-# 1. Revoke the deploy token, in case destroying the app does not.
-#    (The exact subcommand and its arguments were not verified; check
-#    fly tokens --help.)
-fly tokens list -a enfolded-staging
-fly tokens revoke <token-id>
-
-# 2. Destroy the app.
-fly apps destroy enfolded-staging --yes
+fly ssh console -a enfolded-staging -C "python main.py report list"
+fly ssh console -a enfolded-staging -C "python main.py report list --state acknowledged"
 ```
+
+Take what the research record needs before this point (the
+[watch kit](../evaluation/2026-11-02-newcomer-watch-kit.md#after-the-watch-twin),
+"After the watch, twin"). Then, in this order:
+
+1. **Retire the twin's backup schedule** after its final snapshot
+   ([O14](../roadmap/owner-decisions-2026-11-20.md#o14-observability-and-alerts-items-11-13);
+   [bucket runbook](backup-bucket.md#retiring-the-twins-backup-schedule)).
+   Stopping the outside dispatcher is not enough: `backup.yml` also runs on
+   its own cron at :17 and :47 each hour, and with
+   `ENFOLDED_BACKUP_REQUIRED=true` every later run fails. First take the
+   final snapshot, so the off-host copy covers the last sessions: dispatch
+   the "Off-host backup" workflow once from `main`, wait for that run to
+   finish, and confirm that `python scripts/backup_health.py --app
+   enfolded-staging` reports a validated snapshot stamped after the last
+   session. Then:
+   1. Stop the external dispatcher.
+   2. Disable the "Off-host backup" workflow (Actions → Off-host backup →
+      Disable workflow, or `gh workflow disable backup.yml`). Disabling does
+      not cancel a run already queued or in progress: wait until the
+      workflow's run list shows none, so no snapshot can still upload.
+   3. Delete the `ENFOLDED_BACKUP_REQUIRED` and `ENFOLDED_BACKUP_APP`
+      repository variables. Unset, `ENFOLDED_BACKUP_APP` falls back to
+      `enfolded-beta`, so nothing may be left that could aim a staging token
+      at production.
+   4. Revoke the backup Fly token (`fly tokens list -a enfolded-staging`, then
+      `fly tokens revoke` with its id) and delete the `BACKUP_FLY_SSH_TOKEN`
+      secret from the `backup` environment.
+   5. Pause or delete the twin's heartbeat monitor. The external uptime check
+      on `/guide` (§8) alerts once the app is gone, so pause it as well.
+   6. After the final twin ping, delete the `backup` environment secret
+      `ENFOLDED_BACKUP_HEARTBEAT_URL`. Staging and production share it, so a
+      URL left in place would have production's first backups ping the
+      twin's monitor, and a deleted monitor endpoint can fail the heartbeat
+      step after a good snapshot is stored. O14's five steps predate the
+      secret; this is the bucket runbook's added step.
+2. **Revoke the deploy token and destroy the app.**
+
+   ```bash
+   # Revoke the deploy token, in case destroying the app does not.
+   # (The exact subcommand and its arguments were not verified; check
+   # fly tokens --help.)
+   fly tokens list -a enfolded-staging
+   fly tokens revoke <token-id>
+
+   # Destroy the app. Its volume, with the private chat log, reports and
+   # the /data/backups copies, is expected to go with it (not verified from
+   # this session). Fly's own volume snapshots are covered in step 5.
+   fly apps destroy enfolded-staging --yes
+   ```
 
 3. Delete the `staging` environment's `FLY_API_TOKEN_STAGING` secret, or the
    whole environment. Without it the workflow stops at its token step and
    deploys nothing.
 4. Revoke the staging provider key (step 6) in the provider's console, and
    archive any workspace made for staging.
+5. **Remove the twin's off-host snapshots by hand**
+   ([item 12](../roadmap/owner-decisions-2026-11-18.md#2-adopted-answers)).
+   The workflow prunes only the app it is backing up and always keeps that
+   app's newest copy, so after step 1 nothing prunes the twin's objects. They
+   hold private chat and reports. Wait until the 7-day bucket lock allows a
+   delete of the newest object; `<OWNER: bucket versioning and what the 7-day
+   delete lock counts from>`. O7 adopts no versioning and counts the lock from
+   each object's upload; neither has been tried against the bucket. Run
+   these from the root of an up-to-date checkout (`backup_health.py` imports
+   `scripts.backup_store`, so a shell elsewhere cannot run them), with the
+   write key, the bucket and the endpoint in the environment. `<cutoff>` is a
+   UTC stamp (`YYYYMMDDTHHMMSSZ`) taken after the last run in step 1 has
+   finished and not in the future; `<verify-at>` is a second stamp taken when
+   you verify, after the deletions. `<kept-key>` is the `key` that the first
+   `backup_health.py` run prints, the twin's newest validated object (it
+   reports `"status": "stale"` once the schedule has stopped, and exits
+   nonzero):
+
+   ```bash
+   python scripts/backup_health.py --app enfolded-staging
+   python scripts/backup_store.py delete-before --app enfolded-staging --before <cutoff> --dry-run
+   python scripts/backup_store.py delete-before --app enfolded-staging --before <cutoff>
+   python scripts/backup_store.py delete --app enfolded-staging --key <kept-key>
+   python scripts/backup_store.py delete --app enfolded-staging --key <kept-marker>
+   python scripts/backup_store.py delete-before --app enfolded-staging --before <verify-at> --dry-run
+   python scripts/backup_health.py --app enfolded-staging
+   ```
+
+   `delete-before` removes every validated and quarantine object at or
+   before `<cutoff>` except the newest validated one, which it always keeps;
+   `delete` then removes that one by name. `delete-before` also keeps that
+   snapshot's `.ready` completion marker, so the second `delete` removes it:
+   `<kept-marker>` is `<kept-key>` with `.db` replaced by `.ready`. The last
+   dry run, stamped at
+   `<verify-at>`, lists every validated and quarantine object of the twin
+   stamped up to that moment, so it must print "No matching backup objects."
+   If it lists a key, delete it and repeat. The health check counts only
+   validated objects; it must also report `"status": "missing"` (it exits
+   nonzero). An object stamped after `<verify-at>`, which only a wrong clock
+   could produce, is outside both checks: confirm in the bucket's own object
+   listing that nothing remains under
+   `offhost/worlds-backup-enfolded-staging-` or
+   `offhost/unvalidated-worlds-backup-enfolded-staging-`. A lock still in
+   force refuses a delete; wait and run it again.
+
+   These commands delete objects by key. That is not erasure: on a bucket
+   that keeps object versions, a delete by key hides an object and leaves its
+   versions retrievable. Do not call this step erasure, and promise no backup
+   deletion date in any notice, until the bucket's
+   [erasure check](backup-bucket.md#erasure-check) is recorded (O7). O7's
+   37-day lifecycle rule on `offhost/` is an operator backstop, not a
+   promise. Fly's own volume snapshots, about five days, and how long they
+   outlive a destroyed app, are not controlled by these commands and were not
+   checked. Any copy downloaded for testing is deleted by the operator who
+   made it. Once no backup that holds the twin's chat can be restored, the
+   private deletion-ledger exports for the twin
+   ([community guide](../development/community-reporting.md#retention-and-backups))
+   have nothing left to protect and may be deleted too.
+
+**Re-arming backups for production** is a separate owner act, in the order O14
+gives ([bucket runbook](backup-bucket.md#re-arming-production-backups)). A
+manual dispatch snapshots the running app over `flyctl ssh`, so no production
+object can exist before the first production deploy.
+
+- Before the first production boot:
+  1. Store the production Fly SSH token and the bucket secrets in the
+     protected `backup` environment.
+  2. Leave `ENFOLDED_BACKUP_APP` unset, or set it to `enfolded-beta`.
+  3. Confirm `ENFOLDED_BACKUP_HEARTBEAT_URL` is unset, then re-enable the
+     "Off-host backup" workflow.
+  4. Retarget the external dispatcher to production, and leave it paused.
+
+  The pre-boot recovery evidence is the staging restore (§7).
+- After the first production deploy, before any invitation:
+  1. Run one manual dispatch from `main` and confirm that a validated
+     production snapshot is stored, not a quarantined one.
+  2. Only then set `ENFOLDED_BACKUP_REQUIRED=true`.
+  3. Enable the external dispatcher. GitHub's own schedule alone has shown
+     five-hour gaps against the one-hour bound.
+  4. Confirm that successive validated production snapshots meet the
+     one-hour bound with `python scripts/backup_freshness_proof.py --app
+     enfolded-beta --since <UTC snapshot-start of the dispatcher's first
+     validated object>`, as the bucket runbook describes. It needs at least
+     two marker-confirmed snapshots and ignores the manual dispatch.
+  5. Point a new heartbeat monitor at production, and only then set
+     `ENFOLDED_BACKUP_HEARTBEAT_URL` to that monitor.
 
 Fix what the rehearsal surfaces and prepare the retained/cohort rollout for
 separate owner instruction before running §3 against a production app.
@@ -1839,15 +2083,90 @@ not this restore.
       Record all-off results as all-off evidence, not a live-model pass.
       Live quality gates remain blocked until
       [approved live controlled text](#approved-live-controlled-text) is complete.
-      Only then repeat the authenticated gameplay request and require `ai: true`,
-      and check intention success, clarification/refusal and an explicit-action
-      equivalent. Authored identity answers still have `ai: false` even when
-      voice is live, so use an ordinary place greeting for this check.
-      Never add `--probe` to a controlled CLI command; it is refused rather than
-      bypassing participant reservations. Keep credentials and private text out
-      of evidence. Mint a fresh check key for each rehearsal under a new one-word
-      name, following [§3a](#3a-staging-rehearsal--before-the-permanent-world-begins)
-      step 5. A revoked name stays taken. Never use a tester's key, and revoke the
+      Only then, on that disposable staging machine, run the authenticated
+      live-voice probe. It reads the volume ledger, so it has to run there.
+      The check key file stays off that volume, at `/tmp/check-key`. Do not
+      pass the key to `fly ssh console -C`: that puts it on the local command
+      line and in shell history. The probe has no `--key` argument. It reads
+      `--key-file` or `ENFOLDED_LIVE_ROUTE_KEY`, and only one of those. A
+      rejected `--key` does not echo the value. Write the file after the
+      machine is already in the state for that case, run the case, then remove
+      the file. `fly secrets set` restarts the machine and clears `/tmp`, so a
+      file written before that restart is gone. Success needs the kill switch
+      off. The kill-switch hold and identity need it on. From an interactive
+      `fly ssh console -a enfolded-staging` shell, write the key to
+      `/tmp/check-key` and leave the shell. Or `put` a local file that is not
+      committed, with `fly ssh sftp shell -a enfolded-staging`, to
+      `/tmp/check-key`, then delete the local file. Name the disposable app.
+      From this repository, omitting `-a` selects `enfolded-beta` through
+      `fly.toml`, for console and for sftp. If the disposable app has another
+      name, pass that name to `-a` on every case:
+      `fly ssh console -a enfolded-staging -C "python scripts/live_route_probe.py --url http://127.0.0.1:8080 --key-file /tmp/check-key --db /data/.nested-worlds/worlds.db --case success"`
+      and the same command with `--case hold`, `--case quiet` and `--case identity`.
+      The kill-switch drill is the hold command plus `--reservations none`.
+      After each case:
+      `fly ssh console -a enfolded-staging -C "rm -f /tmp/check-key"`.
+      The probe refuses any world that is not declared temporary, before it
+      discovers a place. It does not acknowledge the notice. Before these
+      commands, open the check key's invite URL and acknowledge the current
+      notice, as
+      [§3a](#3a-staging-rehearsal--before-the-permanent-world-begins) step 7
+      says. The probe stops when that acknowledgement is missing. Run it only
+      as the operator who holds that key.
+      Prepare each case on the server before the command. Success needs the
+      approved routes, with allowances unspent, and the ordinary greeting
+      "Hello from a traveler." classified as allowed. That line has no number.
+      Hold is an unclassified shared line, the AI kill switch, a
+      spent dollar ceiling, or a spent classify or model-action cap. The
+      kill-switch drill adds `--reservations none` and fails if any reservation
+      is written. The other preparations use `--case hold` without it, so a
+      settled or still-reserved moderation charge can pass. Quiet is
+      only the voice cap spent, with classification still succeeding. Identity
+      is the kill switch left on.
+      Success is each endpoint's own contract. `/speak` and `/agent/voice`
+      return HTTP 200 and `ai: true`: the shared line leaves one settled
+      moderation reservation and one settled voice reservation. An Act
+      free-text intention returns `accepted: true` and a receipt, with no
+      `ai` field, and one settled intent reservation. The intention asks the
+      membranes to slip out of phase. That sentence is not a local verb name,
+      so the interpreter has to choose the action, and the root can enact it.
+      Each success run uses a
+      new Act request id, so a second run settles its own intention. Every
+      row is `settled`, never `uncertain`, `anomaly` or `reserved`; accounted
+      microUSD is at most the reserved amount; the usage carries the prompt,
+      completion and cached-token counts; and the resolved model is one of
+      that task's approved `resolved_models`. An `uncertain` row fails
+      ADR-035 requirement 4. The ledger read is limited to the check key's
+      participant. Before an empty reservation delta can pass, the probe reads
+      the breadth stored in `--db`, writes a different breadth on the check
+      key's saved node, and requires that same file to change. It then restores
+      the breadth. A backup that still holds the credential, including one that
+      already contains the breadth the server currently has, is not an empty
+      ledger.
+      Hold also requires `--db`. Speak and agent voice return
+      HTTP 200 with the shared hold line, `held: true` and `ai: false`; Ideas
+      and a published profile return 422 with their hold lines. A completed
+      moderation charge must be `settled` under the same usage and model
+      checks. An `uncertain` or `anomaly` charge fails. A spent cap or dollar
+      ceiling may leave no reservation, and an unreachable classifier may
+      leave `reserved` moderation rows. No voice reservation is written.
+      Beside the probe, still check Act clarification (`accepted: false`,
+      `clarification: true`, `ai: true`), refusal (`accepted: false`,
+      `declined: true`, `ai: true`), and one explicit version-3 `steps`
+      commit (`accepted: true` and a receipt). The four probe cases accept
+      one free-text intention and do not cover those three, which checklist
+      M4 still requires. Quiet failure: HTTP 200, `ai: false`
+      and the quiet line, `held` absent or false, one settled moderation
+      reservation and no voice reservation. With the kill switch on,
+      `--case identity` still returns the authored honesty answer, HTTP 200
+      and `ai: false`. Use an ordinary place greeting for the all-off curl.
+      The probe sends "Hello from a traveler.", so classification is part of
+      the live pass. Never add `--probe` to a controlled CLI command; it is
+      refused rather than bypassing participant reservations. Keep credentials
+      and private text out of evidence. Mint a fresh check key for each
+      rehearsal under a new one-word name, following
+      [§3a](#3a-staging-rehearsal--before-the-permanent-world-begins) step 5.
+      A revoked name stays taken. Never use a tester's key, and revoke the
       check key afterwards as step 7 does. Optional audio is separate.
 - [ ] Watch spend and control state as the cohort arrives. Run the plain
       `fly ssh console -C "python main.py models"` and
@@ -1871,8 +2190,10 @@ not this restore.
 - [ ] Watch the voice, not only `/health` or the `/guide` ping. Plain
       `voice-health` reads configuration, the controlled stop and the recorded
       voice/shared-text outcomes without a provider call. Provider, screen,
-      busy and accounting failures need operator attention; locally clean text
-      is not a classifier call, and content declines are policy, not outages.
+      busy and accounting failures need operator attention. Locally clean chat
+      and puzzle text is not a classifier call; on this hosted app every
+      shared Speak, agent-voice, Ideas and published-profile line is one.
+      Content declines are policy, not outages.
       A per-day counted failure remains visible for its UTC day (or its
       `--days` window), and a persistent controlled stop survives that window.
       The existing once-per-UTC-day notification rule for counted failures
