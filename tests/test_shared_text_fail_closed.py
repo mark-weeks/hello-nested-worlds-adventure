@@ -1130,24 +1130,29 @@ def test_cli_speak_command_screens_lines_into_the_canonical_world(monkeypatch, c
     root = store.world_tree(382)
 
     # A locally blocked line: declined in fiction, no voice call, no row.
-    main.cmd_speak(SimpleNamespace(seed=382, node=None, message=f"you {_SLUR}"))
+    main.cmd_speak(SimpleNamespace(seed=382, node=None, name="Ada",
+                                  message=f"you {_SLUR}"))
     assert moderation.DECLINE_LINE in capsys.readouterr().out
     assert spoken == []
     assert _rows(382, root.name, "PLAYER_SPEAK") == []
 
-    # A line the screen cannot judge is held, not recorded.
+    # With the screen off nothing reaches the hosted world: the speaker's
+    # name cannot be judged, so the command stops before the line is screened.
     monkeypatch.setenv(moderation.DISABLE_MODERATION_ENV, "1")
-    main.cmd_speak(SimpleNamespace(seed=382, node=None, message="a held line"))
-    assert moderation.HOLD_LINE in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="choose another"):
+        main.cmd_speak(SimpleNamespace(seed=382, node=None, name="Ada",
+                                      message="a held line"))
     assert spoken == []
     assert _rows(382, root.name, "PLAYER_SPEAK") == []
 
     # A clean line still reaches the voice and records.
     monkeypatch.setenv(moderation.DISABLE_MODERATION_ENV, "0")
-    main.cmd_speak(SimpleNamespace(seed=382, node=None, message="a clean shared line"))
+    main.cmd_speak(SimpleNamespace(seed=382, node=None, name="Ada",
+                                  message="a clean shared line"))
     assert spoken == ["a clean shared line"]
     rows = _rows(382, root.name, "PLAYER_SPEAK")
     assert len(rows) == 1 and rows[0]["data"]["message"] == "a clean shared line"
+    assert rows[0]["player"] == "Ada"
 
     # Local multi-world mode stays the unscreened operator terminal.
     monkeypatch.setenv("NESTED_WORLDS_CANONICAL_SEED", "")

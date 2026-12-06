@@ -344,8 +344,9 @@ python main.py play --name Ada    # give a name and the nodes remember you
 # Start the REST API server (http://127.0.0.1:8080)
 python main.py serve
 
-# Speak to a node using the configured voice model
-python main.py speak --node "Vault-3" --message "What secrets do you hold?"
+# Speak to a node using the configured voice model (--name is required in the
+# hosted world, as for play; local multi-world mode may leave it out)
+python main.py speak --name Ada --node "Vault-3" --message "What secrets do you hold?"
 
 # View saved worlds and agent run history
 python main.py history
