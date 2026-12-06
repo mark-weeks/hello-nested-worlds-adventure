@@ -688,17 +688,41 @@ def test_a_tick_with_no_one_free_to_walk_is_idle_not_an_error(monkeypatch):
     assert persistence.get_mutations(4614) == []
 
 
-def test_a_failed_collision_read_still_names_a_cast_member(monkeypatch):
-    """`voiced` falls back to the roster when the registered-names read fails,
-    so `/agent/voice` keeps answering in fiction, never with a 5xx."""
+def test_a_failed_collision_read_keeps_a_held_cast_name_quiet(srv, voice, monkeypatch):
+    """When the registered-names read fails, `voiced` cannot tell whether a
+    player holds a cast name, so no cast member is voiced: `/agent/voice`
+    answers the unknown agent's quiet line, never a 5xx, and nothing is
+    recorded under a name a player may hold. Identities no player could
+    have registered do not depend on the read."""
     import sqlite3
 
-    import persistence
-    from agents import identities
+    stub, screens = voice
+    seed = 4615
+    node = generate_node_hierarchy(seed=seed, max_depth=1)
+    _register_under_the_old_rules()
+    real = persistence.list_invite_keys
 
     def broken(*args, **kwargs):
         raise sqlite3.OperationalError("database is locked")
 
     monkeypatch.setattr(persistence, "list_invite_keys", broken)
-    assert identities.voiced("Tessera") == "Tessera"
+    assert identities.voiced("Cartographer") is None
+    assert identities.voiced("Tessera") is None
+    assert identities.voiced(identities.SCOUT) == identities.SCOUT
+    assert identities.voiced(identities.OBSERVER) == identities.OBSERVER
     assert identities.voiced("nobody the world knows") is None
+
+    # The endpoint, with the read failing only inside the ownership check.
+    def fails_for_the_cast_check(*args, **kwargs):
+        if kwargs.get("include_revoked"):
+            raise sqlite3.OperationalError("database is locked")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(persistence, "list_invite_keys", fails_for_the_cast_check)
+    status, data = _request(srv, "/agent/voice", body={
+        "seed": seed, "node_name": node.name, "agent_name": "Cartographer",
+        "message": "hello, old light"})
+    assert status == 200, data
+    assert data == _quiet("Cartographer", node.name, persona=data["persona"])
+    assert screens == [] and stub.calls == []
+    assert _agent_rows(seed, "AGENT_VOICE") == []

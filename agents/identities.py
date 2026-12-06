@@ -99,12 +99,15 @@ def voiced(raw: Any) -> str | None:
     """`canonical`, except that a cast member whose name a registered
     player holds is not an agent this world can voice."""
     name = canonical(raw)
-    if name is None:
-        return None
+    if name is None or name not in WANDERER_CAST:
+        # Only a cast name can have been registered by a player; the other
+        # identities were always reserved and need no ownership read.
+        return name
     try:
         held = cast_held_by_players()
     except sqlite3.Error:
-        # A failed collision read must not turn a quiet-line path into a
-        # 5xx (failure stays in fiction): answer as the roster alone says.
-        return name
+        # The read failed, so a player may hold this name. Answer as for an
+        # unknown agent: the caller's quiet line, HTTP 200, and nothing
+        # spoken or recorded under a name that may be a player's.
+        return None
     return None if name in held else name
