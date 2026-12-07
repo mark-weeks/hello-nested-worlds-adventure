@@ -312,6 +312,65 @@ def test_hosted_local_first_surfaces_make_no_classify_call(hosted, surface):
     assert hosted.requests == []
 
 
+_AMBIGUOUS = "you nazi"  # watch tier: escalates to the classifier, never a local block
+
+
+def _cli_speak(monkeypatch, capsys, message):
+    """Drive `python main.py speak` into the hosted canonical world."""
+    import main
+    from types import SimpleNamespace
+    monkeypatch.setenv("NESTED_WORLDS_CANONICAL_SEED", str(_SEED))
+    capsys.readouterr()
+    main.cmd_speak(SimpleNamespace(seed=_SEED, node=None, message=message))
+    return capsys.readouterr().out
+
+
+# CLI speech carries no player credential, and a hosted model policy refuses
+# every credentialless call before it reaches a provider
+# (model_dispatch.preflight). So on a hosted world `python main.py speak`
+# makes no model call at all: an ambiguous line is held whatever the
+# classifier would say, and a clean line gets the voice's quiet line. Neither
+# writes a PLAYER_SPEAK row.
+
+@pytest.mark.parametrize("verdict", ["ALLOW", "BLOCK", "UNDECIDED"])
+def test_hosted_cli_speak_holds_an_ambiguous_line_without_a_model_call(
+        hosted, monkeypatch, capsys, verdict):
+    hosted.verdict = verdict
+    out = _cli_speak(monkeypatch, capsys, _AMBIGUOUS)
+    assert moderation.HOLD_LINE in out
+    assert hosted.requests == []
+    assert _rows(hosted, "PLAYER_SPEAK") == []
+
+
+def test_hosted_cli_speak_declines_a_blocklisted_line_locally(hosted, monkeypatch, capsys):
+    from tests.test_moderation import _SLUR
+    out = _cli_speak(monkeypatch, capsys, f"you {_SLUR}")
+    assert moderation.DECLINE_LINE in out
+    assert hosted.requests == []
+    assert _rows(hosted, "PLAYER_SPEAK") == []
+
+
+@pytest.mark.parametrize("ai_off", [False, True])
+def test_hosted_cli_speak_clean_line_is_not_classified_and_records_nothing(
+        hosted, monkeypatch, capsys, ai_off):
+    # Local-first: a clean CLI line is not classified, so neither a refused
+    # classifier nor the AI kill switch turns it into the hold line. The
+    # credentialless voice call is refused too, so the place answers with
+    # its authored quiet line and nothing is recorded.
+    if ai_off:
+        monkeypatch.setenv(guard.DISABLE_AI_ENV, "1")
+    out = _cli_speak(monkeypatch, capsys, _CLEAN)
+    assert moderation.HOLD_LINE not in out and moderation.DECLINE_LINE not in out
+    assert _VOICE_REPLY not in out
+    # The authored line itself, not just any output: the place heading is
+    # printed before the voice call, so a non-empty check alone would pass
+    # even if the fallback printed nothing.
+    quiet = consciousness.LEVEL_FALLBACKS[hosted.root.level]
+    assert quiet.strip() and quiet in out
+    assert hosted.requests == []
+    assert _rows(hosted, "PLAYER_SPEAK") == []
+
+
 def test_hosted_puzzle_excerpt_keeps_a_clean_line_without_a_classify_call(hosted):
     assert moderation.public_excerpt(_CLEAN, user_key=hosted.key) == _CLEAN
     assert hosted.requests == []
