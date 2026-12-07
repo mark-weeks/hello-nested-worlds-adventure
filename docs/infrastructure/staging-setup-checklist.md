@@ -253,9 +253,11 @@ Steps:
   panel label with 404.
 - [ ] Recheck the served notice on this final configuration (O12 steps 5–6).
   The restart above loaded the live model policy, so repeat phase D's checks:
-  `GET /community` shows the approved revision, chat and reports enabled, the
-  retention, your contact and the backup notice; `GET /participation` shows
-  that revision as required and ready.
+  `GET /community` shows the approved community-policy revision, chat and
+  reports enabled, the retention, your contact and the backup notice;
+  `GET /participation` shows the expected participation-notice revision,
+  `required: true` and `ready: true`. Compare each endpoint with its own
+  phase D result: the two revisions are different digests and need not match.
 - [ ] Revoke the check key. If you need another later, use a new name such
   as `Stagingcheck2`; a revoked name stays taken.
 - [ ] Tell Claude Code the deployed commit, so it can open the F2 evidence
