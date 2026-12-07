@@ -361,7 +361,12 @@ def test_hosted_cli_speak_clean_line_is_not_classified_and_records_nothing(
         monkeypatch.setenv(guard.DISABLE_AI_ENV, "1")
     out = _cli_speak(monkeypatch, capsys, _CLEAN)
     assert moderation.HOLD_LINE not in out and moderation.DECLINE_LINE not in out
-    assert _VOICE_REPLY not in out and out.strip()
+    assert _VOICE_REPLY not in out
+    # The authored line itself, not just any output: the place heading is
+    # printed before the voice call, so a non-empty check alone would pass
+    # even if the fallback printed nothing.
+    quiet = consciousness.LEVEL_FALLBACKS[hosted.root.level]
+    assert quiet.strip() and quiet in out
     assert hosted.requests == []
     assert _rows(hosted, "PLAYER_SPEAK") == []
 
