@@ -55,32 +55,42 @@ steps for the twin. The R2 bucket created on 13 December
 (`offhost/` locked for 7 days, a 37-day lifecycle rule) stays, empty, for the
 deferred work. The watch teardown's validated-snapshot step does not apply.
 
-### L3. A short retention statement, and no separate research copy
+### L3. A short retention statement: no promised destroy date, no research copy
 
-`NESTED_WORLDS_TEST_RETENTION` for the watch reads, with the owner's two
-values filled in:
+Destroying the twin is a deliberate act by the owner. Nothing destroys it on a
+schedule, and the notice promises no date. `NESTED_WORLDS_TEST_RETENTION` for
+the watch reads, with the contact address filled in:
 
-> This test world, with its chat log and reports, will be destroyed on
-> `<OWNER: twin destroy date>`. If a report is still open then, the world is
-> kept until the owner closes it and is destroyed after that. Only the owner
-> can read reports, the chat log, journal notes and unpublished profile text.
-> To delete your chat messages or leave the test at any time, write to
-> `<OWNER: contact address>`. The owner's notes about the test and the record
-> of your acknowledgement are deleted on the same date. Backup copies are
-> removed when those backups are deleted, as the backup statement above says.
+> This is a temporary test world. The owner will destroy it, with its chat log
+> and reports, when testing ends; no date is promised. Only the owner can read
+> reports, the chat log, journal notes and unpublished profile text. To delete
+> your chat messages or leave the test at any time, write to
+> `<OWNER: contact address>`. Backup copies are removed when those backups are
+> deleted, as the backup statement above says.
 
-The destroy date is seven days after the last session, as in O6. No
-restricted research copy of the world is kept past that date, so no separate
+No restricted research copy of the world is kept apart from the twin, so no
 research-record deletion date and no protocol-2 pre-recruitment record are
-needed for the watch. This replaces the runbook's longer retention template
-for the watch and the pre-recruitment condition in O17.
+needed for the watch. This replaces O6's destroy date, the runbook's longer
+retention template for the watch, and the pre-recruitment condition in O17.
+
+`NESTED_WORLDS_TEST_DATA_USE` names no single provider and makes no promise
+about model training, which differs between providers and plans:
+
+> What you type to places and inhabitants is sent to an AI provider to
+> generate their replies and to screen shared text. Enfolded may use providers
+> such as Anthropic, OpenAI or Google. If the app fails, a brief error report
+> may be sent to Sentry, an error-monitoring service. Those reports are
+> configured not to include the local variables of the failing code or your IP
+> address.
+
+This replaces O3's signed data-use note as the source of the sentence. The
+contact may be the owner's own address.
 
 ### L4. What the watch still requires
 
 1. The closed invite gate and one key per tester, sent privately.
-2. The served notice: contact, the L3 retention statement, the data-use
-   sentence naming the provider, the Sentry sentence, and the built-in 18+
-   question. Testers are adults the owner invites, in the owner's own country
+2. The served notice: contact, the L3 retention and data-use statements, and
+   the built-in 18+ question. Testers are adults the owner invites, in the owner's own country
    (O6).
 3. Before any paid call: a spend limit of $150 set on the provider account
    itself, a staging-only key, the filled model policy checked offline, and
@@ -88,7 +98,7 @@ for the watch and the pre-recruitment condition in O17.
 4. One live check that a place answers with `"ai": true`, and one that the
    kill switch turns it off.
 5. The owner plays the core loop once on the device the testers will use.
-6. The twin is destroyed on the date the notice gives.
+6. The owner destroys the twin by hand when testing ends.
 
 The owner's own judgment that these are done is the admission decision for the
 watch. No separate evidence record per admission row is kept. A recorded

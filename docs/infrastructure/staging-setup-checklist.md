@@ -13,7 +13,7 @@ Where a command here and the runbook differ, the runbook governs. Where scope
 differs, the 13 December decisions govern for the watch.*
 
 The watch is two or three invited adults on a disposable world, run by the
-owner alone. Session dates are set by the owner once phase E is done (L6).
+owner alone. The owner sets session dates once phase E is done (L6).
 
 | Phase | State |
 |---|---|
@@ -58,12 +58,11 @@ invitation (L5).
 
 ## D. Notice and community policy
 
-Your values (never copy a placeholder into a secret):
-- [ ] **Contact address:** the address you read daily.
-- [ ] **Twin destroy date:** seven days after the last session.
-- [ ] **Data-use sentence:** names the model provider and says tester text is
-  sent to it only to run the game and is not used for training.
-- [ ] **Sentry line:** required, since Sentry is on. The runbook has a draft.
+Your one value (never copy a placeholder into a secret):
+- [ ] **Contact address:** an address you read. Your own is fine.
+
+The retention and data-use statements are fixed text in L3. They promise no
+destroy date and name no single provider.
 
 Steps:
 - [ ] Fill the community policy from the
@@ -77,8 +76,9 @@ Steps:
 - [ ] Put it on the volume: `fly ssh sftp shell -a enfolded-staging`, then
   `put` it to `/data/community-policy.json`.
 - [ ] Set the notice and policy secrets in one command, so there is one
-  restart. Each value is a single line. `NESTED_WORLDS_TEST_RETENTION` is
-  L3's statement with the two values filled in. Wrap each value in double
+  restart. Each value is a single line. `NESTED_WORLDS_TEST_RETENTION` and
+  `NESTED_WORLDS_TEST_DATA_USE` are L3's two statements, with the contact
+  address filled in. Wrap each value in double
   quotes, and make sure the text has no `$`, backtick, `"` or `\`.
   ```bash
   fly secrets set -a enfolded-staging NESTED_WORLDS_COMMUNITY_POLICY=/data/community-policy.json NESTED_WORLDS_TEST_CONTACT="<contact>" NESTED_WORLDS_TEST_RETENTION="<retention statement>" NESTED_WORLDS_TEST_DATA_USE="<data-use and Sentry lines>"
@@ -95,8 +95,6 @@ Steps:
 ## E. Turn AI on (O3, O5, O12)
 
 **Needs, before any paid call:**
-- [ ] The provider's data terms read: API text is not used for training.
-  Your data-use sentence in phase D says what they say.
 - [ ] A **$150 spend limit set on the provider account itself.** If the
   provider offers only an alert, use prepaid credit capped at that amount.
 - [ ] A staging-only provider key.
@@ -175,11 +173,11 @@ Steps:
 A latched spend stop during a session ends the AI-on part of that session.
 Do not attempt a clear on the twin (L5).
 
-## After the last session
+## When testing ends
 
-- [ ] Destroy the twin on the date the notice gives, unless a report is
-  open: `fly apps destroy enfolded-staging`. Revoke the deploy token and
-  delete the `FLY_API_TOKEN_STAGING` secret.
+- [ ] Destroy the twin by hand when you decide testing is over:
+  `fly apps destroy enfolded-staging`. Nothing does this on a schedule. Then
+  revoke the deploy token and delete the `FLY_API_TOKEN_STAGING` secret.
 
 ## Due before the cohort, not the watch
 

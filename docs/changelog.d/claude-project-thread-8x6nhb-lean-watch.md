@@ -10,11 +10,12 @@ Status: checklist admission gate: "Use a separate evidence record for each requi
   operator. This is a solo project. Stop adding so many governance layers and guardrails
   and cut to a reasonable scope." The new record (L1 to L7) amends the 20 November
   record for the watch only: one operator, no off-host backups on the disposable twin,
-  a short retention statement with no separate research copy, six remaining requirements,
+  a short retention statement with no promised destroy date and no research copy,
+  a data-use sentence that names no single provider, six remaining requirements,
   and a list deferred to before the first cohort invitation. Two recorded texts already
   allowed the central cut: admission row 8's Watch column asks for no off-host backup,
   and O7 lets the twin run "without chat and Report, or without off-host backup"; the
-  checklist had paraphrased O7 more strictly. The checklist drops from 366 lines to 190:
+  checklist had paraphrased O7 more strictly. The checklist drops from 366 lines to 188:
   phase C is deferred, phase F goes from 12 items to 7, and phases A and B are marked
   done. Spend limits, the model policy, call caps, the invite gate, the notice and the
   18+ question are unchanged. Serves owner direction in the current task.
