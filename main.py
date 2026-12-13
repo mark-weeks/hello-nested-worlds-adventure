@@ -141,6 +141,13 @@ def cmd_history(args):
 _ACTOR_ID_SHAPE = re.compile(r"[0-9a-fA-F]{16}")
 
 
+# Operator-facing CLI text, not a world voice: the screen is off, so play and
+# speech into the hosted world stop until it is back on.
+MODERATION_OFF_NAME_REFUSAL = (
+    "Moderation is off, so no player name can be checked — play and speech "
+    "into the hosted world are paused until it is back on.")
+
+
 def _registered_name_refusal(name: str) -> str | None:
     """The refusal for a registered or revoked player's name, else None.
 
@@ -184,7 +191,8 @@ def _checked_player_name(raw: str | None, seed: int) -> str:
         raise SystemExit(
             f"'{name}' is a reserved world name (one of the world's own "
             "agents) — choose another with --name.")
-    from server.moderation import name_refusal, writes_shared_chronicle
+    from server.moderation import (NAME_UNAVAILABLE, name_refusal,
+                                   writes_shared_chronicle)
     # Local multi-world mode is the operator terminal. A name is screened
     # only when this session writes the hosted canonical world.
     if writes_shared_chronicle(seed):
@@ -209,7 +217,13 @@ def _checked_player_name(raw: str | None, seed: int) -> str:
             raise SystemExit("A player name must be visible text, with no "
                              "control or invisible characters — pass "
                              "--name <you>.")
+        # name_refusal logs and counts each refusal once, so call it once.
         refusal = name_refusal(name)
+        if refusal == NAME_UNAVAILABLE:
+            # The screen is off and declines every name, in registration's
+            # words ("choose another"). Nobody is registering here and no
+            # other name would pass, so say what is happening.
+            raise SystemExit(MODERATION_OFF_NAME_REFUSAL)
         if refusal:
             raise SystemExit(f"'{name}' — {refusal} Use --name.")
     return name
