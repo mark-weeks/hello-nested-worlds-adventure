@@ -17,6 +17,7 @@ primary_region = "iad"              # pick the region closest to your testers
 
 [env]
   HOME = "/data"
+  NESTED_WORLDS_DATA_DIR = "/data"         # the DB directory, also for `fly ssh console` sessions (their HOME differs)
   NESTED_WORLDS_CANONICAL_SEED = "382"    # curated pre-launch; one shared world
   NESTED_WORLDS_REQUIRE_MODEL_POLICY = "1"
   NESTED_WORLDS_DISABLE_AI = "1"          # live routes need explicit operator policy

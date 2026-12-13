@@ -20,9 +20,9 @@ owner alone. The owner sets session dates once phase E is done (L6).
 | A. Account, app and token | Done 2026-12-13 |
 | B. First deploy, all-off, check key, Sentry | Done 2026-12-13 on `b2bc6ad` |
 | C. Off-host backups and alerts | Deferred until before the cohort (L2, L5) |
-| D. Notice and community policy | Next |
-| E. Turn AI on | After D |
-| F. Final checks and tester keys | After E |
+| D. Notice and community policy | Done 2026-12-13 |
+| E. Turn AI on | Done 2026-12-13 (controlled policy, `"ai": true` on `/speak`) |
+| F. Final checks and tester keys | Checks done 2026-12-13; tester keys wait for the owner |
 
 ---
 
@@ -162,7 +162,10 @@ Steps:
   reply carries `"ai": false`, then set it back to `0` and confirm
   `"ai": true`.
 - [ ] Know the three operator commands before anyone plays, each run as
-  `fly ssh console -a enfolded-staging -C "python main.py …"`:
+  `fly ssh console -a enfolded-staging -C "python main.py …"`. Until the twin
+  runs an image with the data-directory fix, write `env HOME=/data python
+  main.py …` instead, or the command acts on an empty database
+  ([why](fly-deployment.md#operator-sessions-and-the-database)):
   - `report list` and `report list --state acknowledged`: the two unresolved
     report queues. The first alone hides acknowledged cases. Check both after
     each session.

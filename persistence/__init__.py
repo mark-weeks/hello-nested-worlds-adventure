@@ -28,7 +28,25 @@ from typing import Any, Callable, Iterable
 from merge_patch import json_merge_patch
 from persistence.schema_probe import applied_version, known_version, migration_files
 
-_DB_PATH = Path.home() / ".nested-worlds" / "worlds.db"
+_DATA_DIR_ENV = "NESTED_WORLDS_DATA_DIR"
+
+
+def _default_db_path() -> Path:
+    """Where the world database lives for this process.
+
+    ``NESTED_WORLDS_DATA_DIR`` names the directory that holds
+    ``.nested-worlds/``; unset or blank, that directory is the home directory.
+    A hosted image sets it to the volume. ``$HOME`` alone is not enough
+    there: an operator session (``fly ssh console``) gets its own ``HOME``,
+    so a command run that way opened a second, empty database off the volume
+    and reported success against it.
+    """
+    configured = os.environ.get(_DATA_DIR_ENV, "").strip()
+    base = Path(configured) if configured else Path.home()
+    return base / ".nested-worlds" / "worlds.db"
+
+
+_DB_PATH = _default_db_path()
 _MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 _TTL_ENV_VAR = "NESTED_WORLDS_MUTATION_TTL_DAYS"
 _PRUNE_OVERRIDE_ENV = "NESTED_WORLDS_ALLOW_HISTORY_PRUNE"
