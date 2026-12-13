@@ -113,4 +113,27 @@ describe("drawNodeArt", () => {
         danger_level: 8 }, 0.6, 10));
     expect(calls.length).toBeGreaterThan(10);
   });
+
+  // The explorer's small sigil shares its forms with the scene. These pins
+  // record every canvas call for three places, so a change to the shared
+  // forms that alters the sigil is seen here.
+  it.each([
+    ["Galaxy", "Pale Meridian Drift-111", 1590211926],
+    ["Room", "Emberglass Vault-1121", 3735817486],
+    ["Atom", "Quiet Lattice Seed-11111", 2045327056],
+  ])("draws the same %s sigil call for call", (level, name, pinned) => {
+    const calls = [];
+    const gradient = { addColorStop: (...a) => calls.push(["stop", ...a]) };
+    const ctx = new Proxy({}, {
+      get: (_, prop) => (prop === "createLinearGradient" || prop === "createRadialGradient")
+        ? (...a) => { calls.push([prop, ...a]); return gradient; }
+        : prop === "getImageData" ? () => ({})
+        : (...a) => { calls.push([String(prop), ...a]); },
+      set: (_, prop, value) => { calls.push(["set", String(prop), typeof value === "object" ? "obj" : value]); return true; },
+    });
+    drawNodeArt({ width: 240, height: 240, getContext: () => ctx }, 382,
+      node(name, level, { star_density: 120, exits: 3, atomic_number: 26, shape: "spiral" }, 0.2, 4));
+    expect(calls.length).toBeGreaterThan(20);
+    expect(hashString(JSON.stringify(calls))).toBe(pinned);
+  });
 });

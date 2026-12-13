@@ -3,6 +3,7 @@
 // the wall clock. The browser surface is stubbed with a recording 2D context.
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ART_SOURCE, startSensory } from "../../../static/sensory.js";
+import { drawScaleForm, mulberry32, nodeArtParams } from "../../../static/nodeart.js";
 
 let nextFrame;
 function recordingContext(log) {
@@ -143,6 +144,39 @@ describe("the drawn scene's subject", () => {
     expect(a).not.toEqual(b);
     expect(shape(frame(place("Emberglass Vault-1121", "Room")))).toEqual(a);
     expect(shape(frame(place("Emberglass Vault-1121", "Room"), 7))).not.toEqual(a);
+  });
+
+  it("carries Region ridges to the right edge at a width the step does not divide", () => {
+    const log = [];
+    const region = place("Distant Tide Wilds-112", "Region");
+    const p = nodeArtParams(382, region);
+    const W = 359.27, H = 240;
+    drawScaleForm(recordingContext(log), W, H, p, mulberry32(p.prng), () => "#000");
+    const lines = log.filter(([op]) => op === "lineTo");
+    const closes = lines.map((line, i) => [line, lines[i - 1]]).filter(([line]) => line[1] === W && line[2] === H);
+    expect(closes.length).toBeGreaterThanOrEqual(5);
+    // Each layer reaches the edge at its last sampled height before dropping to the floor.
+    for (const [, before] of closes) {
+      expect(before[1]).toBe(W);
+      expect(before[2]).toBeLessThan(H);
+    }
+  });
+
+  it("paints the unmoving form once per canvas size and copies it each frame", () => {
+    const spare = [], main = [];
+    vi.stubGlobal("document", { hidden: false, createElement: () => canvasFor(spare) });
+    try {
+      const stop = startSensory(canvasFor(main), place("Emberglass Vault-1121", "Room"), { seed: 382 });
+      const painted = spare.length;
+      for (let i = 0; i < 5; i++) nextFrame();
+      stop();
+      expect(painted).toBeGreaterThan(10);
+      expect(spare.length).toBe(painted);
+      expect(main.filter(([op]) => op === "drawImage").length).toBe(6);
+      expect(main.some(([op]) => op === "strokeRect")).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("reads structural properties into the form", () => {

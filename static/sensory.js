@@ -34,6 +34,27 @@ export function startSensory(canvas, node, {transients = () => [], imageUrl, onA
     const k = Math.min(1, Math.max(0, lightness / 80));
     return `rgba(${lit.map((v, i) => Math.round(dark[i] + (v - dark[i]) * k)).join(',')},${alpha})`;
   };
+  // The form is authored at sigil size; scaling the context keeps its
+  // strokes and points in proportion on a full scene. A fresh stream per
+  // painting draws the same form every time.
+  function paintForm(target, w, h) {
+    const unit = Math.max(1, Math.min(w, h) / 240);
+    target.save(); target.scale(unit, unit);
+    drawScaleForm(target, w / unit, h / unit, form, mulberry32(form.prng), tone);
+    target.restore();
+  }
+  // The form does not move, so it is painted once per canvas size and copied
+  // each frame. Where no second canvas can be made it is painted directly.
+  let layer = null, layerSize = '';
+  function formLayer(w, h) {
+    if (layerSize === `${w}x${h}`) return layer;
+    layerSize = `${w}x${h}`; layer = null;
+    const spare = globalThis.document?.createElement?.('canvas'), into = spare?.getContext?.('2d');
+    if (!into) return null;
+    spare.width = w; spare.height = h;
+    paintForm(into, w, h);
+    return layer = spare;
+  }
   function resize() {
     const box = canvas.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 1.5);
     canvas.width = Math.max(1, Math.round(box.width * dpr));
@@ -69,13 +90,9 @@ export function startSensory(canvas, node, {transients = () => [], imageUrl, onA
         }
         ctx.stroke();
       }
-      // The form is authored at sigil size; scaling the context keeps its
-      // strokes and points in proportion on a full scene. A fresh stream per
-      // frame draws the same form every frame.
-      const unit = Math.max(1, Math.min(w, h) / 240);
-      ctx.save(); ctx.scale(unit, unit); ctx.globalAlpha = .9;
-      drawScaleForm(ctx, w / unit, h / unit, form, mulberry32(form.prng), tone);
-      ctx.restore();
+      const layer = formLayer(w, h);
+      if (layer) { ctx.globalAlpha = .9; ctx.drawImage(layer, 0, 0); }
+      else { ctx.globalAlpha = .9; paintForm(ctx, w, h); }
     }
     ctx.globalCompositeOperation = 'screen';
     const glow = ctx.createRadialGradient(w * .5, h * .45, 0, w * .5, h * .45, w * .55);

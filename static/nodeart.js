@@ -255,12 +255,16 @@ export function drawScaleForm(ctx, W, H, p, rng, tone) {
         const baseY = H * (0.35 + (l / layers) * 0.6);
         ctx.beginPath();
         ctx.moveTo(0, H);
+        let edge = baseY;
         for (let x = 0; x <= W; x += 8) {
-          const y = baseY
+          const y = edge = baseY
             + Math.sin(x / (26 + l * 9) + l * 7 + p.prng % 10) * (9 + l * 3)
             + jitter();
           ctx.lineTo(x, y);
         }
+        // A width that is not a multiple of the step would otherwise leave
+        // a wedge at the right edge: carry the last height to it.
+        ctx.lineTo(W, edge);
         ctx.lineTo(W, H);
         ctx.closePath();
         ctx.fillStyle = tone((p.hue + l * 6) % 360, p.saturation,
@@ -390,7 +394,6 @@ export function drawNodeArt(canvas, seed, node) {
   const cx = W / 2, cy = H / 2, R = Math.min(W, H);
 
   drawScaleForm(ctx, W, H, p, rng, hsl);
-
 
   // ── The node's atmosphere, made visible ──────────────────────────────────
   // The same air/weather/sky/glow the ambience plays and the voice speaks:
