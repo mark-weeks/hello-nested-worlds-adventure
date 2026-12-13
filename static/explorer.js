@@ -474,7 +474,7 @@ function drawSigil(data) {
 // Counts every change of place, so a waiting jump can tell "still here"
 // from "left and came back".
 let placeMoves = 0;
-function selectNode(data, { refresh = false } = {}) {
+function selectNode(data, { refresh = false, announce = true } = {}) {
   if (!selected || selected.name !== data.name) { placeMoves += 1; clearSealNotice(); }
   selected = data;
   // One resolution per selected place, reused for the page tokens and the marker.
@@ -535,8 +535,12 @@ function selectNode(data, { refresh = false } = {}) {
     // this browser, and on the server so it follows them to other devices.
     localStorage.setItem(LAST_NODE_KEY, data.name);
     rememberAddress(localStorage, data.name, address);
-    savePositionToServer(data.name);
-    wsSend({ type: 'move', node: data.name });
+    // A refusal that redirects to the sealing room is not a request to go
+    // there: the server already answered, and the position stays outside.
+    if (announce) {
+      savePositionToServer(data.name);
+      wsSend({ type: 'move', node: data.name });
+    }
   }
 
   // If the ambience is on, the new place hums its own tone.
@@ -1459,11 +1463,20 @@ function handleWsMsg(msg) {
       break;
     case 'move_denied':
       if (msg.reason === 'sealed') {
+        // A refusal for a place the player has since left says nothing here.
+        if (!selected || selected.name !== msg.node) break;
         // Position stays outside; SELECTION stays on the sealed node so
         // its puzzle panel is attemptable — the key is spoken from the
-        // threshold, and solving re-sends the move (the way opens).
-        showSealNotice(msg.sealed_by || msg.node, msg.keeper);
-        pushFeed(`▦ ${escHtml(displayName(msg.node))} is sealed — its key is written in ` +
+        // threshold, and solving re-sends the move (the way opens). A jump
+        // can target anything beneath a seal: the room whose puzzle opens it
+        // is selected in its place, without asking the server again.
+        const room = msg.sealed_by || msg.node;
+        if (room !== selected.name) {
+          const threshold = findNodeByName(hierLayout && hierLayout.data, room);
+          if (threshold) { selectNode(threshold, { announce: false }); centerOnNode(threshold); }
+        }
+        showSealNotice(room, msg.keeper);
+        pushFeed(`▦ ${escHtml(displayName(room))} is sealed — its key is written in ` +
                  `${escHtml(msg.keeper ? displayName(msg.keeper) : 'the scale above')}`);
         if (msg.prompt) pushFeed(`   ${escHtml(msg.prompt)}`);
       } else {

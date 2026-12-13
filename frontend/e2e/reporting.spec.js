@@ -539,5 +539,41 @@ test('/app: the travelers panel says how to meet travelers and opens Speak with 
     await expect(targets.getByRole('button', {name: 'Tessera · tender', exact: true})).toHaveAttribute('aria-pressed', 'true');
     await expect(targets.getByRole('button', {name: 'the place', exact: true})).toHaveAttribute('aria-pressed', 'false');
     await expect(interact.getByRole('button', {name: 'Speak to Tessera', exact: true})).toBeVisible();
+
+    // When the traveler walks on, the player still sees who the line goes to
+    // and can turn back to the place without losing what they wrote.
+    const draft = interact.getByRole('textbox', {name: 'Message to this place'});
+    await draft.fill('A line begun before they left.');
+    relay.send({type: 'agent_leave', name: 'Tessera'});
+    await expect(panel).toContainText('No one is walking right now.');
+    await expect(targets.getByRole('button', {name: /^Tessera/})).toHaveAttribute('aria-pressed', 'true');
+    await targets.getByRole('button', {name: 'the place', exact: true}).click();
+    await expect(interact.getByRole('button', {name: 'Speak to node', exact: true})).toBeVisible();
+    await expect(draft).toHaveValue('A line begun before they left.');
+  } finally { await context.close(); await server.close(); }
+});
+
+test('/app: speaking with a traveler below the loaded horizon still addresses them on arrival', async ({browser}) => {
+  const server = await fixture(); const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    const relay = await enter(page, server, '/app');
+    const world = await (await page.request.get(server.url + '/world?depth=9', {headers: {'X-Beta-Key': adaKey}})).json();
+    let deep = world.world, address = '1';
+    while (deep.children?.length) { address += String(deep.children.length); deep = deep.children[deep.children.length - 1]; }
+    const loaded = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === '/world' && Number(url.searchParams.get('depth')) >= 9;
+    });
+    relay.send({type: 'agent_enter', name: 'Tessera', persona: 'tender', participant_id: 'e'.repeat(32)});
+    relay.send({type: 'agent_move', name: 'Tessera', persona: 'tender', node: deep.name, address, participant_id: 'e'.repeat(32)});
+    await page.getByRole('button', {name: 'Speak with Tessera', exact: true}).click();
+    await loaded;
+    await expect(page.locator('#node-name')).toHaveAttribute('title', deep.name);
+    const interact = page.getByRole('region', {name: 'Interact here'});
+    await expect(interact.getByRole('button', {name: 'Speak to Tessera', exact: true})).toBeVisible();
+    await expect(interact.getByRole('group', {name: 'Speak to', exact: true}).getByRole('button', {name: /^Tessera/}))
+      .toHaveAttribute('aria-pressed', 'true');
+    await expect(interact).toBeFocused();
   } finally { await context.close(); await server.close(); }
 });

@@ -130,3 +130,39 @@ test('the explorer answers a refused entry with the seal line and the room’s p
     await expect(page.locator('#seal-notice')).toBeHidden();
   } finally { await server.close(); }
 });
+
+test('an explorer jump beneath a seal lands on the sealing room and its puzzle, with one refusal', async ({page}) => {
+  const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
+  const keeper = samples[0].before.name;
+  const server = await serveUX();
+  try {
+    await page.addInitScript(() => {
+      window.WebSocket = class extends WebSocket {
+        constructor(...args) {
+          super(...args);
+          this.addEventListener('message', event => {
+            const frame = JSON.parse(event.data);
+            if (frame.type === 'move_denied') (window.sealFrames ||= []).push(frame);
+          });
+        }
+      };
+    });
+    await enterUX(page, server, '/map', keeper);
+    await expect(page.locator('#node-name')).toHaveText('Emberlit Orchard Terraces');
+    // A traveler row or an observed outcome can name any place: here, one inside the sealed room.
+    const world = await (await page.request.get(server.url + '/world?depth=8', {headers: {'X-Beta-Key': key}})).json();
+    const find = (node, path) => /^Lucent Thorn Loom/.test(node.name) ? {name: node.name, address: path}
+      : (node.children || []).map((child, i) => find(child, path + (i + 1))).find(Boolean);
+    const loom = find(world.world, '');
+    await page.evaluate(({name, address}) => jumpTo(name, address), loom);
+    await expect(page.locator('#node-name')).toHaveText('Mossbound Orchard Alcove');
+    await expect(page.locator('#seal-notice')).toHaveText(
+      'This place is sealed. Solve its puzzle to enter. Its key is written in Emberlit Orchard Terraces.');
+    await expect(page.locator('#btn-puzzle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#panel-puzzle')).toContainText('Mossbound Orchard Alcove is sealed');
+    await disclose(page, 'History & journal');
+    await expect(page.locator('#event-feed')).toContainText('▦ Mossbound Orchard Alcove is sealed');
+    await expect(page.locator('#event-feed')).not.toContainText('Lucent Thorn Loom is sealed');
+    expect(await page.evaluate(() => window.sealFrames.length)).toBe(1);
+  } finally { await server.close(); }
+});

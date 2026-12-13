@@ -21,7 +21,12 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
   // opens the seal comes forward, under a line that says so.
   useEffect(() => { if (sealed) setTab("puzzle"); }, [sealed]);
   // Choosing to speak with a traveler opens Speak with them addressed.
-  useEffect(() => { if (speakTo) setTab("speak"); }, [speakTo]);
+  // Focus follows to the panel, also when the place had to be loaded first.
+  useEffect(() => {
+    if (!speakTo) return;
+    setTab("speak");
+    requestAnimationFrame(() => document.getElementById("interactions")?.focus());
+  }, [speakTo]);
 
   // Reset the sub-panels whenever the player moves to a different node.
   const nodeKey = node?.name;
@@ -68,7 +73,9 @@ function Speak({ node, seed, playerName, agentsHere = [], initialTarget }) {
   // traces are in this node's history — the presences you found evidence of.
   const [target, setTarget] = useState(initialTarget || "node");
   const [traces, setTraces] = useState([]);
-  const presences = speakTargets(agentsHere, traces, initialTarget);
+  // The traveler being addressed stays offered after they walk on, so the
+  // player can see who the line goes to and switch back without losing it.
+  const presences = speakTargets(agentsHere, traces, target !== "node" ? target : undefined);
 
   useEffect(() => {
     fetch(withKey(`/history?seed=${seed ?? 0}&node_name=${encodeURIComponent(node.name)}`))

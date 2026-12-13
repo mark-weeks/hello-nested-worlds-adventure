@@ -116,6 +116,11 @@ export default function App() {
   const worldRootRef = useRef(null);
   // A node whose seal we just opened: walk through once the solve lands.
   const [walkThrough, setWalkThrough] = useState(null);
+  // The traveler the player chose to speak with, and the place they stand.
+  // Held here because reaching a deeper place reloads the world, which
+  // unmounts the panel. Each choice is a new request, so choosing the same
+  // traveler twice opens Speak again.
+  const [speakTo, setSpeakTo] = useState(null);
   // The sealed room the server last refused us at, with where its key is written.
   const [sealNotice, setSealNotice] = useState(null);
   const [transients, setTransients] = useState([]);
@@ -586,6 +591,15 @@ export default function App() {
   // Drop all transients when the player navigates — a leftover ripple from
   // the previous node is meaningless in the new scene.
   useEffect(() => { setTransients([]); }, [currentNodeName]);
+  // A choice to speak with a traveler lasts until the player has been to
+  // their place and left it, or has gone somewhere else instead.
+  useEffect(() => {
+    setSpeakTo(choice => {
+      if (!choice || !currentNodeName) return choice;
+      if (currentNodeName === choice.node) return choice.arrived ? choice : { ...choice, arrived: true };
+      return choice.arrived || currentNodeName !== choice.from ? null : choice;
+    });
+  }, [currentNodeName]);
   // The seal line belongs to the refused room; walking away retires it, and
   // a later refusal there raises it again.
   useEffect(() => { setSealNotice(notice => notice && notice.room !== currentNodeName ? null : notice); }, [currentNodeName]);
@@ -645,6 +659,13 @@ export default function App() {
     }
     setNodeStack(path);
   }, [loadWorld, pushEvent, worldDepth]);
+
+  const speakWith = useCallback((name, traveler) => {
+    if (!traveler.node) return;
+    const here = traveler.node === currentNodeName;
+    setSpeakTo(prior => ({ name, node: traveler.node, from: currentNodeName, arrived: here, request: (prior?.request || 0) + 1 }));
+    if (!here) jumpTo(traveler.node, traveler.address);
+  }, [currentNodeName, jumpTo]);
 
   // A rendered horizon is a payload boundary, not a game mechanic. As soon as
   // the player stands there, extend the canonical prefix automatically. A
@@ -836,6 +857,8 @@ export default function App() {
         scoreVolume={scoreVolume} onScoreVolume={setScoreVolume}
         onWaybackListen={previewWaybackSound}
         sealed={sealNotice?.room === currentNode.name ? sealNotice : null}
+        speakTo={speakTo?.node === currentNode.name ? speakTo : null}
+        onSpeakWith={speakWith}
       />
     </main>
   );

@@ -19,6 +19,11 @@ describe("who can be addressed from Speak", () => {
     expect(speakTargets([], traces, "B")).toHaveLength(4);
   });
 
+  it("keeps the traveler being addressed offered after they walk on, beside the place", () => {
+    // Chosen inside Speak while standing here, with no trace of them in this place.
+    expect(speakTargets([], [], "Tessera")).toEqual([{ name: "Tessera", persona: "", here: false }]);
+  });
+
   it("offers nobody when the place holds no traveler and no trace", () => {
     expect(speakTargets([], [], undefined)).toEqual([]);
   });
