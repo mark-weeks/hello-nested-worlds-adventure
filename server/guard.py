@@ -1070,13 +1070,22 @@ def _consume_per_user(base_bucket: str, env_var: str, default: int,
 def _consume_allowance(user_key: str | None, *,
                              neutral_user: str, legacy_user: str, default_user: int,
                              neutral_global: str, legacy_global: str, default_global: int,
-                             bucket: str) -> bool:
-    """Per-user gate first, then the shared counter. Both read neutral-or-legacy caps."""
+                             bucket: str,
+                             ceilings: tuple[int, int] | None = None) -> bool:
+    """Per-user gate first, then the shared counter. Both read neutral-or-legacy caps.
+
+    ``ceilings`` is ``(global, per_user)`` from a frozen policy. It can only
+    lower a cap the environment resolves, never raise one.
+    """
     if user_key:
         per_user, _problems = resolve_budget_cap(neutral_user, legacy_user, default_user)
+        if ceilings is not None:
+            per_user = min(per_user, ceilings[1])
         if not _consume_capped(_user_bucket(bucket, user_key), per_user):
             return False
     global_cap, _problems = resolve_budget_cap(neutral_global, legacy_global, default_global)
+    if ceilings is not None:
+        global_cap = min(global_cap, ceilings[0])
     return _consume_capped(bucket, global_cap)
 
 
@@ -1160,8 +1169,12 @@ def moderation_reserve(user_key: str | None = None) -> str:
     return "ok"
 
 
-def consume_fal(user_key: str | None = None) -> bool:
+def consume_fal(user_key: str | None = None,
+                ceilings: tuple[int, int] | None = None) -> bool:
     """Reserve one image call against the per-user then global caps.
+
+    ``ceilings`` is ``(global, per_user)`` from a model policy's image
+    route. Each lowers the matching cap and never raises it.
 
     The persisted key is ``fal_ai``, including ``fal_ai:u:<hash>`` for a
     credential. An ``image`` row left by the declined key-rename build
@@ -1183,6 +1196,7 @@ def consume_fal(user_key: str | None = None) -> bool:
         legacy_global=FAL_CAP_ENV,
         default_global=_DEFAULT_FAL_DAILY,
         bucket=FAL_BUCKET,
+        ceilings=ceilings,
     )
 
 

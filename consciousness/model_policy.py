@@ -56,6 +56,20 @@ class Route:
 
 
 @dataclass(frozen=True)
+class ImageRoute:
+    """Permission for the one built-in image transport, bounded in calls.
+
+    Images are priced per picture, not per token, so this route is not a
+    `Route` and never enters the USD ledger. Its boundary is the two daily
+    call ceilings here, which only lower the operator's image caps.
+    """
+    adapter: str
+    endpoint: str = field(repr=False)
+    daily_calls: int
+    participant_daily_calls: int
+
+
+@dataclass(frozen=True)
 class Policy:
     policy_id: str
     routes: Mapping[str, Route]
@@ -63,6 +77,7 @@ class Policy:
     participant_limit_microusd: int = 0
     retention_days: int = 0
     snapshot_json: str = field(default="", repr=False)
+    images: ImageRoute | None = None
 
     @property
     def enabled_routes(self) -> tuple[str, ...]:
@@ -192,6 +207,30 @@ def _unique_pairs(pairs):
     return result
 
 
+# The only image transport this build implements. A policy names it exactly,
+# so a typo or another model can never be reached through this route.
+IMAGE_ADAPTER = "fal_fast_sdxl"
+IMAGE_ENDPOINT = "https://fal.run/fal-ai/fast-sdxl"
+_MAX_IMAGE_CALLS = 100_000
+
+
+def _image_route(data: object) -> ImageRoute | None:
+    if isinstance(data, dict) and set(data) == {"enabled"} and data["enabled"] is False:
+        return None
+    data = _keys(data, {"enabled", "adapter", "endpoint", "daily_calls",
+                        "participant_daily_calls", "data_use_note", "approval_reference"})
+    if (data["enabled"] is not True or data["adapter"] != IMAGE_ADAPTER
+            or data["endpoint"] != IMAGE_ENDPOINT):
+        raise ModelPolicyError()
+    daily = _integer(data["daily_calls"])
+    participant = _integer(data["participant_daily_calls"])
+    if daily > _MAX_IMAGE_CALLS or participant > daily:
+        raise ModelPolicyError()
+    for key in ("data_use_note", "approval_reference"):
+        _reference(data[key])
+    return ImageRoute(IMAGE_ADAPTER, IMAGE_ENDPOINT, daily, participant)
+
+
 def _route(task: str, data: object) -> Route | None:
     if isinstance(data, dict) and set(data) == {"enabled"} and data["enabled"] is False:
         return None
@@ -256,10 +295,11 @@ def check_file(path: str | Path) -> Policy:
             raise ModelPolicyError()
         route_data = _keys(data["routes"], set(_TASKS))
         routes = {}
-        for task in _TASKS:
+        for task in runtime.TASKS:
             route = _route(task, route_data[task])
             if route is not None:
                 routes[task] = route
+        images = _image_route(route_data["images"])
         limits = (0, 0)
         retention = 0
         if routes or "limits" in data:
@@ -274,7 +314,7 @@ def check_file(path: str | Path) -> Policy:
         if len(snapshot) > MAX_POLICY_JSON_CHARS:
             raise ModelPolicyError()
         return Policy(_identifier(data["policy_id"]), MappingProxyType(routes), *limits,
-                      retention, snapshot)
+                      retention, snapshot, images)
     except ModelPolicyError:
         raise
     except (OSError, UnicodeError, ValueError, TypeError, RecursionError, OverflowError):
@@ -336,6 +376,18 @@ def initialize() -> Policy | None:
 
 def current() -> Policy | None:
     return initialize()
+
+
+def image_route() -> ImageRoute | None:
+    """The frozen image permission, or None. The kill switch only denies."""
+    try:
+        policy = current()
+    except ModelPolicyError:
+        return None
+    if (policy is None or policy.images is None
+            or os.getenv("NESTED_WORLDS_DISABLE_IMAGES", "").strip() == "1"):
+        return None
+    return policy.images
 
 
 def route_for(task: str, model: str, max_output_tokens: int) -> Route:
@@ -471,4 +523,7 @@ def summary(policy: Policy) -> dict:
             "participant_limit_microusd": policy.participant_limit_microusd,
             "ledger_retention_days": policy.retention_days,
             "reservations": reservations(policy),
+            "images": ({"daily_calls": policy.images.daily_calls,
+                        "participant_daily_calls": policy.images.participant_daily_calls}
+                       if policy.images is not None else None),
             "verification": "Configuration valid; remote availability and terms not verified."}

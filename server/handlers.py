@@ -418,6 +418,17 @@ _PACE_LINE = "the world asks for a quieter pace — a breath, then try again"
 _IMAGE_QUIET_LINE = "the light does not gather here today"
 
 
+def _direct_opener():
+    """An opener that follows no redirect and ignores proxy environment."""
+    import urllib.request as request
+
+    class _NoRedirect(request.HTTPRedirectHandler):
+        def redirect_request(self, *_args, **_kwargs):
+            return None
+
+    return request.build_opener(request.ProxyHandler({}), _NoRedirect)
+
+
 class _ReadBudgetSocket:
     """Socket wrapper that bounds plain-HTTP reads and response writes.
 
@@ -1497,10 +1508,14 @@ class Handler(BaseHTTPRequestHandler):
         import urllib.request as _urlreq
         from consciousness import model_policy
 
-        # No controlled image adapter is available in this build. Freeze the
-        # denial independently of credentials or later kill-switch changes,
-        # before cache delivery, quota charges, or any outbound request.
-        if model_policy.active():
+        # Under a model policy, images need the policy's own image route,
+        # frozen at startup. Without one the denial comes before cache
+        # delivery, quota charges, or any outbound request, whatever
+        # credential or switch changes later. The route carries daily call
+        # ceilings and requires a signed-in participant to charge them to.
+        controlled = model_policy.active()
+        permit = model_policy.image_route() if controlled else None
+        if controlled and (permit is None or not user_key):
             return self._send_json({"url": None, "images": False,
                                     "error": _IMAGE_QUIET_LINE})
 
@@ -1540,7 +1555,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json({"url": None, "images": False,
                                     "error": _IMAGE_QUIET_LINE})
 
-        if not guard.consume_fal(user_key=user_key):
+        ceilings = (permit.daily_calls, permit.participant_daily_calls) if permit else None
+        if not guard.consume_fal(user_key=user_key, ceilings=ceilings):
             _log.info("image request past the daily fal.ai budget")
             return self._send_json({"url": None, "images": False,
                                     "error": _IMAGE_QUIET_LINE})
@@ -1558,7 +1574,7 @@ class Handler(BaseHTTPRequestHandler):
                 "num_images": 1,
             }).encode()
             req = _urlreq.Request(
-                "https://fal.run/fal-ai/fast-sdxl",
+                model_policy.IMAGE_ENDPOINT,
                 data=req_body,
                 headers={
                     "Authorization": f"Key {fal_key}",
@@ -1566,7 +1582,10 @@ class Handler(BaseHTTPRequestHandler):
                 },
                 method="POST",
             )
-            with _urlreq.urlopen(req, timeout=30) as resp:
+            # Under a policy the call is one POST to the named endpoint: no
+            # redirect is followed and no environment proxy is used.
+            send = _direct_opener().open if controlled else _urlreq.urlopen
+            with send(req, timeout=30) as resp:
                 result = json.loads(resp.read())
             images = result.get("images", [])
             url = images[0]["url"] if images else None

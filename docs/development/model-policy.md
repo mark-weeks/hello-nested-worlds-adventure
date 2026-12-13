@@ -38,9 +38,10 @@ still deny calls immediately.
 
 `NESTED_WORLDS_DISABLE_AI` remains the voice/intention switch; it does not disable
 moderation. In controlled mode the frozen policy also closes every unapproved
-route, so a classifier cannot send merely because a key appeared. Images are
-unsupported in this controlled slice and return the authored quiet line with
-`images: false` before cache, quota or provider access.
+route, so a classifier cannot send merely because a key appeared. Images stay
+closed unless the policy's `images` route is enabled (see
+[the image route](#the-image-route)); a closed route returns the authored quiet
+line with `images: false` before cache, quota or provider access.
 
 Run the offline check in the intended process environment:
 
@@ -100,6 +101,33 @@ refused. It has `schema_version: 1`, a bounded `policy_id`, `currency: "USD"`,
 `reset: "UTC"`, and exactly five `routes`: `node`, `inhabitant`, `intent`,
 `moderation`, `images`. A disabled route is exactly `{"enabled": false}`.
 
+### The image route
+
+`images` is not a text route. Pictures are priced per image, so it carries call
+ceilings instead of token prices and never enters the USD ledger. Enabled, it is
+exactly:
+
+```json
+{"enabled": true, "adapter": "fal_fast_sdxl",
+ "endpoint": "https://fal.run/fal-ai/fast-sdxl",
+ "daily_calls": 100, "participant_daily_calls": 20,
+ "data_use_note": "...", "approval_reference": "..."}
+```
+
+The adapter and endpoint must be those exact strings: they name the one image
+transport `/image` implements. `daily_calls` and `participant_daily_calls` are
+positive integers, the second no larger than the first. They only lower the
+`NESTED_WORLDS_IMAGE_DAILY_CALLS` and `..._PER_USER` caps, never raise them, and
+count on the existing `fal_ai` counters. The spend bound is therefore calls times
+the provider's price per image, plus whatever limit the provider account itself
+enforces; nothing here verifies that price. `/image` then needs a signed-in
+participant, makes one POST without following a redirect or using a proxy from
+the environment, and serves a place's cached picture without a further call.
+`NESTED_WORLDS_DISABLE_IMAGES=1` still closes the route at any time, and a
+missing `FAL_KEY` answers the quiet line. An image-only policy needs no `limits`.
+The stored picture address is the provider's; if the provider expires the file,
+the place shows its drawn scene until its material state changes.
+
 Any enabled route requires `limits` with decimal-string `global_daily_usd` and
 `participant_daily_usd` (at most six fractional places), and integer
 `ledger_retention_days` of at least two. Choose these deliberately. The global
@@ -151,7 +179,8 @@ that call; it does not silently rewrite it.
 
 Only the exact built-in Chat Completions adapter can dispatch in controlled mode.
 Anthropic, registered custom providers, wrappers, direct probes, live eval wrappers,
-keyless/background calls and image generation refuse. This is limited controlled
+keyless/background calls refuse, and image generation refuses without the
+[image route](#the-image-route). This is limited controlled
 adapter coverage, not a claim that either evaluation candidate has passed. Local
 offline fixtures still run outside controlled mode. Do not remove the hosted
 requirement to work around a refusal.

@@ -136,6 +136,8 @@ def task_disabled(task: str) -> bool:
         policy = model_policy.current()
     except model_policy.ModelPolicyError:
         return False
+    if task == "images":
+        return model_policy.image_route() is None
     if policy is None or task not in policy.routes:
         return True
     switch = ("NESTED_WORLDS_DISABLE_MODERATION" if task == runtime.MODERATION_TASK
