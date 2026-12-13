@@ -1148,9 +1148,10 @@ def test_cli_speak_command_screens_lines_into_the_canonical_world(monkeypatch, c
     # judged, so the command stops before the line is screened or voiced.
     # (A held line from an accepted name: tests/test_cli_speak_identity.py.)
     monkeypatch.setenv(moderation.DISABLE_MODERATION_ENV, "1")
-    with pytest.raises(SystemExit, match="choose another"):
+    with pytest.raises(SystemExit) as paused:
         main.cmd_speak(SimpleNamespace(seed=382, node=None, name="Ada",
                                       message="a held line"))
+    assert str(paused.value) == main.MODERATION_OFF_NAME_REFUSAL
     assert spoken == []
     assert _rows(382, root.name, "PLAYER_SPEAK") == []
 
