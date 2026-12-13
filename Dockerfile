@@ -20,8 +20,11 @@ RUN cd frontend && npm run build   # vite outDir → ../static/app
 FROM python:3.11-slim
 WORKDIR /app
 
-# DB lives at $HOME/.nested-worlds/worlds.db — point HOME at the volume.
+# DB lives at $NESTED_WORLDS_DATA_DIR/.nested-worlds/worlds.db, on the volume.
+# HOME alone does not hold for operator sessions: `fly ssh console` sets its
+# own HOME, so the data directory is named explicitly as well.
 ENV HOME=/data \
+    NESTED_WORLDS_DATA_DIR=/data \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 

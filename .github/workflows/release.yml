@@ -245,7 +245,7 @@ jobs:
           source .venv/bin/activate
           python -m pip install -c requirements.lock "./$WHEEL[anthropic]"
           mkdir -p qa-home
-          HOME="\$PWD/qa-home" python -m main serve --host 127.0.0.1 --port 8080
+          HOME="\$PWD/qa-home" NESTED_WORLDS_DATA_DIR="\$PWD/qa-home" python -m main serve --host 127.0.0.1 --port 8080
           \`\`\`
 
           Open \`http://127.0.0.1:8080/app\`.

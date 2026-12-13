@@ -311,6 +311,10 @@ def test_backup_failure_refuses_normal_deploy_and_rollback(tmp_path):
         assert not _has(calls, "console")
         assert len(calls) == 1
         assert "main.py backup" in " ".join(calls[0])
+        # The command names the volume itself: the session's HOME is not the
+        # server's, and the image being replaced may read only HOME.
+        assert ("env HOME=/data NESTED_WORLDS_DATA_DIR=/data python main.py backup"
+                in " ".join(calls[0]))
 
 
 def test_rollback_same_schema_deploys_the_pinned_image(tmp_path):

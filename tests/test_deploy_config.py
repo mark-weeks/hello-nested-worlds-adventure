@@ -103,6 +103,14 @@ class TestFlyToml:
         assert cfg["env"]["HOME"] == "/data"
         assert cfg["mounts"]["destination"] == "/data"
 
+    def test_operator_sessions_reach_the_same_db(self, cfg):
+        # `fly ssh console` gives a session its own HOME (/root, seen on the
+        # staging twin, 2026-12-13), so HOME cannot locate the database for
+        # operator commands. The data directory is named explicitly, in the
+        # machine config and in the image, and it is the mounted volume.
+        assert cfg["env"]["NESTED_WORLDS_DATA_DIR"] == cfg["mounts"]["destination"]
+        assert "NESTED_WORLDS_DATA_DIR=/data" in _read("Dockerfile")
+
     def test_launch_hosts_exactly_one_world(self, cfg):
         from multiverse.generator import DEFAULT_WORLD_SEED
 

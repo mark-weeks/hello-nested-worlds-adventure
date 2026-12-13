@@ -47,8 +47,9 @@ deployment contract.
 ### `Dockerfile`
 
 Multi-stage build: Node stage compiles the frontend, Python stage
-installs the package and serves it. Setting `HOME=/data` puts the
-SQLite store on the persistent volume.
+installs the package and serves it. `NESTED_WORLDS_DATA_DIR=/data` puts the
+SQLite store on the persistent volume, for the server and for operator
+sessions alike (see [Operator sessions and the database](#operator-sessions-and-the-database)).
 
 ```dockerfile
 # --- Stage 1: build the React + PixiJS frontend ---
@@ -66,8 +67,9 @@ RUN cd frontend && npm run build
 FROM python:3.11-slim
 WORKDIR /app
 
-# DB lives at $HOME/.nested-worlds/worlds.db — point HOME at the volume.
+# DB lives at $NESTED_WORLDS_DATA_DIR/.nested-worlds/worlds.db, on the volume.
 ENV HOME=/data \
+    NESTED_WORLDS_DATA_DIR=/data \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
@@ -165,6 +167,7 @@ primary_region = "iad"              # pick the region closest to your testers
 
 [env]
   HOME = "/data"
+  NESTED_WORLDS_DATA_DIR = "/data"         # the DB directory, also for `fly ssh console` sessions (their HOME differs)
   NESTED_WORLDS_CANONICAL_SEED = "382"    # curated pre-launch; one shared world
   NESTED_WORLDS_TRUST_PROXY = "1"          # safe only behind Fly's edge
   NESTED_WORLDS_MAX_WS_CONNECTIONS = "96"  # under the proxy hard_limit; headroom on 1GB
@@ -1347,6 +1350,36 @@ second took 6.0 s. A frame must still finish arriving within 10 s of its first b
 the socket is closed (status 1002). Any keyless
 socket opened before the first key or invite closes the same way.
 `fly ssh console` opens a shell inside the running machine.
+
+#### Operator sessions and the database
+
+A `fly ssh console` session does not share the server's `HOME`. On the
+staging twin on 2026-12-13 the server ran with `HOME=/data` and a session
+had `HOME=/root`. The database path used to follow `HOME`, so every
+`python main.py …` command run in a session opened a second, empty database
+at `/root/.nested-worlds/worlds.db` and reported success against it: a
+minted key the server never saw, and the same would have held for `invite
+revoke`, `report list`, `chat-log delete-tester`, `redact` and the `backup`
+that `scripts/deploy.sh` and the backup workflow run.
+
+The path now follows `NESTED_WORLDS_DATA_DIR`, set to `/data` in the image
+and in `fly.toml`, so the commands in this runbook reach the live database as
+written. Confirm it once after the first deploy of an image that has the fix:
+
+```bash
+fly ssh console -a <app> -C "python -c 'import persistence; print(persistence._DB_PATH)'"
+```
+
+It must print `/data/.nested-worlds/worlds.db`. On an image built before the
+fix the variable is not read. There, prefix the command instead:
+`fly ssh console -a <app> -C "env HOME=/data python main.py …"`. A backup
+taken on such an image without the prefix is a copy of the session's empty
+database, not of the chronicle. For that reason the two automated backups,
+in `scripts/deploy.sh` and `.github/workflows/backup.yml`, name both
+`HOME=/data` and `NESTED_WORLDS_DATA_DIR=/data` on their own command line:
+the pre-deploy backup runs on the image being replaced, and a rollback can
+put an older image back. The value must be an absolute path; a relative one
+is refused at start.
 
 Two ways to invite, both single-use per person:
 
