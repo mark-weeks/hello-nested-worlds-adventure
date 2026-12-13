@@ -178,7 +178,7 @@ def test_a_name_shaped_like_a_credential_identity_is_refused_in_the_hosted_world
     assert [r[0] for r in _speak_rows(HOSTED)] == [name[:15], name + "a"]
 
 
-def test_a_name_registered_while_the_voice_answers_is_not_recorded(monkeypatch):
+def test_a_name_registered_while_the_voice_answers_is_not_recorded(monkeypatch, capsys):
     """The name passed the early check; a player registered it during the
     voice call. The row is not written under their name."""
     import consciousness
@@ -194,6 +194,15 @@ def test_a_name_registered_while_the_voice_answers_is_not_recorded(monkeypatch):
     assert str(exc.value) == ("'bea' is a registered player's name — choose another "
                               "with --name. (Nothing was recorded.)")
     assert _speak_rows(HOSTED) == []
+    # The unrecorded reply is not shown as if the exchange had happened.
+    assert "the place answers" not in capsys.readouterr().out
+
+
+def test_a_recorded_reply_is_printed(monkeypatch, voice, capsys):
+    monkeypatch.setenv("NESTED_WORLDS_CANONICAL_SEED", str(HOSTED))
+    _speak(["--seed", str(HOSTED), "--name", "Bea", "--message", "hello"])
+    assert "the place answers" in capsys.readouterr().out
+    assert len(_speak_rows(HOSTED)) == 1
 
 
 def test_a_scrubbed_name_leaves_public_history_but_stays_stored(

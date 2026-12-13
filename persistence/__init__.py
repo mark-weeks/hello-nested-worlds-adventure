@@ -991,6 +991,10 @@ def redact_mutation(mutation_id: int, scrub_name: bool = False,
     what changed, or None if no row has that id.
     """
     with _connect() as conn:
+        # Read and rewrite under one write lock. Two overlapping redactions
+        # of a row otherwise both read the old JSON, and the later write
+        # drops the earlier one's changes, such as the name_scrubbed mark.
+        _begin_write(conn)
         row = conn.execute(
             """SELECT world_seed, node_name, mutation_type, player_name,
                       data FROM world_mutations WHERE id = ?""",

@@ -1009,7 +1009,6 @@ def cmd_speak(args):
             ripple_score=persistence.get_ripple_score(args.seed, target.name),
             hinge=wrap.is_hinge(args.seed, target.name),
         )
-        print(response)
         # Symmetry with every other surface: speaking leaves a trace, and
         # both sides of the exchange become node memory. Read the call
         # result before slicing; a slice is a plain str.
@@ -1032,7 +1031,10 @@ def cmd_speak(args):
                     resolved_model=getattr(response, "resolved_model", None),
                 )
         if taken:
+            # The reply is not shown: the exchange was not recorded, and a
+            # printed reply would read as if it had been.
             raise SystemExit(taken + " (Nothing was recorded.)")
+        print(response)
     except Exception as exc:
         _log.warning("speak fallback: %s", consciousness.runtime.failure_summary(exc))
         # In-fiction silence — never an SDK error at the player.
