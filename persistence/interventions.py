@@ -301,7 +301,14 @@ def recent(seed, name, participant=None):
                 EXISTS(SELECT 1 FROM intervention_work w WHERE w.intervention_id=i.id AND w.node_name=? AND w.status='completed')))
             ORDER BY (pending>0) DESC, position DESC LIMIT 8''', (seed, name, participant, name)).fetchall()
         result = []
+        now = _now()
         for ident, origin, performer, plan, event, pending in rows:
+            # When the last queued consequence is due, so a waiting player
+            # reads a time rather than an open-ended "pending". A due time is
+            # an estimate: work that is retried lands later than this.
+            due = conn.execute("SELECT MAX(due_at) FROM intervention_work WHERE intervention_id=? AND status='pending'",
+                               (ident,)).fetchone()[0] if pending else None
+            lands_in = max(0, int((datetime.fromisoformat(due) - now).total_seconds())) if due else None
             arrivals = []
             for n, e, data in conn.execute(
                 """SELECT w.node_name,w.event_id,m.data FROM intervention_work w JOIN world_mutations m ON m.id=w.event_id
@@ -311,5 +318,5 @@ def recent(seed, name, participant=None):
                                  'flavor': observed.get('flavor', ''), 'materialized': observed.get('materialized')})
             result.append({'id': ident, 'origin': origin, 'performer': performer, 'summary': json.loads(plan)['summary'],
                            'event_id': event, 'phase': 'pending' if pending else 'observed',
-                           'pending': pending, 'arrivals': arrivals})
+                           'pending': pending, 'lands_in': lands_in, 'arrivals': arrivals})
         return result

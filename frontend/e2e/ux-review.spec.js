@@ -49,7 +49,7 @@ for(const route of ['/app','/map']){
    await expect(act(page).getByRole('status')).toContainText('attempts');
    await page.locator('enfolded-navigation').getByRole('button',{name:/Room ↘ Broken Ember Gallery/}).click();
    await expect(page.locator('#node-name')).toHaveText('Broken Ember Gallery');
-   await disclose(page,'Actions still echoing');
+   await disclose(page,'Recent actions');
    await act(page).getByRole('button',{name:'Observed · Emberlit Orchard Terraces',exact:true}).focus();await page.keyboard.press('Enter');
    await expect(page.locator('#node-name')).toHaveText('Emberlit Orchard Terraces');
    await expect(page.locator('#node-name')).toBeFocused();
@@ -192,7 +192,7 @@ test('map presence rows are inert until their traveler has a destination',async(
 test('map combination choices announce no pressed state they cannot release',async({page})=>{
  const server=await start(page,'/map');try{
   await page.getByRole('button',{name:'Act',exact:true}).click();
-  await act(page).getByRole('button',{name:'Combine actions',exact:true}).click();
+  await act(page).getByRole('button',{name:'Chain several actions',exact:true}).click();
   const choice=act(page).getByRole('button',{name:'Channel',exact:true});
   await expect(choice).toBeVisible();
   expect(await choice.getAttribute('aria-pressed')).toBeNull();

@@ -48,11 +48,11 @@ for(const route of ['/app','/map']){
       await expect(page.getByRole('button',{name:'Submit',exact:true})).toBeVisible();
       await page.getByRole('button',{name:'Act',exact:true}).click();
       await fits(page);await capture(page,client+'-narrow');
-      await act(page).getByRole('button',{name:'Combine actions',exact:true}).focus();
+      await act(page).getByRole('button',{name:'Chain several actions',exact:true}).focus();
       await page.keyboard.press('Enter');
-      await expect(act(page).getByRole('button',{name:'Leave combination',exact:true})).toBeFocused();
+      await expect(act(page).getByRole('button',{name:'Cancel chain',exact:true})).toBeFocused();
       await page.keyboard.press('Enter');
-      await expect(act(page).getByRole('button',{name:'Combine actions',exact:true})).toBeFocused();
+      await expect(act(page).getByRole('button',{name:'Chain several actions',exact:true})).toBeFocused();
       await page.evaluate(()=>document.documentElement.style.fontSize='32px');
       await disclose(page,'Describe an intention');
       const input=act(page).getByRole('textbox',{name:'Your intention'});
@@ -88,7 +88,7 @@ for(const route of ['/app','/map']){
       await recover.focus();await page.keyboard.press('Enter');
       await expect(act(page).getByRole('status')).toContainText('Engrave');
       await expect(act(page).getByRole('button',{name:'Engrave',exact:true})).toBeEnabled();
-      await disclose(page,'Actions still echoing');
+      await disclose(page,'Recent actions');
       await expect(act(page)).toContainText('Consequences pending');
       await expect(act(page)).not.toContainText('Where the consequences may travel');
       await capture(page,client+'-pending');

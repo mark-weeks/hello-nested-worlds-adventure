@@ -1,6 +1,6 @@
 // One accessible composer shared by the scene and map. All player/model text is
 // inserted as textContent; only the fixed stylesheet below is parsed as markup.
-const STYLE = `:host{display:block;color:var(--text);font:1rem/1.5 system-ui}*{box-sizing:border-box;overflow-wrap:anywhere}section{padding:0}.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:8px;margin:12px 0}.choices button{display:flex;flex-direction:column;gap:8px}.choices small{font-size:.875rem;color:var(--muted);font-weight:normal}.selected{border:2px solid var(--accent)}p{margin:8px 0;color:var(--muted)}button,input,select,textarea{font:inherit;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:var(--contour);padding:12px;max-width:100%}button{cursor:pointer;text-align:left;min-height:44px}button:hover{background:var(--canvas)}button:disabled{border-style:dashed;color:var(--muted);cursor:default}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px}textarea{width:100%;min-height:100px;resize:vertical}textarea::placeholder{color:var(--muted)}.primary{background:var(--accent);color:var(--on-accent);font-weight:600;width:100%;margin:12px 0}.primary:hover{background:var(--text)}.caption{font-size:.8125rem;color:var(--muted)}.recent{margin-top:12px}.recent article{margin:16px 0;font-size:.875rem}.recent strong{color:var(--text)}summary{cursor:pointer;min-height:44px;padding:12px 0}.intention{border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:16px 0}.intention summary{color:var(--accent);font-weight:600}.quiet{font-size:.875rem;color:var(--muted)}.status:not(:empty){border-left:3px solid var(--attention);padding:12px;margin:16px 0;color:var(--text);background:var(--raised)}.combine{font-size:.875rem;background:transparent}@media(max-width:360px){.choices{grid-template-columns:1fr}}`;
+const STYLE = `:host{display:block;color:var(--text);font:1rem/1.5 system-ui}*{box-sizing:border-box;overflow-wrap:anywhere}section{padding:0}.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:8px;margin:12px 0}.choices button{display:flex;flex-direction:column;gap:8px}.choices small{font-size:.875rem;color:var(--muted);font-weight:normal}.selected{border:2px solid var(--accent)}p{margin:8px 0;color:var(--muted)}button,input,select,textarea{font:inherit;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:var(--contour);padding:12px;max-width:100%}button{cursor:pointer;text-align:left;min-height:44px}button:hover{background:var(--canvas)}button:disabled{border-style:dashed;color:var(--muted);cursor:default}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px}textarea{width:100%;min-height:100px;resize:vertical}textarea::placeholder{color:var(--muted)}.primary{background:var(--accent);color:var(--on-accent);font-weight:600;width:100%;margin:12px 0}.primary:hover{background:var(--text)}.caption{font-size:.8125rem;color:var(--muted)}.recent{margin-top:12px}.recent article{margin:16px 0;font-size:.875rem}.recent details{font-size:.875rem}.recent .settled summary{color:var(--text)}.recent strong{color:var(--text)}summary{cursor:pointer;min-height:44px;padding:12px 0}.intention{border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:16px 0}.intention summary{color:var(--accent);font-weight:600}.quiet{font-size:.875rem;color:var(--muted)}.status:not(:empty){border-left:3px solid var(--attention);padding:12px;margin:16px 0;color:var(--text);background:var(--raised)}.combine{font-size:.875rem;background:transparent}@media(max-width:360px){.choices{grid-template-columns:1fr}}`;
 
 function el(tag, text, props = {}) { const n = document.createElement(tag); if (text != null) n.textContent = text; Object.assign(n, props); return n; }
 const INTERVENTION_EVENT = 'enfolded:intervention';
@@ -118,6 +118,11 @@ class InterventionComposer extends HTMLElement {
       if (this.isConnected && !this.loading && !(current && failed && background) && this.noticesOwed()) this.scheduleNoticeRead();
     }
   }
+  // A refused intention says what this place can do, so the player has a next step.
+  static withOffers(message, choices) {
+    const labels=(choices || []).map(c=>c.label).filter(Boolean);
+    return labels.length ? `${message || ''} This place offers: ${labels.join(', ')}.`.trim() : message;
+  }
   retry() { this.message=''; this.render(); return this.load(); }
   choose(choice) {
     if (this.busy || this.pending) return;
@@ -152,7 +157,7 @@ class InterventionComposer extends HTMLElement {
       if(result.accepted) {
         this.steps=[]; this.compose=false; this.intention='';
         ctx.changed?.(result); await this.load();
-      } else this.intentionOpen=true;
+      } else { this.intentionOpen=true; this.message=InterventionComposer.withOffers(this.message,this.data?.choices); }
     } catch(error) {
       if(generation!==this.generation) return;
       if([400,409,403].includes(error.status)) {
@@ -175,7 +180,7 @@ class InterventionComposer extends HTMLElement {
   }
   historyElement() {
     const history=el('details',null,{open:!!this.historyOpen});history.ontoggle=()=>this.historyOpen=history.open;
-    history.append(el('summary','Actions still echoing'),el('div',null,{className:'recent'}));
+    history.append(el('summary','Recent actions'),el('div',null,{className:'recent'}));
     return history;
   }
   // The first record can arrive while a control is focused: add the disclosure
@@ -184,18 +189,42 @@ class InterventionComposer extends HTMLElement {
     if(!this.data?.recent?.length || this.shadowRoot.querySelector('.recent')) return;
     this.shadowRoot.querySelector('section')?.append(this.historyElement());
   }
+  // When a queued consequence is due, in words a waiting player can plan around.
+  static due(seconds) {
+    if(seconds == null) return '';
+    if(seconds < 45) return ', due within a minute';
+    const minutes=Math.max(1,Math.round(seconds/60));
+    return `, due in about ${minutes} minute${minutes===1?'':'s'}`;
+  }
+  // Pending work is shown in full. Settled work folds to one line, and only
+  // the newest few records show until the player asks for the rest.
+  recentItem(r) {
+    const title=`${r.performer} · ${r.summary}`;
+    const arrivals=parent=>{ for(const a of r.arrivals || []) { const b=el('button',`Observed · ${display(a.node)}`); b.setAttribute('data-focus-key',`observed:${a.event_id}`); b.onclick=()=>this.jumpToObserved(a.node,this.data?.addresses?.[a.node]); parent.append(b,el('p',a.flavor || 'A consequence was observed.')); } };
+    if(r.pending) {
+      const item=el('article'); item.append(el('strong',title),el('p',`${display(r.origin)} · Attempt accepted. Consequences pending${InterventionComposer.due(r.lands_in)}.`));
+      arrivals(item); return item;
+    }
+    this.openRecent ||= new Set();
+    const item=el('details',null,{open:this.openRecent.has(r.id),className:'settled'});
+    item.ontoggle=()=>{ if(item.open) this.openRecent.add(r.id); else this.openRecent.delete(r.id); };
+    const summary=el('summary',`${title} · Settled`); summary.setAttribute('data-focus-key',`settled:${r.id}`);
+    item.append(summary,el('p',`${display(r.origin)} · Attempt accepted. All consequences settled.`));
+    arrivals(item); return item;
+  }
   renderRecent() {
     const root=this.shadowRoot.querySelector('.recent'); if(!root) return;
     const active=this.shadowRoot.activeElement, focusKey=root.contains?.(active) ? active.getAttribute('data-focus-key') : null;
-    root.replaceChildren(el('span','YOUR THREADS THROUGH THE WORLD',{className:'caption'}));
-    for(const r of this.data?.recent || []) {
-      const item=el('article'); item.append(el('strong',`${r.performer} · ${r.summary}`),el('p',`${display(r.origin)} · Attempt accepted. ${r.pending ? 'Consequences pending' : 'All consequences settled'}`));
-      for(const a of r.arrivals) { const b=el('button',`Observed · ${display(a.node)}`); b.setAttribute('data-focus-key',`observed:${a.event_id}`); b.onclick=()=>this.jumpToObserved(a.node,this.data?.addresses?.[a.node]); item.append(b,el('p',a.flavor || 'A consequence was observed.')); }
-      root.append(item);
+    const recent=this.data?.recent || [], shown=3;
+    root.replaceChildren(...recent.slice(0,shown).map(r=>this.recentItem(r)));
+    if(recent.length>shown) {
+      const older=el('details',null,{open:!!this.olderOpen,className:'older'}); older.ontoggle=()=>this.olderOpen=older.open;
+      const summary=el('summary',`Show ${recent.length-shown} older`); summary.setAttribute('data-focus-key','older');
+      older.append(summary,...recent.slice(shown).map(r=>this.recentItem(r))); root.append(older);
     }
-    if(!this.data?.recent?.length) root.append(el('p','What you set in motion will remain here when you return.'));
-    // Keep keyboard focus on the same arrival across a history refresh.
-    if(focusKey) [...root.querySelectorAll('button')].find(b=>b.getAttribute('data-focus-key')===focusKey)?.focus({preventScroll:true});
+    if(!recent.length) root.append(el('p','What you set in motion will remain here when you return.'));
+    // Keep keyboard focus on the same control across a history refresh.
+    if(focusKey) [...root.querySelectorAll('button,summary')].find(b=>b.getAttribute('data-focus-key')===focusKey)?.focus({preventScroll:true});
   }
   render() {
     const active=this.shadowRoot.activeElement;
@@ -221,7 +250,7 @@ class InterventionComposer extends HTMLElement {
     }
     const blocked=this.busy || !!this.pending;
     section.append(el('p','Choose an action to attempt it. Discover what follows.'));
-    const combine=el('button',this.compose?'Leave combination':'Combine actions',{disabled:blocked});
+    const combine=el('button',this.compose?'Cancel chain':'Chain several actions',{disabled:blocked});
     combine.onclick=()=>{this.compose=!this.compose;this.steps=[];this.render();};
     combine.className='combine';
     combine.setAttribute('data-focus-key','combination');
@@ -238,10 +267,11 @@ class InterventionComposer extends HTMLElement {
       button.append(el('strong',choice.label),el('small',choice.description));
       button.onclick=()=>this.choose(choice); choices.append(button);
     }
+    if(this.compose) section.append(el('p','Pick up to four actions in order, then attempt them together.',{className:'quiet chain-hint'}));
     section.append(choices);
     if(this.compose && this.steps.length) {
       section.append(el('p',this.steps.map(s=>this.data.operators[s.op]?.label || s.op).join(' → ')));
-      const act=el('button','Attempt combination',{disabled:blocked,className:'primary'});
+      const act=el('button','Attempt chain',{disabled:blocked,className:'primary'});
       act.onclick=()=>this.commit({steps:this.steps,version:3});
       const reset=el('button','Start over',{disabled:blocked});reset.onclick=()=>{this.steps=[];this.render();};
       section.append(act,reset);

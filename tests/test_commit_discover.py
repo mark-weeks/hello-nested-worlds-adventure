@@ -101,6 +101,10 @@ def test_direct_attempts_accept_current_state_and_noops_have_observed_history(ht
     assert first['phase'] == 'pending' and first['pending_steps'] == 1 and first['flavor'].endswith(' Consequences are pending.')
     assert second['phase'] == 'observed' and 'Consequences are pending' not in second['flavor']
     assert {r['id']: r['phase'] for r in work.recent(382, name)}[first['id']] == 'pending'
+    # A waiting player is told when the queued hop is due; a settled attempt has no time.
+    listed = {r['id']: r for r in work.recent(382, name)}
+    assert 0 < listed[first['id']]['lands_in'] <= work.HOP_SECONDS
+    assert listed[second['id']]['lands_in'] is None
     assert second['changed'] == {} and second['pending_steps'] == 0
     assert 'No new material change' in second['flavor']
     records = [e for e in events() if e['data']['intervention'] == second['id']]

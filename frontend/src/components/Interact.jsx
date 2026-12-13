@@ -3,6 +3,8 @@ import "../../../static/intents.js";
 import "../../../static/clientlogic.js";
 import { betaKey, withKey } from "../auth.js";
 import Interventions from "./Interventions.jsx";
+import { displayName } from "../names.js";
+import { speakTargets } from "../speakTargets.js";
 
 // The rule both clients use for what a player reads after speaking: the
 // server's reply, or an authored line in place of a raw refusal or error.
@@ -13,8 +15,18 @@ const { hearSpeech } = globalThis.EnfoldedClient;
 // (/puzzle + /puzzle/attempt). Kept in its own component so TextPanel stays
 // small; mirrors the request shapes the D3 explorer already uses.
 
-export default function Interact({ node, seed, depth, playerName, onSolved, onNodeChanged, onJump, onEnsurePosition }) {
+export default function Interact({ node, seed, depth, playerName, onSolved, onNodeChanged, onJump, onEnsurePosition, sealed = null, speakTo = null, agentsHere = [] }) {
   const [tab, setTab] = useState("speak");
+  // A refused entry is answered where the player is looking: the puzzle that
+  // opens the seal comes forward, under a line that says so.
+  useEffect(() => { if (sealed) setTab("puzzle"); }, [sealed]);
+  // Choosing to speak with a traveler opens Speak with them addressed.
+  // Focus follows to the panel, also when the place had to be loaded first.
+  useEffect(() => {
+    if (!speakTo) return;
+    setTab("speak");
+    requestAnimationFrame(() => document.getElementById("interactions")?.focus());
+  }, [speakTo]);
 
   // Reset the sub-panels whenever the player moves to a different node.
   const nodeKey = node?.name;
@@ -22,6 +34,9 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
 
   return (
     <section id="interactions" aria-label="Interact here" tabIndex={-1} style={s.wrap}>
+      {sealed && <p id="seal-notice" role="status" style={s.seal}>
+        This place is sealed. Solve its puzzle to enter.{sealed.keeper ? ` Its key is written in ${displayName(sealed.keeper)}.` : ""}
+      </p>}
       <div className="interface-tabs" role="group" aria-label="Interaction mode">
         <button
           aria-pressed={tab === "speak"}
@@ -39,7 +54,7 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
         )}
       </div>
       {tab === "speak" &&
-        <Speak key={`sp-${seed}-${nodeKey}`} node={node} seed={seed} playerName={playerName} />}
+        <Speak key={`sp-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} initialTarget={speakTo?.name} />}
       {tab === "puzzle" &&
         <Puzzle key={`pz-${nodeKey}`} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} />}
       {tab === "act" && verb &&
@@ -50,14 +65,17 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
 
 // ── Speak to node (POST /speak) ─────────────────────────────────────────────
 
-function Speak({ node, seed, playerName }) {
+function Speak({ node, seed, playerName, agentsHere = [], initialTarget }) {
   const [message, setMessage] = useState("Describe yourself to a traveler who has just arrived.");
   const [response, setResponse] = useState(null);
   const loading = response?.kind === "loading";
   // Who can be addressed here: the place itself, plus any agents whose
   // traces are in this node's history — the presences you found evidence of.
-  const [target, setTarget] = useState("node");
-  const [presences, setPresences] = useState([]);
+  const [target, setTarget] = useState(initialTarget || "node");
+  const [traces, setTraces] = useState([]);
+  // The traveler being addressed stays offered after they walk on, so the
+  // player can see who the line goes to and switch back without losing it.
+  const presences = speakTargets(agentsHere, traces, target !== "node" ? target : undefined);
 
   useEffect(() => {
     fetch(withKey(`/history?seed=${seed ?? 0}&node_name=${encodeURIComponent(node.name)}`))
@@ -68,7 +86,7 @@ function Speak({ node, seed, playerName }) {
           const a = m.data?.agent;
           if (a && !seen.has(a)) seen.set(a, m.data?.persona || "");
         }
-        setPresences([...seen].slice(0, 4).map(([name, persona]) => ({ name, persona })));
+        setTraces([...seen].map(([name, persona]) => ({ name, persona })));
       })
       .catch(() => {});
   }, [node?.name, seed]);
@@ -109,7 +127,8 @@ function Speak({ node, seed, playerName }) {
   return (
     <div style={s.panel}>
       {presences.length > 0 && (
-        <div style={s.targetRow}>
+        <div style={s.targetRow} role="group" aria-label="Speak to">
+          <span style={s.hint}>Speak to</span>
           <button
             style={target === "node" ? s.targetActive : s.target}
             aria-pressed={target === "node"}
@@ -120,7 +139,7 @@ function Speak({ node, seed, playerName }) {
               key={p.name}
               style={target === p.name ? s.targetActive : s.target}
               aria-pressed={target === p.name}
-              title={p.persona ? `a ${p.persona} whose traces are here` : "traces found here"}
+              title={p.here ? "walking here now" : p.persona ? `a ${p.persona} whose traces are here` : "traces found here"}
               onClick={() => chooseTarget(p.name)}
             >{p.name}{p.persona ? ` · ${p.persona}` : ""}</button>
           ))}
@@ -279,6 +298,7 @@ const s = {
   wrap: { display:"flex", flexDirection:"column", gap:16 },
   panel: { display:"flex", flexDirection:"column", gap:12 },
   hint: { fontSize:".875rem", color:"var(--muted)" },
+  seal: { margin:0, padding:"8px 12px", borderLeft:"3px solid var(--attention)", color:"var(--text)" },
   targetRow: { display:"flex", gap:8, flexWrap:"wrap" },
   target: { fontSize:".875rem" },
   targetActive: { color:"var(--accent)", borderColor:"var(--accent)", fontWeight:650 },

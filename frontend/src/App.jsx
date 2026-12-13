@@ -116,6 +116,13 @@ export default function App() {
   const worldRootRef = useRef(null);
   // A node whose seal we just opened: walk through once the solve lands.
   const [walkThrough, setWalkThrough] = useState(null);
+  // The traveler the player chose to speak with, and the place they stand.
+  // Held here because reaching a deeper place reloads the world, which
+  // unmounts the panel. Each choice is a new request, so choosing the same
+  // traveler twice opens Speak again.
+  const [speakTo, setSpeakTo] = useState(null);
+  // The sealed room the server last refused us at, with where its key is written.
+  const [sealNotice, setSealNotice] = useState(null);
   const [transients, setTransients] = useState([]);
   const [loading, setLoading]     = useState(true);
   // Why the world did not open, while it has not: { kind, line } from the
@@ -400,6 +407,7 @@ export default function App() {
             setNodeStack(nodeStack.slice(0, threshold + 1));
           }
         }
+        setSealNotice({ room, keeper: msg.keeper || "" });
         pushEvent({ type: "system",
                     text: `▦ ${displayName(room)} is sealed — its key is written in ${displayName(msg.keeper) || "the scale above"}` });
         if (msg.prompt) pushEvent({ type: "system", text: msg.prompt });
@@ -450,6 +458,7 @@ export default function App() {
                   text: msg.entangled_with
                     ? `⇄ ${displayName(msg.node)} resolves — entangled with ${displayName(msg.entangled_with)}`
                     : `Puzzle solved: ${msg.puzzle} @ ${displayName(msg.node)}${by}` });
+      setSealNotice(notice => notice?.room === msg.node ? null : notice);
       if (msg.node === currentNodeName) {
         pushTransient({ kind: "solve", duration: 2000 });
         refreshCurrentNode();
@@ -582,6 +591,18 @@ export default function App() {
   // Drop all transients when the player navigates — a leftover ripple from
   // the previous node is meaningless in the new scene.
   useEffect(() => { setTransients([]); }, [currentNodeName]);
+  // A choice to speak with a traveler lasts until the player has been to
+  // their place and left it, or has gone somewhere else instead.
+  useEffect(() => {
+    setSpeakTo(choice => {
+      if (!choice || !currentNodeName) return choice;
+      if (currentNodeName === choice.node) return choice.arrived ? choice : { ...choice, arrived: true };
+      return choice.arrived || currentNodeName !== choice.from ? null : choice;
+    });
+  }, [currentNodeName]);
+  // The seal line belongs to the refused room; walking away retires it, and
+  // a later refusal there raises it again.
+  useEffect(() => { setSealNotice(notice => notice && notice.room !== currentNodeName ? null : notice); }, [currentNodeName]);
 
   // A solve at the current node may have opened its seal — re-announce the
   // move so the server's position walks through the now-open door. (The
@@ -639,6 +660,13 @@ export default function App() {
     setNodeStack(path);
   }, [loadWorld, pushEvent, worldDepth]);
 
+  const speakWith = useCallback((name, traveler) => {
+    if (!traveler.node) return;
+    const here = traveler.node === currentNodeName;
+    setSpeakTo(prior => ({ name, node: traveler.node, from: currentNodeName, arrived: here, request: (prior?.request || 0) + 1 }));
+    if (!here) jumpTo(traveler.node, traveler.address);
+  }, [currentNodeName, jumpTo]);
+
   // A rendered horizon is a payload boundary, not a game mechanic. As soon as
   // the player stands there, extend the canonical prefix automatically. A
   // failed network read leaves a retry affordance; normal play needs no extra
@@ -683,6 +711,7 @@ export default function App() {
   const currentNode = nodeStack[nodeStack.length - 1] ?? null;
 
   const handleSolved = useCallback((nodeName) => {
+    setSealNotice(notice => notice?.room === nodeName ? null : notice);
     setWalkThrough(nodeName);
     refreshCurrentNode();
   }, [refreshCurrentNode]);
@@ -827,6 +856,9 @@ export default function App() {
         onToggleSound={toggleSound}
         scoreVolume={scoreVolume} onScoreVolume={setScoreVolume}
         onWaybackListen={previewWaybackSound}
+        sealed={sealNotice?.room === currentNode.name ? sealNotice : null}
+        speakTo={speakTo?.node === currentNode.name ? speakTo : null}
+        onSpeakWith={speakWith}
       />
     </main>
   );

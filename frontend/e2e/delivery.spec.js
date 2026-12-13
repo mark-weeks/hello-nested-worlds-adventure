@@ -192,10 +192,10 @@ for(const route of ['/map','/app']) {
       const first=await kindle(page,act);
       const second=await kindle(page,act);
       expect(first.accepted).toBe(true);expect(first.changed).toEqual({});expect(second.id).not.toBe(first.id);
-      await act.getByText('Actions still echoing',{exact:true}).click();
+      await act.getByText('Recent actions',{exact:true}).click();
       await expect(act).toContainText('Consequences pending');
       await page.reload();if(route==='/map')await page.locator('#btn-act').click();else await page.getByRole('button',{name:'Act',exact:true}).click();
-      await act.getByText('Actions still echoing',{exact:true}).click();await expect(act).toContainText('Consequences pending');
+      await act.getByText('Recent actions',{exact:true}).click();await expect(act).toContainText('Consequences pending');
       await page.goto('about:blank');const port=server.port;await kill(server);
       // Another action lands during the wait. Each contribution acts on that
       // current state, never overwriting it with its earlier absolute preview.
@@ -317,9 +317,9 @@ for(const route of ['/map','/app']) {
       await expect(b.getByRole('status')).toHaveText('');
       // The other player's pending work is visible on demand, not a forced route,
       // while it is still pending: the row is shown before any consequence lands.
-      await expect(b.getByText('Actions still echoing',{exact:true})).toBeVisible({timeout:10000});
+      await expect(b.getByText('Recent actions',{exact:true})).toBeVisible({timeout:10000});
       await expect(beaKindle).toBeFocused();
-      await b.getByText('Actions still echoing',{exact:true}).click();
+      await b.getByText('Recent actions',{exact:true}).click();
       const adaRow=b.locator('article').filter({hasText:'Ada · Kindle'});
       await expect(adaRow).toContainText('Consequences pending');
       await expect(adaRow.getByRole('button',{name:/^Observed/})).toHaveCount(0);
@@ -349,12 +349,12 @@ for(const route of ['/map','/app']) {
       const first=await request.post(server.url+'/interventions/commit',{headers:other,data:{node:galaxy.name,version:3,steps:[{op:'spiral'}],request_id:'peer-spiral'}});
       expect((await first.json()).accepted).toBe(true);
       const act=await enter(page,server.url,route,galaxy.name);
-      await act.getByRole('button',{name:'Combine actions',exact:true}).click();
+      await act.getByRole('button',{name:'Chain several actions',exact:true}).click();
       await act.getByRole('button',{name:'Spiral',exact:true}).click();
       await act.getByRole('button',{name:'Scatter',exact:true}).click();
       const [reply]=await Promise.all([
         page.waitForResponse(r=>new URL(r.url()).pathname==='/interventions/commit'),
-        act.getByRole('button',{name:'Attempt combination',exact:true}).click(),
+        act.getByRole('button',{name:'Attempt chain',exact:true}).click(),
       ]);
       const accepted=await reply.json();expect(accepted.phase).toBe('pending');expect(accepted.changed).toEqual({});
       await expect(act.getByRole('status')).toContainText('Consequences are pending');
@@ -369,7 +369,7 @@ for(const route of ['/map','/app']) {
       expect(node.node.properties.shape).toBe('spiral');expect(node.node.properties.star_density).toBe(360);
       await page.goto(server.url+route);
       if(route==='/map')await page.locator('#btn-act').click();else await page.getByRole('button',{name:'Act',exact:true}).click();
-      await act.getByText('Actions still echoing',{exact:true}).click();
+      await act.getByText('Recent actions',{exact:true}).click();
       await expect(act).toContainText('Attempt accepted');await expect(act).toContainText('Observed ·');
       await expect(act).toContainText('Spiral: No new material change remains');
       await expect(act).toContainText('Scatter: The stars drift apart');

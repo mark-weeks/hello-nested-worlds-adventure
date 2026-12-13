@@ -1,7 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
 import '../../../static/reporting.js';
 
-const {normalizeMetadata, chatAccessibility, submitReport, createController} = globalThis.EnfoldedReporting;
+const {normalizeMetadata, chatAccessibility, chatNoticeLine, chatTerms, submitReport, createController} = globalThis.EnfoldedReporting;
 const metadata = () => ({
   chat: {enabled: true, retention_mode: 'until_deleted', retention_days: null, notice: 'Fixture chat notice.'},
   reports: {enabled: true, retention_days: 1, notice: 'Fixture report notice.',
@@ -22,6 +22,25 @@ describe('chat accessible descriptions', () => {
   it('includes the visible status only when a configured chat policy is paused', () => {
     expect(chatAccessibility({chat: {enabled: false, retention_mode: 'until_deleted', retention_days: null}}))
       .toEqual({showUnavailable: true, describedBy: 'chat-availability chat-recording-notice'});
+  });
+});
+
+describe('the line beside the chat box', () => {
+  it('says that chat is recorded and who reads it when the world collects it, paused or not', () => {
+    expect(chatNoticeLine(metadata())).toBe('Chat is recorded and operators can read it.');
+    expect(chatNoticeLine({chat: {...metadata().chat, enabled: false}})).toBe('Chat is recorded and operators can read it.');
+  });
+
+  it('keeps the server terms to disclose under the line, only where chat is collected', () => {
+    expect(chatTerms(metadata())).toBe('Fixture chat notice.');
+    expect(chatTerms(normalizeMetadata(null))).toBe('');
+    expect(chatTerms(null)).toBe('');
+  });
+
+  it('keeps the server sentence for a world that does not collect chat', () => {
+    const off = normalizeMetadata(null);
+    expect(chatNoticeLine(off)).toBe(off.chat.notice);
+    expect(chatNoticeLine(off)).not.toContain('recorded');
   });
 });
 

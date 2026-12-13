@@ -49,7 +49,7 @@
         for(const child of node.children){
           const b=button('',child.name,()=>this.ctx.jump(child.name,child.address));
           b.append(el('small',child.level+' ↘'),el('strong',text(child.name)));
-          if(child.properties?.locked)b.append(el('small','Sealed · puzzle at the threshold'));
+          if(child.properties?.locked)b.append(el('small','Sealed · solve its puzzle to enter'));
           const cues=conditions(child);
           if(cues.length)b.append(el('small',cues.join(' · ')));
           children.append(b);

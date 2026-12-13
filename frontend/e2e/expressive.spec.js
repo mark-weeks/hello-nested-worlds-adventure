@@ -128,7 +128,7 @@ for(const route of ['/app','/map']) {
       else await page.getByRole('button',{name:'Act',exact:true}).click();
       await expect(composer.getByRole('button',{name:'Recover earlier attempt',exact:true})).toBeVisible();
       await composer.getByRole('button',{name:'Recover earlier attempt',exact:true}).click();
-      await composer.getByText('Actions still echoing',{exact:true}).click();
+      await composer.getByText('Recent actions',{exact:true}).click();
       await expect(composer).toContainText('All consequences settled',{timeout:15000});
       const result=await(await page.request.get(server.url+'/interventions?node='+names.instrument,{headers})).json();
       expect(result.recent.filter(r=>r.origin===names.instrument)).toHaveLength(1);
@@ -148,8 +148,9 @@ test('recorded score loads, stays on one transport and changes its harmony',asyn
   try {
     await enter(page,server,'/map',names.instrument);
     await expect(page.locator('#node-name')).toHaveText(phrase(names.instrument));
+    // Opening the disclosure is a gesture; the score starts on it by default.
     await disclose(page,'Sound & help');
-    await page.click('#btn-sound');
+    await expect(page.locator('#btn-sound')).toHaveText('Pause score');
     await expect.poll(()=>page.evaluate(()=>Object.keys(window._nwAmbience?.buffers || {}).length)).toBe(11);
     const evidence=await page.evaluate(()=>{
       const score=window._nwAmbience,ctx=score.ctx;
@@ -356,7 +357,7 @@ for (const route of ['/app','/map']) {
       await page.reload();
       if(route==='/map') await page.locator('#btn-act').click();
       else await page.getByRole('button',{name:'Act',exact:true}).click();
-      await act.getByText('Actions still echoing',{exact:true}).click();
+      await act.getByText('Recent actions',{exact:true}).click();
       await expect(act).toContainText('Cultivate: The land settles into terraces.');
       await expect(act).not.toContainText('Less danger');
       await act.getByText('The attempted action settles. Cultivate: The land settles into terraces.',{exact:true}).scrollIntoViewIfNeeded();
