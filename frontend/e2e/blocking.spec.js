@@ -264,3 +264,35 @@ for(const route of ['/map','/app'])test(`${route}: the same block controls hide 
     await expect(page.getByLabel('Recent events')).toContainText('A live Tessera line 3');
   } finally {await owner.close();await server.close();}
 });
+
+test("/app: a feed row's Block and Report controls stay that traveler's when newer lines arrive",async({browser})=>{
+  test.setTimeout(60_000);
+  const server=await startCast();
+  const owner=await browser.newContext();
+  try {
+    const page=await owner.newPage();
+    await enter(page,server,'/app');
+    await disclose(page,'History & journal');
+    const feed=page.getByLabel('Recent events');
+    await server.command('1');
+    await expect(feed).toContainText('A live Tessera line 1');
+    // Hold the elements themselves, as a pointer resting on them does.
+    const row=await feed.locator('p',{hasText:'A live Tessera line 1'}).elementHandle();
+    const block=await row.$('button.block-control');
+    const report=await row.$('button.report-control');
+    expect(await block.getAttribute('aria-label')).toBe('Block Tessera');
+    await server.command('2');
+    await expect(feed).toContainText('A live Vex line 2');
+    await expect(feed).toContainText('A shared change remains visible 2');
+    // The same elements are still Tessera's first line and its controls.
+    expect(await row.textContent()).toContain('A live Tessera line 1');
+    expect(await block.getAttribute('aria-label')).toBe('Block Tessera');
+    expect(await report.getAttribute('aria-label')).toBe('Report Tessera');
+    await block.click();
+    await expect(page.getByRole('button',{name:'Block Tessera',exact:true})).toHaveCount(0);
+    await expect(feed).toContainText('A live Vex line 1');
+  } finally {
+    await owner.close();
+    await server.close();
+  }
+});
