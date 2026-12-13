@@ -132,21 +132,14 @@ function hsl(h, s, l, a = 1) {
   return `hsla(${h}, ${s}%, ${l}%, ${a})`;
 }
 
-export function drawNodeArt(canvas, seed, node) {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  const W = canvas.width, H = canvas.height;
-  const p = nodeArtParams(seed, node);
-  const rng = mulberry32(p.prng);
+// The scale-native form alone: each level's own composition, shaped by the
+// node's identity and structural properties. `tone(hue, saturation,
+// lightness, alpha)` decides the colour, so one geometry serves two callers:
+// the sigil paints it in the node's hue, and the scene renderer paints it in
+// the light the place's material and air already resolved to (identity
+// shapes structure there, never colour). Draws from `rng` in a fixed order.
+export function drawScaleForm(ctx, W, H, p, rng, tone) {
   const jitter = () => (rng() - 0.5) * 2 * p.jitter;
-
-  // Ground: a deep gradient in the node's own hue.
-  const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, hsl(p.hue, p.saturation, 7));
-  grad.addColorStop(1, hsl((p.hue + 25) % 360, p.saturation, 13));
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H);
-
   const cx = W / 2, cy = H / 2, R = Math.min(W, H);
 
   const FAMILIES = {
@@ -160,7 +153,7 @@ export function drawNodeArt(canvas, seed, node) {
           const y = cy + Math.sin(a) * r * wobble * 0.72;
           if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         }
-        ctx.strokeStyle = hsl((p.hue + i * 9) % 360, p.saturation, 32 + i * 4, 0.5);
+        ctx.strokeStyle = tone((p.hue + i * 9) % 360, p.saturation, 32 + i * 4, 0.5);
         ctx.lineWidth = 1.1;
         ctx.stroke();
       }
@@ -176,7 +169,7 @@ export function drawNodeArt(canvas, seed, node) {
             ctx.beginPath();
             ctx.moveTo(pts[i][0] + jitter(), pts[i][1] + jitter());
             ctx.lineTo(pts[j][0] + jitter(), pts[j][1] + jitter());
-            ctx.strokeStyle = hsl(p.hue, p.saturation, 40, 0.75 - d / (R * 0.8));
+            ctx.strokeStyle = tone(p.hue, p.saturation, 40, 0.75 - d / (R * 0.8));
             ctx.stroke();
           }
         }
@@ -184,7 +177,7 @@ export function drawNodeArt(canvas, seed, node) {
       for (const [x, y] of pts) {
         ctx.beginPath();
         ctx.arc(x, y, 1.6 + rng() * 2.2, 0, Math.PI * 2);
-        ctx.fillStyle = hsl(p.hue, p.saturation + 12, 62, 0.9);
+        ctx.fillStyle = tone(p.hue, p.saturation + 12, 62, 0.9);
         ctx.fill();
       }
     },
@@ -202,12 +195,12 @@ export function drawNodeArt(canvas, seed, node) {
         const y = cy + Math.sin(ang) * r * 0.62;
         ctx.beginPath();
         ctx.arc(x, y, rng() < 0.9 ? 0.9 : 2.1, 0, Math.PI * 2);
-        ctx.fillStyle = hsl((p.hue + rng() * 40) % 360, p.saturation, 55 + rng() * 30, 0.85);
+        ctx.fillStyle = tone((p.hue + rng() * 40) % 360, p.saturation, 55 + rng() * 30, 0.85);
         ctx.fill();
       }
       const core = ctx.createRadialGradient(cx, cy, 1, cx, cy, R * 0.13);
-      core.addColorStop(0, hsl(p.hue, 30, 88, 0.9));
-      core.addColorStop(1, hsl(p.hue, 40, 40, 0));
+      core.addColorStop(0, tone(p.hue, 30, 88, 0.9));
+      core.addColorStop(1, tone(p.hue, 40, 40, 0));
       ctx.fillStyle = core;
       ctx.fillRect(0, 0, W, H);
     },
@@ -217,42 +210,42 @@ export function drawNodeArt(canvas, seed, node) {
         const rx = (R * 0.46 * i) / n, ry = rx * 0.4;
         ctx.beginPath();
         ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-        ctx.strokeStyle = hsl(p.hue, p.saturation, 34, 0.55);
+        ctx.strokeStyle = tone(p.hue, p.saturation, 34, 0.55);
         ctx.lineWidth = 0.8;
         ctx.stroke();
         const a = rng() * Math.PI * 2;
         ctx.beginPath();
         ctx.arc(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry,
                 1.6 + rng() * 2.6, 0, Math.PI * 2);
-        ctx.fillStyle = hsl((p.hue + i * 24) % 360, p.saturation + 15, 60);
+        ctx.fillStyle = tone((p.hue + i * 24) % 360, p.saturation + 15, 60);
         ctx.fill();
       }
       ctx.beginPath();
       ctx.arc(cx, cy, 5 + rng() * 3, 0, Math.PI * 2);
-      ctx.fillStyle = hsl(45, 80, 70);
+      ctx.fillStyle = tone(45, 80, 70);
       ctx.fill();
     },
     horizon() { // Planet: a limb of the world against its sky
       const horizonY = H * (0.55 + rng() * 0.2);
       for (let i = 0; i < 4; i++) { // sky bands
-        ctx.fillStyle = hsl((p.hue + 180 + i * 8) % 360, p.saturation - 8,
+        ctx.fillStyle = tone((p.hue + 180 + i * 8) % 360, p.saturation - 8,
                             16 + i * 5, 0.5);
         ctx.fillRect(0, (horizonY / 4) * i + jitter(), W, horizonY / 4 + 2);
       }
       ctx.beginPath(); // the planet limb
       ctx.ellipse(cx, horizonY + R * 0.75, R * 1.05, R * 0.78, 0, Math.PI, 0);
-      ctx.fillStyle = hsl(p.hue, p.saturation + 8, 22);
+      ctx.fillStyle = tone(p.hue, p.saturation + 8, 22);
       ctx.fill();
       ctx.beginPath(); // atmosphere line
       ctx.ellipse(cx, horizonY + R * 0.75, R * 1.05, R * 0.78, 0, Math.PI, 0);
-      ctx.strokeStyle = hsl(p.hue, p.saturation + 20, 60, 0.8);
+      ctx.strokeStyle = tone(p.hue, p.saturation + 20, 60, 0.8);
       ctx.lineWidth = 1.6;
       ctx.stroke();
       for (let m = 0; m < Math.min(8, p.count); m++) { // moons
         ctx.beginPath();
         ctx.arc(W * (0.1 + rng() * 0.8), horizonY * (0.15 + rng() * 0.6),
                 1.2 + rng() * 2, 0, Math.PI * 2);
-        ctx.fillStyle = hsl(0, 0, 78, 0.9);
+        ctx.fillStyle = tone(0, 0, 78, 0.9);
         ctx.fill();
       }
     },
@@ -270,7 +263,7 @@ export function drawNodeArt(canvas, seed, node) {
         }
         ctx.lineTo(W, H);
         ctx.closePath();
-        ctx.fillStyle = hsl((p.hue + l * 6) % 360, p.saturation,
+        ctx.fillStyle = tone((p.hue + l * 6) % 360, p.saturation,
                             10 + l * 5, 0.85);
         ctx.fill();
       }
@@ -280,16 +273,16 @@ export function drawNodeArt(canvas, seed, node) {
       for (let i = 0; i < cols * 2; i++) {
         const x = rng() * W * 0.9, y = rng() * H * 0.7;
         const w = 20 + rng() * (W / cols), h = 24 + rng() * (H * 0.4);
-        ctx.fillStyle = hsl(p.hue, p.saturation - 10, 12 + rng() * 12, 0.9);
+        ctx.fillStyle = tone(p.hue, p.saturation - 10, 12 + rng() * 12, 0.9);
         ctx.fillRect(x + jitter(), y + jitter(), w, h);
-        ctx.strokeStyle = hsl(p.hue, p.saturation, 34, 0.6);
+        ctx.strokeStyle = tone(p.hue, p.saturation, 34, 0.6);
         ctx.strokeRect(x, y, w, h);
       }
       const lx = W * (0.2 + rng() * 0.6), ly = H * (0.1 + rng() * 0.25);
       const lum = { bright: 0.5, dim: 0.28, dark: 0.12, flickering: 0.38 }[p.lighting] ?? 0.3;
       const light = ctx.createRadialGradient(lx, ly, 2, lx, ly, R * 0.7);
-      light.addColorStop(0, hsl(42, 60, 75, lum));
-      light.addColorStop(1, hsl(42, 60, 40, 0));
+      light.addColorStop(0, tone(42, 60, 75, lum));
+      light.addColorStop(1, tone(42, 60, 40, 0));
       ctx.fillStyle = light;
       ctx.fillRect(0, 0, W, H);
     },
@@ -305,14 +298,14 @@ export function drawNodeArt(canvas, seed, node) {
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
       ctx.closePath();
-      ctx.fillStyle = hsl(p.hue, p.saturation, 20, 0.95);
+      ctx.fillStyle = tone(p.hue, p.saturation, 20, 0.95);
       ctx.fill();
-      ctx.strokeStyle = hsl(p.hue, p.saturation + 18, 55);
+      ctx.strokeStyle = tone(p.hue, p.saturation + 18, 55);
       ctx.lineWidth = 1.6;
       ctx.stroke();
       ctx.beginPath(); // the maker's mark
       ctx.arc(cx, cy, r * 0.28, 0, Math.PI * 2);
-      ctx.strokeStyle = hsl((p.hue + 40) % 360, p.saturation + 10, 62, 0.9);
+      ctx.strokeStyle = tone((p.hue + 40) % 360, p.saturation + 10, 62, 0.9);
       ctx.stroke();
     },
     bonds() { // Molecule: a committee of atoms voting by attraction
@@ -329,14 +322,14 @@ export function drawNodeArt(canvas, seed, node) {
           ctx.beginPath();
           ctx.moveTo(pts[i][0] + jitter(), pts[i][1] + jitter());
           ctx.lineTo(pts[t][0] + jitter(), pts[t][1] + jitter());
-          ctx.strokeStyle = hsl(p.hue, p.saturation, 42, 0.7);
+          ctx.strokeStyle = tone(p.hue, p.saturation, 42, 0.7);
           ctx.stroke();
         }
       }
       for (const [x, y] of pts) {
         ctx.beginPath();
         ctx.arc(x, y, 3.4 + rng() * 3, 0, Math.PI * 2);
-        ctx.fillStyle = hsl((p.hue + rng() * 50) % 360, p.saturation + 12, 52);
+        ctx.fillStyle = tone((p.hue + rng() * 50) % 360, p.saturation + 12, 52);
         ctx.fill();
       }
     },
@@ -345,7 +338,7 @@ export function drawNodeArt(canvas, seed, node) {
       for (let i = 1; i <= shells; i++) {
         ctx.beginPath();
         ctx.arc(cx, cy, (R * 0.42 * i) / shells, 0, Math.PI * 2);
-        ctx.strokeStyle = hsl(p.hue, p.saturation, 40, 0.5);
+        ctx.strokeStyle = tone(p.hue, p.saturation, 40, 0.5);
         ctx.lineWidth = 0.9;
         ctx.stroke();
         const a = rng() * Math.PI * 2; // an electron mid-thought
@@ -353,12 +346,12 @@ export function drawNodeArt(canvas, seed, node) {
         ctx.arc(cx + Math.cos(a) * (R * 0.42 * i) / shells,
                 cy + Math.sin(a) * (R * 0.42 * i) / shells,
                 1.8, 0, Math.PI * 2);
-        ctx.fillStyle = hsl((p.hue + 30) % 360, 70, 68);
+        ctx.fillStyle = tone((p.hue + 30) % 360, 70, 68);
         ctx.fill();
       }
       const nucleus = ctx.createRadialGradient(cx, cy, 1, cx, cy, 9);
-      nucleus.addColorStop(0, hsl(p.hue, 60, 82));
-      nucleus.addColorStop(1, hsl(p.hue, 70, 38, 0.2));
+      nucleus.addColorStop(0, tone(p.hue, 60, 82));
+      nucleus.addColorStop(1, tone(p.hue, 70, 38, 0.2));
       ctx.fillStyle = nucleus;
       ctx.fillRect(cx - 12, cy - 12, 24, 24);
     },
@@ -370,7 +363,7 @@ export function drawNodeArt(canvas, seed, node) {
         ctx.beginPath();
         ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.8,
                 0.7 + rng() * 1.1, 0, Math.PI * 2);
-        ctx.fillStyle = hsl((p.hue + rng() * 60) % 360, p.saturation + 20,
+        ctx.fillStyle = tone((p.hue + rng() * 60) % 360, p.saturation + 20,
                             50 + rng() * 35, 0.35 + p.coherence * 0.5);
         ctx.fill();
       }
@@ -378,6 +371,26 @@ export function drawNodeArt(canvas, seed, node) {
   };
 
   (FAMILIES[p.family] || FAMILIES.speckle)();
+}
+
+export function drawNodeArt(canvas, seed, node) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const W = canvas.width, H = canvas.height;
+  const p = nodeArtParams(seed, node);
+  const rng = mulberry32(p.prng);
+
+  // Ground: a deep gradient in the node's own hue.
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, hsl(p.hue, p.saturation, 7));
+  grad.addColorStop(1, hsl((p.hue + 25) % 360, p.saturation, 13));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  const cx = W / 2, cy = H / 2, R = Math.min(W, H);
+
+  drawScaleForm(ctx, W, H, p, rng, hsl);
+
 
   // ── The node's atmosphere, made visible ──────────────────────────────────
   // The same air/weather/sky/glow the ambience plays and the voice speaks:

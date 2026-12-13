@@ -118,3 +118,68 @@ describe("scene renderer determinism", () => {
     expect(ellipses(spent) - ellipses(render(70))).toBe(61);
   });
 });
+
+describe("the drawn scene's subject", () => {
+  const senses = { texture: "mineral", atmosphere: "still", polarity: 1, echo: 0, energy: 0, light: "#c8d2e0", shadow: "#101828" };
+  const place = (name, level, properties = {}) => ({ name, key: name, level, properties, senses });
+  function frame(target, seed = 382) {
+    const log = [];
+    startSensory(canvasFor(log), target, { seed })();
+    return log;
+  }
+  const shape = log => log.filter(([op]) => ["arc", "ellipse", "lineTo", "fillRect", "strokeRect"].includes(op))
+    .map(e => e.join(","));
+
+  it("draws each scale's own form under the same conditions", () => {
+    const levels = ["Multiverse", "Universe", "Galaxy", "Planetary System", "Planet", "Region",
+      "Room", "Object", "Molecule", "Atom", "SubatomicParticle"];
+    const frames = levels.map(level => JSON.stringify(shape(frame(place("Same Name-11", level)))));
+    expect(new Set(frames).size).toBe(levels.length);
+  });
+
+  it("draws two places of one scale differently, and one place the same every time", () => {
+    const a = shape(frame(place("Emberglass Vault-1121", "Room")));
+    const b = shape(frame(place("Saltfall Archive-1122", "Room")));
+    expect(a).not.toEqual(b);
+    expect(shape(frame(place("Emberglass Vault-1121", "Room")))).toEqual(a);
+    expect(shape(frame(place("Emberglass Vault-1121", "Room"), 7))).not.toEqual(a);
+  });
+
+  it("reads structural properties into the form", () => {
+    const orbits = n => frame(place("Still Echo Retinue-1111", "Planetary System", { planet_count: n }))
+      .filter(([op]) => op === "ellipse").length;
+    expect(orbits(9) - orbits(3)).toBe(6);
+  });
+
+  it("takes its colour only from the place's resolved light and shadow, never from identity", () => {
+    const colours = target => frame(target)
+      .filter(e => e[0] === "set" && /Style$/.test(e[1]) && typeof e[2] === "string").map(e => e[2]);
+    const form = colours(place("Emberglass Vault-1121", "Room")).filter(c => c.startsWith("rgba("));
+    expect(form.length).toBeGreaterThan(5);
+    for (const colour of form) {
+      const [r, g, b] = colour.slice(5).split(",").map(Number);
+      expect(r).toBeGreaterThanOrEqual(0x10); expect(r).toBeLessThanOrEqual(0xc8);
+      expect(g).toBeGreaterThanOrEqual(0x18); expect(g).toBeLessThanOrEqual(0xd2);
+      expect(b).toBeGreaterThanOrEqual(0x28); expect(b).toBeLessThanOrEqual(0xe0);
+    }
+    expect(colours(place("Emberglass Vault-1121", "Room")).some(c => c.startsWith("hsl"))).toBe(false);
+    // Another place of the same scale and conditions uses the same palette.
+    const palette = list => [...new Set(list)].sort();
+    expect(palette(colours(place("Saltfall Archive-1122", "Object"))))
+      .toEqual(palette(colours(place("Emberglass Vault-1121", "Object"))));
+  });
+
+  it("leaves the form out once a painted background has loaded", () => {
+    const images = [];
+    vi.stubGlobal("Image", class { width = 320; height = 180; constructor() { images.push(this); } });
+    try {
+      const log = [];
+      const stop = startSensory(canvasFor(log), place("Emberglass Vault-1121", "Room"), { imageUrl: "https://art.example/s.png" });
+      images[0].onload();
+      const from = log.length; nextFrame(); stop();
+      const after = log.slice(from);
+      expect(after.some(([op]) => op === "drawImage")).toBe(true);
+      expect(after.some(([op]) => op === "strokeRect")).toBe(false);
+    } finally { vi.unstubAllGlobals(); }
+  });
+});

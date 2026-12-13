@@ -456,6 +456,7 @@ function drawSigil(data) {
   source.textContent = '';
   if (window.startSensory) {
     stopSensory = window.startSensory(sigil, data, {
+      seed: worldParams.seed,
       onArtSource: caption => { source.textContent = caption; },
     });
   } else if (window.NodeArt) {
@@ -736,6 +737,7 @@ function renderWayback(data) {
   stopWaybackSensory?.();
   source.textContent = '';
   stopWaybackSensory = window.startSensory?.(canvas, historical, {
+    seed: worldParams.seed,
     onArtSource: caption => { source.textContent = caption; },
   });
   canvas.setAttribute('aria-label',
