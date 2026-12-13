@@ -6,7 +6,10 @@ go, everything load-bearing stays.
 """
 from __future__ import annotations
 
+import json
 import sys
+import threading
+import time
 import uuid
 from pathlib import Path
 
@@ -94,6 +97,38 @@ class TestRedaction:
                    WHERE id = ?""", (row_id,)).fetchone()
         assert player is None
         assert identity == "cccc3333"  # accountability survives the cleanup
+
+    def test_an_overlapping_redaction_keeps_the_scrub_mark(self):
+        """A text-only redaction that started first must not write back the
+        row it read before a --scrub-name redaction committed."""
+        _chat(42, "Vault-11", "OffensiveName", "hi", "cccc3333")
+        row_id = persistence.find_mutations_by_text("OffensiveName")[0]["id"]
+        holder = persistence._connect()
+        holder.execute("BEGIN IMMEDIATE")  # another operator's redaction
+        done = threading.Event()
+        worker = threading.Thread(
+            target=lambda: (persistence.redact_mutation(row_id), done.set()))
+        worker.start()
+        # Give the text-only redaction time to reach the lock (with the fix)
+        # or to read the row and wait at its write (without it).
+        time.sleep(0.5)
+        assert not done.is_set()
+        # The other operator's --scrub-name lands while it waits.
+        data = json.loads(holder.execute(
+            "SELECT data FROM world_mutations WHERE id = ?", (row_id,)).fetchone()[0])
+        data.update(text="[redacted]", redacted=True, name_scrubbed=True)
+        holder.execute("UPDATE world_mutations SET data = ?, player_name = NULL "
+                       "WHERE id = ?", (json.dumps(data), row_id))
+        holder.commit()
+        holder.close()
+        worker.join(10)
+        assert done.is_set()
+        with persistence._connect() as conn:
+            player, stored = conn.execute(
+                "SELECT player_name, data FROM world_mutations WHERE id = ?",
+                (row_id,)).fetchone()
+        assert player is None
+        assert json.loads(stored)["name_scrubbed"] is True
 
     def test_idempotent_and_missing_id(self):
         _chat(42, "Vault-11", "Ada", "twice", "bbbb2222")
