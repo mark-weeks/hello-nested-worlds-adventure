@@ -32,3 +32,4 @@ summary::marker { color:var(--accent); }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; animation:none !important; transition:none !important; } }
 
 .world-dialog::backdrop { background:#050a10dd; }
+.seal-notice { margin:0 0 12px;padding:8px 12px;border-left:3px solid var(--attention);color:var(--text); }

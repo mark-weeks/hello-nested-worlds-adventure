@@ -116,6 +116,8 @@ export default function App() {
   const worldRootRef = useRef(null);
   // A node whose seal we just opened: walk through once the solve lands.
   const [walkThrough, setWalkThrough] = useState(null);
+  // The sealed room the server last refused us at, with where its key is written.
+  const [sealNotice, setSealNotice] = useState(null);
   const [transients, setTransients] = useState([]);
   const [loading, setLoading]     = useState(true);
   // Why the world did not open, while it has not: { kind, line } from the
@@ -400,6 +402,7 @@ export default function App() {
             setNodeStack(nodeStack.slice(0, threshold + 1));
           }
         }
+        setSealNotice({ room, keeper: msg.keeper || "" });
         pushEvent({ type: "system",
                     text: `▦ ${displayName(room)} is sealed — its key is written in ${displayName(msg.keeper) || "the scale above"}` });
         if (msg.prompt) pushEvent({ type: "system", text: msg.prompt });
@@ -450,6 +453,7 @@ export default function App() {
                   text: msg.entangled_with
                     ? `⇄ ${displayName(msg.node)} resolves — entangled with ${displayName(msg.entangled_with)}`
                     : `Puzzle solved: ${msg.puzzle} @ ${displayName(msg.node)}${by}` });
+      setSealNotice(notice => notice?.room === msg.node ? null : notice);
       if (msg.node === currentNodeName) {
         pushTransient({ kind: "solve", duration: 2000 });
         refreshCurrentNode();
@@ -582,6 +586,9 @@ export default function App() {
   // Drop all transients when the player navigates — a leftover ripple from
   // the previous node is meaningless in the new scene.
   useEffect(() => { setTransients([]); }, [currentNodeName]);
+  // The seal line belongs to the refused room; walking away retires it, and
+  // a later refusal there raises it again.
+  useEffect(() => { setSealNotice(notice => notice && notice.room !== currentNodeName ? null : notice); }, [currentNodeName]);
 
   // A solve at the current node may have opened its seal — re-announce the
   // move so the server's position walks through the now-open door. (The
@@ -683,6 +690,7 @@ export default function App() {
   const currentNode = nodeStack[nodeStack.length - 1] ?? null;
 
   const handleSolved = useCallback((nodeName) => {
+    setSealNotice(notice => notice?.room === nodeName ? null : notice);
     setWalkThrough(nodeName);
     refreshCurrentNode();
   }, [refreshCurrentNode]);
@@ -827,6 +835,7 @@ export default function App() {
         onToggleSound={toggleSound}
         scoreVolume={scoreVolume} onScoreVolume={setScoreVolume}
         onWaybackListen={previewWaybackSound}
+        sealed={sealNotice?.room === currentNode.name ? sealNotice : null}
       />
     </main>
   );

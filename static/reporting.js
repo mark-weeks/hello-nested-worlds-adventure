@@ -48,6 +48,15 @@
     return readMetadata(data) || unavailable();
   }
 
+  // The line beside the chat box. The full recording terms live in the
+  // participation notice; here a player needs only to know chat is recorded.
+  // A world that does not collect chat says so in the server's own sentence.
+  const CHAT_RECORDED = 'Chat is recorded for this test.';
+  function chatNoticeLine(metadata) {
+    const chat = metadata?.chat;
+    return chat?.retention_mode === 'until_deleted' ? CHAT_RECORDED : chat?.notice || CHAT_UNAVAILABLE;
+  }
+
   function chatAccessibility(metadata) {
     // A configured policy can be paused without changing its retention
     // disclosure. Other unavailable notices already explain why chat is off.
@@ -263,5 +272,5 @@
       destroy() { generation += 1; if (dialog?.open) dialog.close(); dialog?.remove(); dialog = null; elements = null; },
     };
   }
-  root.EnfoldedReporting = {normalizeMetadata, chatAccessibility, submitReport, createController};
+  root.EnfoldedReporting = {normalizeMetadata, chatAccessibility, chatNoticeLine, submitReport, createController};
 })(globalThis);

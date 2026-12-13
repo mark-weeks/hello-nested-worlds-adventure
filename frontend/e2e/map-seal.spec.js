@@ -54,6 +54,8 @@ test('a map jump under a seal opens the room’s puzzle and a late refusal leave
       await page.keyboard.press('Enter');
     }
 
+    // The refusal itself brings the room's puzzle forward: no click asks for it.
+    const puzzleRead = page.waitForResponse(response => new URL(response.url()).pathname === '/puzzle');
     await travelUnderSeal();
     await page.waitForFunction(() => window.sealFrame);
     const denial = await page.evaluate(() => window.sealFrame);
@@ -74,11 +76,12 @@ test('a map jump under a seal opens the room’s puzzle and a late refusal leave
     await expect(sealPrompt).toHaveCount(1);
     await expect(feed).not.toContainText('Lucent Thorn Loom is sealed');
 
-    const [puzzle] = await Promise.all([
-      page.waitForResponse(response => new URL(response.url()).pathname === '/puzzle'),
-      page.getByRole('button', {name: 'Puzzle', exact: true}).click(),
-    ]);
+    const puzzle = await puzzleRead;
     expect(new URL(puzzle.url()).searchParams.get('node_name')).toBe(denial.sealed_by);
+    const interact = page.getByRole('region', {name: 'Interact here'});
+    await expect(interact.getByRole('button', {name: 'Puzzle', exact: true})).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#seal-notice')).toHaveText(
+      `This place is sealed. Solve its puzzle to enter. Its key is written in ${displayName(denial.keeper)}.`);
     await expect(page.getByRole('region', {name: 'Interact here'}).getByText(denial.prompt, {exact: true})).toBeVisible();
     const saved = await page.request.get(server.url + '/position', {headers: {'X-Beta-Key': key}});
     expect((await saved.json()).position.node).toBe(keeper);
@@ -96,9 +99,34 @@ test('a map jump under a seal opens the room’s puzzle and a late refusal leave
     });
     await expect(place).toHaveAttribute('title', keeper);
     await expect(keeperMarker).toHaveAttribute('aria-current', 'location');
+    // The line belongs to the refused room: it left with the player, and the
+    // late refusal for a place they are no longer in does not raise it here.
+    await expect(page.locator('#seal-notice')).toHaveCount(0);
     await expect(sealNotice).toHaveCount(1);
     await expect(sealPrompt).toHaveCount(1);
   } finally {
     await server.close();
   }
+});
+
+test('the explorer answers a refused entry with the seal line and the room’s puzzle', async ({page}) => {
+  const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
+  const keeper = samples[0].before.name;
+  const server = await serveUX();
+  try {
+    await enterUX(page, server, '/map', keeper);
+    await expect(page.locator('#node-name')).toHaveText('Emberlit Orchard Terraces');
+    const room = page.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/});
+    await expect(room).toContainText('Sealed · solve its puzzle to enter');
+    await expect(page.locator('#seal-notice')).toBeHidden();
+    await room.click();
+    await expect(page.locator('#seal-notice')).toHaveText(
+      'This place is sealed. Solve its puzzle to enter. Its key is written in Emberlit Orchard Terraces.');
+    await expect(page.locator('#btn-puzzle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#panel-puzzle')).toBeVisible();
+    // Walking away retires the line with the room it belonged to.
+    await page.locator('enfolded-navigation').getByRole('button', {name: /Emberlit Orchard Terraces/}).first().click();
+    await expect(page.locator('#node-name')).toHaveText('Emberlit Orchard Terraces');
+    await expect(page.locator('#seal-notice')).toBeHidden();
+  } finally { await server.close(); }
 });

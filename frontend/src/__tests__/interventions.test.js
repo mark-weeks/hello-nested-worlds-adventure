@@ -14,6 +14,7 @@ beforeAll(async () => {
     getAttribute(k) { return this.attrs[k] ?? null; }, focus() { globalThis.__focused = this; } }) };
   const stored = new Map();
   globalThis.localStorage = { getItem: k => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v), removeItem: k => stored.delete(k) };
+  globalThis.EnfoldedClient ||= { displayName: name => name };
   globalThis.EnfoldedIntents = { begin: async () => ({ request_id: "req-1" }), finish() {} };
   await import("../../../static/interventions.js");
 });
@@ -27,6 +28,58 @@ function composer(responses) {
   c.request = vi.fn(async () => { const next = responses.shift(); if (next instanceof Error) throw next; return next; });
   return { c, changed };
 }
+
+describe("recent actions", () => {
+  const text = node => [node.textContent || "", ...(node.children || []).map(text)].join(" ");
+  function listed(recent) {
+    const c = new Composer();
+    const root = { children: [], contains: () => false, replaceChildren(...n) { this.children = n; }, append(...n) { this.children.push(...n); }, querySelectorAll: () => [] };
+    c.shadowRoot = { activeElement: null, querySelector: sel => sel === ".recent" ? root : null };
+    c.data = { recent };
+    c.renderRecent();
+    return root.children;
+  }
+  const record = (id, extra = {}) => ({ id, performer: "Ada", summary: `act ${id}`, origin: "Mire-112", pending: 0, lands_in: null, arrivals: [], ...extra });
+
+  it("says when a pending consequence is due", () => {
+    const [soon, later] = listed([record("a", { pending: 1, lands_in: 12 }), record("b", { pending: 2, lands_in: 290 })]);
+    expect(text(soon)).toContain("Consequences pending, due within a minute.");
+    expect(text(later)).toContain("Consequences pending, due in about 5 minutes.");
+    expect(soon.tag).toBe("article");
+  });
+
+  it("folds a settled record to one line that opens to its observed outcomes", () => {
+    const [item] = listed([record("a", { arrivals: [{ node: "Fen-113", event_id: 7, flavor: "The reeds lean." }] })]);
+    expect(item.tag).toBe("details");
+    expect(item.open).toBe(false);
+    expect(item.children[0].textContent).toBe("Ada · act a · Settled");
+    expect(text(item)).toContain("All consequences settled.");
+    expect(text(item)).toContain("The reeds lean.");
+  });
+
+  it("shows the newest three and keeps the rest behind one control", () => {
+    const shown = listed(["a", "b", "c", "d", "e"].map(id => record(id)));
+    expect(shown).toHaveLength(4);
+    const older = shown[3];
+    expect(older.children[0].textContent).toBe("Show 2 older");
+    expect(older.children.slice(1).map(n => n.children[0].textContent)).toEqual(["Ada · act d · Settled", "Ada · act e · Settled"]);
+  });
+
+  it("keeps a short list whole", () => {
+    expect(listed([record("a"), record("b"), record("c")])).toHaveLength(3);
+  });
+});
+
+describe("a refused intention", () => {
+  it("names what the place offers beside the refusal", async () => {
+    const { c } = composer([{ accepted: false, response: "That intention reaches beyond what this place can enact." }]);
+    c.data = { choices: [{ op: "tend", label: "Tend" }, { op: "engrave", label: "Engrave" }], recent: [] };
+    c.storageKey = "k";
+    await c.commit({ intention: "fly to the moon", version: 3 });
+    expect(c.message).toBe("That intention reaches beyond what this place can enact. This place offers: Tend, Engrave.");
+    expect(c.intentionOpen).toBe(true);
+  });
+});
 
 describe("outcome polling", () => {
   afterEach(() => vi.useRealTimers());

@@ -105,7 +105,7 @@ const reporting = EnfoldedReporting.createController({withKey, onPolicy(metadata
   document.getElementById('chat-availability').hidden = !chatAccessibility.showUnavailable;
   input.setAttribute('aria-describedby', chatAccessibility.describedBy);
   document.getElementById('chat-recording-notice').textContent =
-    metadata.chat.notice;
+    EnfoldedReporting.chatNoticeLine(metadata);
   input.disabled = !metadata.chat.enabled;
   send.disabled = !metadata.chat.enabled;
   input.placeholder = metadata.chat.enabled ? 'Say something…' : 'Chat unavailable';
@@ -237,6 +237,25 @@ function keepDrawnDepth() {
   worldParams.depth = drawnDepth;
   try { localStorage.setItem(LAST_DEPTH_KEY, String(drawnDepth)); } catch (_) {}
   document.getElementById('depth').value = drawnDepth;
+}
+
+// A refused entry is answered where the player is looking: the puzzle that
+// opens the seal comes forward, under a line that says so. The line belongs
+// to the refused room and is retired on leaving it or opening it.
+let sealNoticeRoom = null;
+function showSealNotice(room, keeper) {
+  if (!selected || selected.name !== room) return;
+  sealNoticeRoom = room;
+  const line = document.getElementById('seal-notice');
+  line.textContent = 'This place is sealed. Solve its puzzle to enter.' +
+    (keeper ? ` Its key is written in ${displayName(keeper)}.` : '');
+  line.hidden = false;
+  setMode('puzzle');
+}
+function clearSealNotice(room) {
+  if (room && room !== sealNoticeRoom) return;
+  sealNoticeRoom = null;
+  document.getElementById('seal-notice').hidden = true;
 }
 
 function setMode(mode) {
@@ -453,7 +472,7 @@ function drawSigil(data) {
 // from "left and came back".
 let placeMoves = 0;
 function selectNode(data, { refresh = false } = {}) {
-  if (!selected || selected.name !== data.name) placeMoves += 1;
+  if (!selected || selected.name !== data.name) { placeMoves += 1; clearSealNotice(); }
   selected = data;
   // One resolution per selected place, reused for the page tokens and the marker.
   const tokens = window.EnfoldedInterface.resolve(data);
@@ -525,23 +544,51 @@ function selectNode(data, { refresh = false } = {}) {
 
 // ── Ambient sound ───────────────────────────────────────────────────────────
 // Each scale's sampled musical form, directed by the node's served senses
-// (static/score.js) — the audible face of the scene. Off by default; the
-// toggle is the activation gesture browsers require anyway.
+// (static/score.js) — the audible face of the scene. On by default, as in
+// the scene client, and sharing its saved preference: browsers require a
+// gesture before audio, so the first click or keypress starts the score.
+// Only an explicit pause opts out, and that choice survives reloads.
+const SOUND_KEY = 'nw_sound_preference';
+function soundPreferred() {
+  try { return localStorage.getItem(SOUND_KEY) !== 'off'; } catch (_) { return true; }
+}
+function rememberSound(on) {
+  try { localStorage.setItem(SOUND_KEY, on ? 'on' : 'off'); } catch (_) { /* unavailable storage */ }
+}
+function showSoundState(on) {
+  const btn = document.getElementById('btn-sound');
+  btn.textContent = on ? 'Pause score' : 'Listen to this world';
+  btn.setAttribute('aria-pressed', String(on));
+}
+function startSound() {
+  if (!window.NodeSound || !selected) return false;
+  if (!window._nwAmbience) window._nwAmbience = new window.NodeSound.NodeAmbience();
+  window._nwAmbience.enable(worldParams.seed, selected);
+  showSoundState(window._nwAmbience.enabled);
+  return window._nwAmbience.enabled;
+}
 
 function toggleSound() {
   if (!window.NodeSound) return;
-  if (!window._nwAmbience) window._nwAmbience = new window.NodeSound.NodeAmbience();
-  const amb = window._nwAmbience;
-  const btn = document.getElementById('btn-sound');
-  if (amb.enabled) {
-    amb.disable();
-    btn.textContent = 'Listen to this world';
-    btn.setAttribute('aria-pressed', 'false');
-  } else {
-    amb.enable(worldParams.seed, selected);
-    btn.textContent = 'Pause score';
-    btn.setAttribute('aria-pressed', 'true');
-  }
+  if (window._nwAmbience?.enabled) {
+    window._nwAmbience.disable();
+    rememberSound(false);
+    showSoundState(false);
+  } else if (startSound()) rememberSound(true);
+}
+
+// The gesture stays armed until a place is in hand and the score has started,
+// so a click made while the world is still loading is not the one that counts.
+function startPreferredSound() {
+  if (!soundPreferred() || window._nwAmbience?.enabled || !startSound()) return;
+  document.removeEventListener('pointerdown', startPreferredSound, true);
+  document.removeEventListener('keydown', startPreferredSound, true);
+}
+if (soundPreferred()) {
+  // The control names what a press will do: the score is about to play.
+  showSoundState(true);
+  document.addEventListener('pointerdown', startPreferredSound, true);
+  document.addEventListener('keydown', startPreferredSound, true);
 }
 
 // Act has one shared, scale-native surface in both clients.
@@ -1110,7 +1157,7 @@ async function submitAnswer() {
       // If this node was sealed, the solve IS the key: walk through the
       // now-open door (a harmless re-move anywhere else — the server
       // validates every move the same way).
-      if (selected) wsSend({ type: 'move', node: selected.name });
+      if (selected) { clearSealNotice(selected.name); wsSend({ type: 'move', node: selected.name }); }
     } else if (data.result === 'FAILED') {
       resultEl.textContent = 'The question keeps its answer.';
       resultEl.className   = 'puzzle-result failed';
@@ -1412,6 +1459,7 @@ function handleWsMsg(msg) {
         // Position stays outside; SELECTION stays on the sealed node so
         // its puzzle panel is attemptable — the key is spoken from the
         // threshold, and solving re-sends the move (the way opens).
+        showSealNotice(msg.sealed_by || msg.node, msg.keeper);
         pushFeed(`▦ ${escHtml(displayName(msg.node))} is sealed — its key is written in ` +
                  `${escHtml(msg.keeper ? displayName(msg.keeper) : 'the scale above')}`);
         if (msg.prompt) pushFeed(`   ${escHtml(msg.prompt)}`);
@@ -1443,6 +1491,7 @@ function handleWsMsg(msg) {
       }
       break;
     case 'puzzle_solved': {
+      clearSealNotice(msg.node);
       const others = (msg.contributors || []).filter(c => c !== msg.solver);
       const credit = others.length ? ` (with ${others.join(', ')})` : '';
       const by = msg.solver ? ` by ${msg.solver}${credit}` : '';
@@ -1555,7 +1604,7 @@ function renderPlayers() {
   const humans = Object.values(players);
   const cast   = Object.entries(agents);
   if (!humans.length && !cast.length) {
-    el.innerHTML = '<div style="color:var(--muted);font-size:.875rem">No other travelers abroad</div>';
+    el.innerHTML = '<div style="color:var(--muted);font-size:.875rem">No one is walking right now. Travelers pass through every few minutes. Where one has left a trace, you can address them from Speak.</div>';
     return;
   }
   // Every row is a door: click a traveler to go where they are (below the

@@ -5,10 +5,19 @@ import Wayback from "./Wayback.jsx";
 import { causalFeedLine, displayName, nodeAddress } from "../names.js";
 import { restoreChatInput } from "../chatDraft.js";
 
-export default function TextPanel({ node, players, blocks = [], participantId, onBlock, blockBusy, blockStatus, onReport, community, agents = {}, connected, events, seed, depth, playerName, onChat, chatRestore, onJump, onSolved, onNodeChanged, onEnsurePosition, soundOn, onToggleSound, onWaybackListen, scoreVolume, onScoreVolume }) {
+export default function TextPanel({ node, players, blocks = [], participantId, onBlock, blockBusy, blockStatus, onReport, community, agents = {}, connected, events, seed, depth, playerName, onChat, chatRestore, onJump, onSolved, onNodeChanged, onEnsurePosition, soundOn, onToggleSound, onWaybackListen, scoreVolume, onScoreVolume, sealed = null }) {
   const [chatInput, setChatInput] = useState("");
   const [chronicleOpen, setChronicleOpen] = useState(false);
   const [waybackOpen, setWaybackOpen] = useState(false);
+  // The traveler the player chose to speak with; each choice is a new request
+  // so choosing the same traveler twice opens Speak again.
+  const [speakTo, setSpeakTo] = useState(null);
+  const speakWith = (name, a) => {
+    setSpeakTo(prior => ({ name, node: a.node, request: (prior?.request || 0) + 1 }));
+    if (a.node && a.node !== node.name) onJump?.(a.node, a.address);
+    requestAnimationFrame(() => document.getElementById("interactions")?.focus());
+  };
+  const agentsHere = Object.entries(agents).filter(([, a]) => a.node === node.name).map(([name, a]) => ({ name, persona: a.persona }));
   const chatAccessibility = globalThis.EnfoldedReporting.chatAccessibility(community);
   // A held or declined line comes back only into an empty input.
   useEffect(() => chatRestore?.attach(
@@ -25,7 +34,7 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
       <div id="node-address" title="Position: path from the root of the multiverse">{nodeAddress(node) ? `⌖ ${nodeAddress(node)}` : ""}</div>
       <p id="node-description">{node.senses?.description || node.properties?.aspect}</p>
     </section>
-    <Interact node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} onNodeChanged={onNodeChanged} onJump={onJump} onEnsurePosition={onEnsurePosition} />
+    <Interact node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} onNodeChanged={onNodeChanged} onJump={onJump} onEnsurePosition={onEnsurePosition} sealed={sealed} speakTo={speakTo?.node === node.name ? speakTo : null} agentsHere={agentsHere} />
     <details className="secondary">
       <summary>Conditions here</summary>
       <p className="quiet">{globalThis.EnfoldedInterface.cue(node)}</p>
@@ -46,15 +55,14 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
     <details className="secondary">
       <summary>Travelers & chat</summary>
       {players.map(p=><div className="traveler-controls" key={p.session_id}><button className="traveler" disabled={!p.node} onClick={()=>onJump?.(p.node, p.address)}><span>◈ {p.name}</span><span>{p.node===node.name ? "Here" : p.node ? displayName(p.node) : "Arriving"}</span></button>{participantId && p.participant_id && p.participant_id!==participantId && <><button disabled={blockBusy} onClick={()=>onBlock(p.participant_id,true)} aria-label={`Block ${p.name}`}>Block</button><button onClick={()=>onReport({participant:p.participant_id,evidence_ref:null,name:p.name})} aria-label={`Report ${p.name}`}>Report</button></>}</div>)}
-      {Object.entries(agents).map(([name,a])=><div className="traveler-controls" key={name}><button className="traveler" disabled={!a.node} onClick={()=>onJump?.(a.node, a.address)}><span>✦ {name}{a.persona ? ` · ${a.persona}` : ""}</span><span>{a.node===node.name ? "Here" : a.node ? displayName(a.node) : "Arriving"}</span></button>{participantId && a.participant_id && <><button disabled={blockBusy} onClick={()=>onBlock(a.participant_id,true)} aria-label={`Block ${name}`}>Block</button><button onClick={()=>onReport({participant:a.participant_id,evidence_ref:null,name})} aria-label={`Report ${name}`}>Report</button></>}</div>)}
-      {!players.length && !Object.keys(agents).length && <p className="quiet">No other travelers are in view.</p>}
+      {Object.entries(agents).map(([name,a])=><div className="traveler-controls" key={name}><button className="traveler" disabled={!a.node} onClick={()=>onJump?.(a.node, a.address)}><span>✦ {name}{a.persona ? ` · ${a.persona}` : ""}</span><span>{a.node===node.name ? "Here" : a.node ? displayName(a.node) : "Arriving"}</span></button><button disabled={!a.node} onClick={()=>speakWith(name, a)} aria-label={`Speak with ${name}`}>Speak</button>{participantId && a.participant_id && <><button disabled={blockBusy} onClick={()=>onBlock(a.participant_id,true)} aria-label={`Block ${name}`}>Block</button><button onClick={()=>onReport({participant:a.participant_id,evidence_ref:null,name})} aria-label={`Report ${name}`}>Report</button></>}</div>)}
+      {!players.length && !Object.keys(agents).length && <p className="quiet">No one is walking right now. Travelers pass through every few minutes. Where one has left a trace, you can address them from Speak.</p>}
       {participantId && <>
-        <p className="quiet">Blocking hides their live chat and presence for you. They are not notified. Shared history and world changes remain visible.</p>
         {!!blocks.length && <details className="blocked-travelers"><summary>Blocked travelers ({blocks.length})</summary>{blocks.map(b=><div className="traveler-controls" key={b.id}><span>{b.name}</span><button disabled={blockBusy} onClick={()=>onBlock(b.id,false)} aria-label={`Unblock ${b.name}`}>Unblock</button></div>)}</details>}
         <p className="quiet" role="status">{blockStatus}</p>
       </>}
       <p id="chat-availability" className="community-notice" role="status" hidden={!chatAccessibility.showUnavailable}>Traveler chat is currently unavailable.</p>
-      <p id="chat-recording-notice" className="community-notice" role="status">{community?.chat.notice || 'Loading chat recording information…'}</p>
+      <p className="community-notice"><span id="chat-recording-notice" role="status">{community ? globalThis.EnfoldedReporting.chatNoticeLine(community) : 'Loading chat recording information…'}</span> <a href="/guide#notice">Read the notice</a></p>
       <div className="chat-row">
         <input aria-label="Message to travelers" aria-describedby={chatAccessibility.describedBy} maxLength={256} placeholder={!community ? "Loading chat…" : !community.chat.enabled ? "Chat unavailable" : connected ? "Say something…" : "Not connected"} value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>e.key==='Enter' && handleChat()} disabled={!connected || !community?.chat.enabled} />
         <button onClick={handleChat} disabled={!connected || !community?.chat.enabled || !chatInput.trim()}>Send</button>

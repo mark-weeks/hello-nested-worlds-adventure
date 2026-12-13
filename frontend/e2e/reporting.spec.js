@@ -420,7 +420,7 @@ for (const route of ['/map', '/app']) {
       await expect(page.getByLabel('Message to travelers')).toBeDisabled();
       await expect(page.getByRole('button', {name: 'Send', exact: true})).toBeDisabled();
       await expect(page.locator('#chat-availability')).toHaveText('Traveler chat is currently unavailable.');
-      await expect(page.locator('#chat-recording-notice')).toContainText('private log');
+      await expect(page.locator('#chat-recording-notice')).toContainText('Chat is recorded for this test.');
       await expectChatDescription(page, true);
       await page.getByRole('button', {name: 'Report Bea', exact: true}).click();
       await expect(reportDialog(page)).toBeVisible();
@@ -509,3 +509,30 @@ for (const route of ['/map', '/app']) {
     } finally { release(); await context.close(); await server.close(); }
   });
 }
+
+test('/app: the travelers panel says how to meet travelers and opens Speak with one', async ({browser}) => {
+  const server = await fixture(); const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    const relay = await enter(page, server, '/app');
+    const panel = page.getByText('Travelers & chat', {exact: true}).locator('..');
+    await expect(panel).toContainText('No one is walking right now. Travelers pass through every few minutes.');
+    // The recording terms are one line here; the full text lives in the notice.
+    await expect(page.locator('#chat-recording-notice')).toHaveText('Chat is recorded for this test.');
+    await expect(panel).not.toContainText('private log');
+    await expect(panel.getByRole('link', {name: 'Read the notice', exact: true})).toHaveAttribute('href', '/guide#notice');
+
+    const here = await page.locator('#node-name').getAttribute('title');
+    relay.send({type: 'agent_enter', name: 'Tessera', persona: 'tender', participant_id: 'e'.repeat(32)});
+    relay.send({type: 'agent_move', name: 'Tessera', persona: 'tender', node: here, participant_id: 'e'.repeat(32)});
+    await expect(panel).not.toContainText('No one is walking right now.');
+    const interact = page.getByRole('region', {name: 'Interact here'});
+    await interact.getByRole('button', {name: 'Puzzle', exact: true}).click();
+    await panel.getByRole('button', {name: 'Speak with Tessera', exact: true}).click();
+    await expect(interact.getByRole('button', {name: 'Speak', exact: true})).toHaveAttribute('aria-pressed', 'true');
+    const targets = interact.getByRole('group', {name: 'Speak to', exact: true});
+    await expect(targets.getByRole('button', {name: 'Tessera · tender', exact: true})).toHaveAttribute('aria-pressed', 'true');
+    await expect(targets.getByRole('button', {name: 'the place', exact: true})).toHaveAttribute('aria-pressed', 'false');
+    await expect(interact.getByRole('button', {name: 'Speak to Tessera', exact: true})).toBeVisible();
+  } finally { await context.close(); await server.close(); }
+});

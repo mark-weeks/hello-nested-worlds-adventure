@@ -130,7 +130,7 @@ for (const route of ['/', '/app']) test(`${route}: a traveler uses the shared ma
     await expect(place).toHaveText(displayName(gallery));
     await expect(map).toBeVisible();
     await activate(page, act);
-    await activate(page, composer.getByText('Actions still echoing', {exact: true}));
+    await activate(page, composer.getByText('Recent actions', {exact: true}));
     await expect(composer.getByText(player + ' · Shade', {exact: true})).toBeVisible();
 
     if (route === '/') {

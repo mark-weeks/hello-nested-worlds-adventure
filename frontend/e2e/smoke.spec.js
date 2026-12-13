@@ -95,13 +95,16 @@ test("explorer (/map) renders the world and the node sigil", async ({ page }) =>
   await expect(page.locator("#chronicle-meta")).toContainText("recorded events");
   await page.click("#chronicle-close");
 
-  // Sound has one disclosed control; its gesture starts the existing transport.
-  await disclose(page,"Sound & help");
-  await page.click("#btn-sound");
-  await expect(page.locator("#btn-sound")).toHaveText("Pause score");
+  // The score is on by default: an earlier click in this visit already
+  // started the existing transport, without the sound control being opened.
   await expect.poll(()=>page.evaluate(()=>window._nwAmbience?.enabled)).toBe(true);
+  await disclose(page,"Sound & help");
+  await expect(page.locator("#btn-sound")).toHaveText("Pause score");
   await page.click("#btn-sound");
   await expect(page.locator("#btn-sound")).toHaveText("Listen to this world");
+  expect(await page.evaluate(()=>window._nwAmbience.enabled)).toBe(false);
+  // The pause is the player's choice and is shared with the scene client.
+  expect(await page.evaluate(()=>localStorage.getItem("nw_sound_preference"))).toBe("off");
 
   expect(errors).toEqual([]);
 });
