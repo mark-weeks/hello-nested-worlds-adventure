@@ -9,8 +9,13 @@ PUBLIC_HISTORY = "mutation_type <> 'PLAYER_CHAT'"
 
 
 def decode(row):
+    data = json.loads(row[4]) if row[4] else {}
+    if isinstance(data, dict) and data.get("name_scrubbed"):
+        # redact --scrub-name: the display name's stored copy stays for
+        # accountability but is not shown (persistence.redact_mutation).
+        data.pop("identity", None)
     return {"id": row[0], "node": row[1], "type": row[2], "player": row[3],
-            "data": json.loads(row[4]) if row[4] else {}, "at": row[5],
+            "data": data, "at": row[5],
             "delta": json.loads(row[6]) if row[6] else None, "node_version": row[7]}
 
 

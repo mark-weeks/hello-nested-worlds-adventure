@@ -1977,8 +1977,11 @@ that, you actually need `restore` (§7) plus a conversation.
 fly ssh console -C "python main.py redact --find 'the offending text'"
 
 # 2. Tombstone by id. --scrub-name also nulls the display name (for
-#    names that are themselves the abuse); actor_identity is kept so
-#    accountability survives the cleanup. --reason stores a short note.
+#    names that are themselves the abuse) and hides its stored copies
+#    (data.identity, and actor_identity where it is a name) from /history
+#    and /chronicle; actor_identity is kept so accountability survives the
+#    cleanup. A row scrubbed before that change still shows them: run
+#    --scrub-name on it again. --reason stores a short note.
 fly ssh console -C "python main.py redact --id 12345 --scrub-name --reason 'ToS' --yes"
 ```
 

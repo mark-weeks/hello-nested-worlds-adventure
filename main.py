@@ -1,5 +1,6 @@
 import argparse
 import logging
+import re
 import secrets
 import sqlite3
 import sys
@@ -134,6 +135,26 @@ def cmd_history(args):
             print(f"  {m['agent_name']:>16}  {m['world_seed']:>8}  {m['node_count']:>12}  {m['updated_at']:>20}")
 
 
+# The shape of a credential-derived actor identity: sha256(key)[:16], hex
+# (server.handlers, persistence.participants). Conversation transcripts and
+# /chronicle key on that value and on CLI display names alike.
+_ACTOR_ID_SHAPE = re.compile(r"[0-9a-fA-F]{16}")
+
+
+def _registered_name_refusal(name: str) -> str | None:
+    """The refusal for a registered or revoked player's name, else None.
+
+    Every spelling under `persistence.name_key` counts; revoked names stay
+    theirs too, as minting keeps them taken.
+    """
+    wanted = persistence.name_key(name)
+    if any(persistence.name_key(row["name"]) == wanted
+           for row in persistence.list_invite_keys(include_revoked=True)):
+        return (f"'{name}' is a registered player's name — choose another "
+                "with --name.")
+    return None
+
+
 def _checked_player_name(raw: str | None, seed: int) -> str:
     """Return the trimmed `--name` a CLI session will record rows under.
 
@@ -168,14 +189,18 @@ def _checked_player_name(raw: str | None, seed: int) -> str:
     # only when this session writes the hosted canonical world.
     if writes_shared_chronicle(seed):
         # A registered player's name, in any spelling, would put this
-        # session's rows in the chronicle under their name. Revoked names
-        # stay theirs too, as minting keeps them taken.
-        wanted = persistence.name_key(name)
-        if any(persistence.name_key(row["name"]) == wanted
-               for row in persistence.list_invite_keys(include_revoked=True)):
+        # session's rows in the chronicle under their name.
+        refusal = _registered_name_refusal(name)
+        if refusal:
+            raise SystemExit(refusal)
+        if _ACTOR_ID_SHAPE.fullmatch(name):
+            # A CLI name is stored as the row's actor identity and as
+            # data.identity, the same fields that hold a credential's
+            # identity. A name in that shape could be a real player's, and
+            # their next /speak would read this session's words as their own.
             raise SystemExit(
-                f"'{name}' is a registered player's name — choose another "
-                "with --name.")
+                f"'{name}' has the form of a player's credential identity — "
+                "choose another with --name.")
         if not persistence.name_is_visible_text(name):
             # /register, the mint CLI and the keyless WebSocket join refuse
             # the same names: a control or invisible character, or nothing
@@ -979,12 +1004,21 @@ def cmd_speak(args):
         data = {"message": args.message[:128], "reply": response[:200]}
         if name:
             data["identity"] = name
-        persistence.record_mutation(
-            args.seed, target.name, "PLAYER_SPEAK", name, data,
-            actor_identity=name,
-            model_provider=getattr(response, "provider", None),
-            resolved_model=getattr(response, "resolved_model", None),
-        )
+        with persistence.transaction():
+            # The voice call took time, and a player may have registered
+            # this name meanwhile. Check again while holding the write lock,
+            # so no registration can commit between the check and the row.
+            taken = (_registered_name_refusal(name)
+                     if name and writes_shared_chronicle(args.seed) else None)
+            if taken is None:
+                persistence.record_mutation(
+                    args.seed, target.name, "PLAYER_SPEAK", name, data,
+                    actor_identity=name,
+                    model_provider=getattr(response, "provider", None),
+                    resolved_model=getattr(response, "resolved_model", None),
+                )
+        if taken:
+            raise SystemExit(taken + " (Nothing was recorded.)")
     except Exception as exc:
         _log.warning("speak fallback: %s", consciousness.runtime.failure_summary(exc))
         # In-fiction silence — never an SDK error at the player.

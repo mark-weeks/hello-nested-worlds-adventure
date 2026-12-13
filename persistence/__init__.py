@@ -1009,6 +1009,13 @@ def redact_mutation(mutation_id: int, scrub_name: bool = False,
             conn.execute(f"SELECT {_NOW}").fetchone()[0])
         if reason:
             data["redacted_reason"] = str(reason)[:80]
+        if scrub_name:
+            # The display name also lives in data.identity and, for a session
+            # with no credential, in actor_identity. Both stay stored for
+            # accountability; public history reads this mark and hides them
+            # (persistence.history.decode, get_chronicle). Re-running
+            # --scrub-name marks a row scrubbed before the mark existed.
+            data["name_scrubbed"] = True
         name_scrubbed = scrub_name and row[3] is not None
         if name_scrubbed:
             conn.execute(
@@ -1092,6 +1099,11 @@ def get_puzzle_attempt_state(world_seed: int, node_name: str,
             "contributors": {r[0] for r in rows if r[0]}}
 
 
+def _name_scrubbed(data: Any) -> bool:
+    """True for a row `redact --scrub-name` marked (legacy data may not be a dict)."""
+    return isinstance(data, dict) and bool(data.get("name_scrubbed"))
+
+
 @_with_db
 def get_chronicle(world_seed: int, limit: int = 50,
                   before_id: int | None = None) -> dict[str, Any]:
@@ -1131,7 +1143,9 @@ def get_chronicle(world_seed: int, limit: int = 50,
             (world_seed,),
         ).fetchone()[0]
         has_more = len(rows) > limit
-        entries = project(conn, world_seed, [dict(decode(r), actor=r[8]) for r in rows[:limit]])
+        entries = project(conn, world_seed, [
+            dict(entry, actor=None if _name_scrubbed(entry["data"]) else r[8])
+            for r in rows[:limit] for entry in (decode(r),)])
     return {
         "entries": entries,
         "next_before": entries[-1]["id"] if has_more else None,
