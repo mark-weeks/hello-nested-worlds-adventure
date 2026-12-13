@@ -321,7 +321,8 @@ def _cli_speak(monkeypatch, capsys, message):
     from types import SimpleNamespace
     monkeypatch.setenv("NESTED_WORLDS_CANONICAL_SEED", str(_SEED))
     capsys.readouterr()
-    main.cmd_speak(SimpleNamespace(seed=_SEED, node=None, message=message))
+    main.cmd_speak(SimpleNamespace(seed=_SEED, node=None, name="Operator Wren",
+                                   message=message))
     return capsys.readouterr().out
 
 

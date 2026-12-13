@@ -1135,7 +1135,8 @@ def test_cli_speak_command_screens_lines_into_the_canonical_world(monkeypatch, c
     root = store.world_tree(382)
 
     # A locally blocked line: declined in fiction, no voice call, no row.
-    main.cmd_speak(SimpleNamespace(seed=382, node=None, message=f"you {_SLUR}"))
+    main.cmd_speak(SimpleNamespace(seed=382, node=None, name="Ada",
+                                  message=f"you {_SLUR}"))
     assert moderation.DECLINE_LINE in capsys.readouterr().out
     assert spoken == []
     assert _rows(382, root.name, "PLAYER_SPEAK") == []
@@ -1143,16 +1144,22 @@ def test_cli_speak_command_screens_lines_into_the_canonical_world(monkeypatch, c
     # An unreadable seed setting counts as the shared world, so a line the
     # screen cannot judge is held rather than published past the boundary.
     monkeypatch.setenv("NESTED_WORLDS_CANONICAL_SEED", "abc")
+    # A name is required there too, and with the screen off no name can be
+    # judged, so the command stops before the line is screened or voiced.
+    # (A held line from an accepted name: tests/test_cli_speak_identity.py.)
     monkeypatch.setenv(moderation.DISABLE_MODERATION_ENV, "1")
-    main.cmd_speak(SimpleNamespace(seed=382, node=None, message="a held line"))
-    assert moderation.HOLD_LINE in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="choose another"):
+        main.cmd_speak(SimpleNamespace(seed=382, node=None, name="Ada",
+                                      message="a held line"))
     assert spoken == []
     assert _rows(382, root.name, "PLAYER_SPEAK") == []
 
     # A clean line still reaches the voice and records.
     monkeypatch.setenv("NESTED_WORLDS_CANONICAL_SEED", "382")
     monkeypatch.setenv(moderation.DISABLE_MODERATION_ENV, "0")
-    main.cmd_speak(SimpleNamespace(seed=382, node=None, message="a clean shared line"))
+    main.cmd_speak(SimpleNamespace(seed=382, node=None, name="Ada",
+                                  message="a clean shared line"))
     assert spoken == ["a clean shared line"]
     rows = _rows(382, root.name, "PLAYER_SPEAK")
     assert len(rows) == 1 and rows[0]["data"]["message"] == "a clean shared line"
+    assert rows[0]["player"] == "Ada"

@@ -1,5 +1,6 @@
 import argparse
 import logging
+import re
 import secrets
 import sqlite3
 import sys
@@ -134,12 +135,38 @@ def cmd_history(args):
             print(f"  {m['agent_name']:>16}  {m['world_seed']:>8}  {m['node_count']:>12}  {m['updated_at']:>20}")
 
 
-def cmd_play(args):
-    import interface
-    name = args.name.strip() if args.name else ""
+# The shape of a credential-derived actor identity: sha256(key)[:16], hex
+# (server.handlers, persistence.participants). Conversation transcripts and
+# /chronicle key on that value and on CLI display names alike.
+_ACTOR_ID_SHAPE = re.compile(r"[0-9a-fA-F]{16}")
+
+
+def _registered_name_refusal(name: str) -> str | None:
+    """The refusal for a registered or revoked player's name, else None.
+
+    Every spelling under `persistence.name_key` counts; revoked names stay
+    theirs too, as minting keeps them taken.
+    """
+    wanted = persistence.name_key(name)
+    if any(persistence.name_key(row["name"]) == wanted
+           for row in persistence.list_invite_keys(include_revoked=True)):
+        return (f"'{name}' is a registered player's name — choose another "
+                "with --name.")
+    return None
+
+
+def _checked_player_name(raw: str | None, seed: int) -> str:
+    """Return the trimmed `--name` a CLI session will record rows under.
+
+    Shared by `play` and `speak`. Raises SystemExit, before anything is
+    written, for a missing, non-UTF-8 or reserved agent name and, when the
+    session writes the hosted canonical world, for a registered or revoked
+    player's name, an invisible-text name or one `name_refusal` declines.
+    """
+    name = raw.strip() if raw else ""
     if not name:
-        # CLI play writes PLAYER_SPEAK / SCALE_ACT rows into the same permanent
-        # chronicle as everyone else; a nameless session would record an
+        # CLI play and speak write PLAYER_SPEAK / SCALE_ACT rows into the same
+        # permanent chronicle as everyone else; a nameless session would record an
         # unknown presence there. No anonymous gameplay (ADR-004 §7): require a
         # name so every recorded actor is known.
         raise SystemExit("A player name is required — pass --name <you>.")
@@ -150,26 +177,30 @@ def cmd_play(args):
         raise SystemExit("A player name must be plain text — pass --name <you>.")
     from agents.identities import canonical
     if canonical(name) is not None:
-        # CLI play writes to the same permanent chronicle as everyone else;
-        # a server-owned agent name (the wandering cast, Scout, Observer)
+        # A CLI session writes to the same permanent chronicle as everyone
+        # else; a server-owned agent name (the wandering cast, Scout, Observer)
         # would impersonate an agent there (world covenant). Reject it here
         # too. (ADR-004 §7 / reserved-names, agents/identities.py.)
         raise SystemExit(
             f"'{name}' is a reserved world name (one of the world's own "
             "agents) — choose another with --name.")
     from server.moderation import name_refusal, writes_shared_chronicle
-    # Local multi-world play is the operator terminal. A name is screened
+    # Local multi-world mode is the operator terminal. A name is screened
     # only when this session writes the hosted canonical world.
-    if writes_shared_chronicle(args.seed):
+    if writes_shared_chronicle(seed):
         # A registered player's name, in any spelling, would put this
-        # session's rows in the chronicle under their name. Revoked names
-        # stay theirs too, as minting keeps them taken.
-        wanted = persistence.name_key(name)
-        if any(persistence.name_key(row["name"]) == wanted
-               for row in persistence.list_invite_keys(include_revoked=True)):
+        # session's rows in the chronicle under their name.
+        refusal = _registered_name_refusal(name)
+        if refusal:
+            raise SystemExit(refusal)
+        if _ACTOR_ID_SHAPE.fullmatch(name):
+            # A CLI name is stored as the row's actor identity and as
+            # data.identity, the same fields that hold a credential's
+            # identity. A name in that shape could be a real player's, and
+            # their next /speak would read this session's words as their own.
             raise SystemExit(
-                f"'{name}' is a registered player's name — choose another "
-                "with --name.")
+                f"'{name}' has the form of a player's credential identity — "
+                "choose another with --name.")
         if not persistence.name_is_visible_text(name):
             # /register, the mint CLI and the keyless WebSocket join refuse
             # the same names: a control or invisible character, or nothing
@@ -181,6 +212,12 @@ def cmd_play(args):
         refusal = name_refusal(name)
         if refusal:
             raise SystemExit(f"'{name}' — {refusal} Use --name.")
+    return name
+
+
+def cmd_play(args):
+    import interface
+    name = _checked_player_name(args.name, args.seed)
     interface.run_session(
         seed=args.seed,
         depth=args.depth,
@@ -916,6 +953,15 @@ def cmd_sanction(args):
 
 
 def cmd_speak(args):
+    from server.moderation import player_line, screen, writes_shared_chronicle
+    # Speech into the hosted canonical world is a chronicle row other players
+    # read, so it needs a known actor (ADR-004 §7) under the same name checks
+    # as `play`. Local multi-world mode may stay nameless; a name given there
+    # still gets play's local checks.
+    name = getattr(args, "name", None)
+    if name is not None or writes_shared_chronicle(args.seed):
+        name = _checked_player_name(name, args.seed)
+
     try:
         import consciousness
     except ImportError as exc:
@@ -935,7 +981,6 @@ def cmd_speak(args):
     # screened before the voice is called or a PLAYER_SPEAK row is written.
     # CLI speech keeps the local-first rule ("cli" is not in
     # EVERY_LINE_SURFACES): only an ambiguous line is classified.
-    from server.moderation import player_line, screen, writes_shared_chronicle
     if writes_shared_chronicle(args.seed):
         verdict = screen(args.message, surface="cli")
         if not verdict.allowed:
@@ -954,12 +999,26 @@ def cmd_speak(args):
         # Symmetry with every other surface: speaking leaves a trace, and
         # both sides of the exchange become node memory. Read the call
         # result before slicing; a slice is a plain str.
-        persistence.record_mutation(
-            args.seed, target.name, "PLAYER_SPEAK", None,
-            {"message": args.message[:128], "reply": response[:200]},
-            model_provider=getattr(response, "provider", None),
-            resolved_model=getattr(response, "resolved_model", None),
-        )
+        # As interface._speak_to: no invite credential here, so the display
+        # name is the actor identity.
+        data = {"message": args.message[:128], "reply": response[:200]}
+        if name:
+            data["identity"] = name
+        with persistence.transaction():
+            # The voice call took time, and a player may have registered
+            # this name meanwhile. Check again while holding the write lock,
+            # so no registration can commit between the check and the row.
+            taken = (_registered_name_refusal(name)
+                     if name and writes_shared_chronicle(args.seed) else None)
+            if taken is None:
+                persistence.record_mutation(
+                    args.seed, target.name, "PLAYER_SPEAK", name, data,
+                    actor_identity=name,
+                    model_provider=getattr(response, "provider", None),
+                    resolved_model=getattr(response, "resolved_model", None),
+                )
+        if taken:
+            raise SystemExit(taken + " (Nothing was recorded.)")
     except Exception as exc:
         _log.warning("speak fallback: %s", consciousness.runtime.failure_summary(exc))
         # In-fiction silence — never an SDK error at the player.
@@ -1269,6 +1328,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_speak = sub.add_parser("speak", help="Speak to a node using the configured voice model")
     _accept_seed(p_speak)
+    p_speak.add_argument("--name", type=str, default=None,
+                         help="Your player name — required when speaking into "
+                              "the hosted canonical world; optional in local "
+                              "multi-world mode")
     p_speak.add_argument("--node", type=str, default=None,
                          help="Node name to address (default: root of world)")
     p_speak.add_argument(
