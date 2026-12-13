@@ -62,7 +62,8 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
         <p className="quiet" role="status">{blockStatus}</p>
       </>}
       <p id="chat-availability" className="community-notice" role="status" hidden={!chatAccessibility.showUnavailable}>Traveler chat is currently unavailable.</p>
-      <p className="community-notice"><span id="chat-recording-notice" role="status">{community ? globalThis.EnfoldedReporting.chatNoticeLine(community) : 'Loading chat recording information…'}</span> <a href="/guide#notice">Read the notice</a></p>
+      <p id="chat-recording-notice" className="community-notice" role="status">{community ? globalThis.EnfoldedReporting.chatNoticeLine(community) : 'Loading chat recording information…'}</p>
+      {community && globalThis.EnfoldedReporting.chatTerms(community) && <details id="chat-recording-terms" className="community-notice"><summary>Recording terms</summary><p>{globalThis.EnfoldedReporting.chatTerms(community)}</p></details>}
       <div className="chat-row">
         <input aria-label="Message to travelers" aria-describedby={chatAccessibility.describedBy} maxLength={256} placeholder={!community ? "Loading chat…" : !community.chat.enabled ? "Chat unavailable" : connected ? "Say something…" : "Not connected"} value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>e.key==='Enter' && handleChat()} disabled={!connected || !community?.chat.enabled} />
         <button onClick={handleChat} disabled={!connected || !community?.chat.enabled || !chatInput.trim()}>Send</button>

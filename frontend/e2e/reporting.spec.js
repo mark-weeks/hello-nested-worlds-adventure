@@ -420,7 +420,7 @@ for (const route of ['/map', '/app']) {
       await expect(page.getByLabel('Message to travelers')).toBeDisabled();
       await expect(page.getByRole('button', {name: 'Send', exact: true})).toBeDisabled();
       await expect(page.locator('#chat-availability')).toHaveText('Traveler chat is currently unavailable.');
-      await expect(page.locator('#chat-recording-notice')).toContainText('Chat is recorded for this test.');
+      await expect(page.locator('#chat-recording-notice')).toContainText('Chat is recorded and operators can read it.');
       await expectChatDescription(page, true);
       await page.getByRole('button', {name: 'Report Bea', exact: true}).click();
       await expect(reportDialog(page)).toBeVisible();
@@ -445,6 +445,7 @@ for (const route of ['/map', '/app']) {
       await expect(page.getByLabel('Message to travelers')).toBeDisabled();
       await expect(page.locator('#chat-recording-notice')).toHaveText(
         'Live traveler chat collection is unavailable in this world.');
+      await expect(page.locator('#chat-recording-terms')).toBeHidden();
       await expectChatDescription(page);
     } finally { await context.close(); await server.close(); }
   });
@@ -518,9 +519,13 @@ test('/app: the travelers panel says how to meet travelers and opens Speak with 
     const panel = page.getByText('Travelers & chat', {exact: true}).locator('..');
     await expect(panel).toContainText('No one is walking right now. Travelers pass through every few minutes.');
     // The recording terms are one line here; the full text lives in the notice.
-    await expect(page.locator('#chat-recording-notice')).toHaveText('Chat is recorded for this test.');
-    await expect(panel).not.toContainText('private log');
-    await expect(panel.getByRole('link', {name: 'Read the notice', exact: true})).toHaveAttribute('href', '/guide#notice');
+    await expect(page.locator('#chat-recording-notice')).toHaveText('Chat is recorded and operators can read it.');
+    // The server's full terms stay at hand, folded under the line.
+    const terms = page.locator('#chat-recording-terms');
+    await expect(terms.getByText('private log')).toBeHidden();
+    await terms.getByText('Recording terms', {exact: true}).click();
+    await expect(terms).toContainText('kept in a private log that only operators can read');
+    await expect(terms).toContainText('until you ask for deletion');
 
     const here = await page.locator('#node-name').getAttribute('title');
     relay.send({type: 'agent_enter', name: 'Tessera', persona: 'tender', participant_id: 'e'.repeat(32)});

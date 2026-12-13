@@ -48,13 +48,18 @@
     return readMetadata(data) || unavailable();
   }
 
-  // The line beside the chat box. The full recording terms live in the
-  // participation notice; here a player needs only to know chat is recorded.
+  // The line beside the chat box says that chat is recorded and who reads it.
+  // The server's full recording terms sit one disclosure below it, so they
+  // are at hand in every world, with or without a participation notice.
   // A world that does not collect chat says so in the server's own sentence.
-  const CHAT_RECORDED = 'Chat is recorded for this test.';
+  const CHAT_RECORDED = 'Chat is recorded and operators can read it.';
+  const collectsChat = metadata => metadata?.chat?.retention_mode === 'until_deleted';
   function chatNoticeLine(metadata) {
-    const chat = metadata?.chat;
-    return chat?.retention_mode === 'until_deleted' ? CHAT_RECORDED : chat?.notice || CHAT_UNAVAILABLE;
+    return collectsChat(metadata) ? CHAT_RECORDED : metadata?.chat?.notice || CHAT_UNAVAILABLE;
+  }
+  // The full terms to disclose under the line, or '' when the line is all there is.
+  function chatTerms(metadata) {
+    return collectsChat(metadata) ? metadata.chat.notice : '';
   }
 
   function chatAccessibility(metadata) {
@@ -272,5 +277,5 @@
       destroy() { generation += 1; if (dialog?.open) dialog.close(); dialog?.remove(); dialog = null; elements = null; },
     };
   }
-  root.EnfoldedReporting = {normalizeMetadata, chatAccessibility, chatNoticeLine, submitReport, createController};
+  root.EnfoldedReporting = {normalizeMetadata, chatAccessibility, chatNoticeLine, chatTerms, submitReport, createController};
 })(globalThis);

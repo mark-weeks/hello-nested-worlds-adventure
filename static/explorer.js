@@ -106,6 +106,9 @@ const reporting = EnfoldedReporting.createController({withKey, onPolicy(metadata
   input.setAttribute('aria-describedby', chatAccessibility.describedBy);
   document.getElementById('chat-recording-notice').textContent =
     EnfoldedReporting.chatNoticeLine(metadata);
+  const terms = document.getElementById('chat-recording-terms');
+  terms.querySelector('p').textContent = EnfoldedReporting.chatTerms(metadata);
+  terms.hidden = !EnfoldedReporting.chatTerms(metadata);
   input.disabled = !metadata.chat.enabled;
   send.disabled = !metadata.chat.enabled;
   input.placeholder = metadata.chat.enabled ? 'Say something…' : 'Chat unavailable';
