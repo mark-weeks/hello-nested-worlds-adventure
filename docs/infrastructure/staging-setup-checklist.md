@@ -161,9 +161,14 @@ Steps:
 - [ ] Kill-switch check: set `NESTED_WORLDS_DISABLE_AI=1`, confirm a `/speak`
   reply carries `"ai": false`, then set it back to `0` and confirm
   `"ai": true`.
-- [ ] Know where the removal command is before anyone plays:
-  `python main.py redact` (runbook §7), and `python main.py report list` for
-  the report queue. Check the queue after each session.
+- [ ] Know the three operator commands before anyone plays, each run as
+  `fly ssh console -a enfolded-staging -C "python main.py …"`:
+  - `report list` and `report list --state acknowledged`: the two unresolved
+    report queues. The first alone hides acknowledged cases. Check both after
+    each session.
+  - `chat-log delete-tester <registered-name>`: a tester's request to delete
+    their chat messages. `redact` does not reach the private chat log.
+  - `redact` (runbook §7): a line in shared world history.
 - [ ] Revoke the rehearsal key.
 - [ ] Testers confirmed: adults you invite, in your own country. The app asks
   each one to confirm they are 18 or older.
@@ -175,9 +180,11 @@ Do not attempt a clear on the twin (L5).
 
 ## When testing ends
 
-- [ ] Destroy the twin by hand when you decide testing is over:
-  `fly apps destroy enfolded-staging`. Nothing does this on a schedule. Then
-  revoke the deploy token and delete the `FLY_API_TOKEN_STAGING` secret.
+- [ ] Destroy the twin by hand when you decide testing is over. First run
+  both report queue commands from phase F and close anything they show. Then
+  `fly apps destroy enfolded-staging`. Nothing does this on a schedule.
+  Afterwards revoke the deploy token and delete the `FLY_API_TOKEN_STAGING`
+  secret.
 
 ## Due before the cohort, not the watch
 

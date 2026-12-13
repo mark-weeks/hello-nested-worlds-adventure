@@ -25,8 +25,12 @@ before merging.
 `enfolded-staging` twin. They amend the
 [20 November record](owner-decisions-2026-11-20.md) where the two differ. They
 change nothing for the cohort or for a kept world: the deferred items in L5
-are due before the first cohort invitation. This page performs no act, changes
-no working rule and no ADR status line, and edits no status document.
+are due before the first cohort invitation. Where the runbook's watch
+templates, the newcomer watch kit or protocol 2's pre-recruitment record say
+otherwise (a second operator, a research copy, a destroy date), this page
+governs for the watch, and the watch is exempt from that pre-recruitment
+record. This page performs no act, changes no working rule and no ADR status
+line, and edits no status document.
 
 ## Decisions
 
@@ -62,8 +66,11 @@ schedule, and the notice promises no date. `NESTED_WORLDS_TEST_RETENTION` for
 the watch reads, with the contact address filled in:
 
 > This is a temporary test world. The owner will destroy it, with its chat log
-> and reports, when testing ends; no date is promised. Only the owner can read
-> reports, the chat log, journal notes and unpublished profile text. To delete
+> and reports, when testing ends; no date is promised. Reports are kept for
+> up to 90 days, or until the world is destroyed if that comes first. A chat
+> line cited by an open or acknowledged report is kept until that report is
+> closed. Only the owner can read reports, the chat log, journal notes and
+> unpublished profile text. To delete
 > your chat messages or leave the test at any time, write to
 > `<OWNER: contact address>`. Backup copies are removed when those backups are
 > deleted, as the backup statement above says.
@@ -98,7 +105,8 @@ contact may be the owner's own address.
 4. One live check that a place answers with `"ai": true`, and one that the
    kill switch turns it off.
 5. The owner plays the core loop once on the device the testers will use.
-6. The owner destroys the twin by hand when testing ends.
+6. The owner destroys the twin by hand when testing ends, after closing any
+   open or acknowledged report.
 
 The owner's own judgment that these are done is the admission decision for the
 watch. No separate evidence record per admission row is kept. A recorded
