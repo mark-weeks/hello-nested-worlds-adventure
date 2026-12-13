@@ -182,8 +182,7 @@ primary_region = "iad"              # pick the region closest to your testers
     soft_limit = 120
     hard_limit = 150                # leave margin above the app's WS cap (96)
 
-  [http_service.checks.health]
-    type = "http"
+  [[http_service.checks]]
     method = "GET"
     path = "/health"                # cheap, gate-exempt, never calls the LLM
     interval = "30s"
