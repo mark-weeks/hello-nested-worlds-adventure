@@ -121,6 +121,7 @@ describe("drawNodeArt", () => {
     ["Galaxy", "Pale Meridian Drift-111", 1590211926],
     ["Room", "Emberglass Vault-1121", 3735817486],
     ["Atom", "Quiet Lattice Seed-11111", 2045327056],
+    ["Region", "Distant Tide Wilds-112", 2425503969],
   ])("draws the same %s sigil call for call", (level, name, pinned) => {
     const calls = [];
     const gradient = { addColorStop: (...a) => calls.push(["stop", ...a]) };
