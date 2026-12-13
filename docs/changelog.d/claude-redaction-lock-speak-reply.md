@@ -11,8 +11,7 @@ Section: Fixed
   `_begin_write` (`BEGIN IMMEDIATE`), so the second redaction reads the first one's
   result. (2) When `speak`'s re-check after the voice call refused the name, the reply
   had already been printed, as if the exchange were recorded. The reply is now printed
-  only after the row is written; a refused name prints only the refusal. Stacked on
-  PR #200.
+  only after the row is written; a refused name prints only the refusal.
   **Verified:** a new test holds the write lock on a second connection, starts a
   text-only redaction, lets a `--scrub-name` change commit while it waits, and checks the
   mark survives; it fails without the lock. The late-registration `speak` test now also
