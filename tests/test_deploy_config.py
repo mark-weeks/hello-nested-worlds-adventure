@@ -88,7 +88,12 @@ class TestFlyToml:
         assert cfg["http_service"]["force_https"] is True
 
     def test_health_check_is_cheap_and_correct(self, cfg):
-        health = cfg["http_service"]["checks"]["health"]
+        # flyctl reads http_service.checks as an array of tables; a named
+        # table ([http_service.checks.health]) makes the whole file invalid.
+        checks = cfg["http_service"]["checks"]
+        assert isinstance(checks, list) and len(checks) == 1
+        health = checks[0]
+        assert "type" not in health             # not a field of this check
         assert health["path"] == "/health"      # gate-exempt, returns {"status":"ok"}
         assert health["method"].upper() == "GET"
 
