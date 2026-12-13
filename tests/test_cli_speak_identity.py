@@ -243,6 +243,10 @@ def test_with_moderation_off_the_hosted_world_says_names_cannot_be_checked(
         assert str(spoke.value) == str(played.value) == main.MODERATION_OFF_NAME_REFUSAL
         assert "choose another" not in str(spoke.value)
     assert voice == [] and started == [] and _speak_rows(HOSTED) == []
+    # Each refusal is still counted once for voice-health, as before.
+    from server import observability
+    (counts,) = observability.moderation_outcome_summary().values()
+    assert counts["name"] == {"disabled": 4}
     # The reasons that a name itself is refused still come first.
     with pytest.raises(SystemExit, match="reserved world name"):
         _speak(["--seed", str(HOSTED), "--name", "Scout", "--message", "hello"])

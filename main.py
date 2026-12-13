@@ -191,7 +191,7 @@ def _checked_player_name(raw: str | None, seed: int) -> str:
         raise SystemExit(
             f"'{name}' is a reserved world name (one of the world's own "
             "agents) — choose another with --name.")
-    from server.moderation import (moderation_disabled, name_refusal,
+    from server.moderation import (NAME_UNAVAILABLE, name_refusal,
                                    writes_shared_chronicle)
     # Local multi-world mode is the operator terminal. A name is screened
     # only when this session writes the hosted canonical world.
@@ -217,12 +217,13 @@ def _checked_player_name(raw: str | None, seed: int) -> str:
             raise SystemExit("A player name must be visible text, with no "
                              "control or invisible characters — pass "
                              "--name <you>.")
-        if moderation_disabled():
-            # name_refusal declines every name while the screen is off, in
-            # registration's words ("choose another"). Nobody is registering
-            # here and no other name would pass, so say what is happening.
-            raise SystemExit(MODERATION_OFF_NAME_REFUSAL)
+        # name_refusal logs and counts each refusal once, so call it once.
         refusal = name_refusal(name)
+        if refusal == NAME_UNAVAILABLE:
+            # The screen is off and declines every name, in registration's
+            # words ("choose another"). Nobody is registering here and no
+            # other name would pass, so say what is happening.
+            raise SystemExit(MODERATION_OFF_NAME_REFUSAL)
         if refusal:
             raise SystemExit(f"'{name}' — {refusal} Use --name.")
     return name
