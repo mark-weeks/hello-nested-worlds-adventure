@@ -36,13 +36,21 @@ def _default_db_path() -> Path:
 
     ``NESTED_WORLDS_DATA_DIR`` names the directory that holds
     ``.nested-worlds/``; unset or blank, that directory is the home directory.
+    It must be absolute (``~`` is expanded); a relative value is refused.
     A hosted image sets it to the volume. ``$HOME`` alone is not enough
     there: an operator session (``fly ssh console``) gets its own ``HOME``,
     so a command run that way opened a second, empty database off the volume
     and reported success against it.
     """
     configured = os.environ.get(_DATA_DIR_ENV, "").strip()
-    base = Path(configured) if configured else Path.home()
+    if not configured:
+        return Path.home() / ".nested-worlds" / "worlds.db"
+    base = Path(configured).expanduser()
+    if not base.is_absolute():
+        # A relative value would follow the working directory: the same
+        # silent second database this variable exists to prevent.
+        raise RuntimeError(
+            f"{_DATA_DIR_ENV} must be an absolute path; got {configured!r}.")
     return base / ".nested-worlds" / "worlds.db"
 
 

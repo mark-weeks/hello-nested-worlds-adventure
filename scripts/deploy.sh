@@ -250,8 +250,12 @@ refuse_older_binary() {
 
 backup_chronicle() {
     echo "==> Online backup of the chronicle (continuity policy)"
+    # The session's HOME is not the server's (/root on the twin, 2026-12-13),
+    # and the image being replaced may predate NESTED_WORLDS_DATA_DIR. Name
+    # both, so this snapshot is the chronicle on either side of that upgrade
+    # and after a rollback, never the session's own empty database.
     if ! "$FLY_BIN" ssh console -a "$APP" -C \
-        "python main.py backup --to /data/backups/worlds-${STAMP}.db"; then
+        "env HOME=/data NESTED_WORLDS_DATA_DIR=/data python main.py backup --to /data/backups/worlds-${STAMP}.db"; then
         echo "!! Backup failed — refusing to continue over an unbacked chronicle." >&2
         echo "!! If this is the very first deploy, rerun with --first-deploy." >&2
         exit 1

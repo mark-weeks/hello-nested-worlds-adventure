@@ -1374,7 +1374,12 @@ It must print `/data/.nested-worlds/worlds.db`. On an image built before the
 fix the variable is not read. There, prefix the command instead:
 `fly ssh console -a <app> -C "env HOME=/data python main.py …"`. A backup
 taken on such an image without the prefix is a copy of the session's empty
-database, not of the chronicle.
+database, not of the chronicle. For that reason the two automated backups,
+in `scripts/deploy.sh` and `.github/workflows/backup.yml`, name both
+`HOME=/data` and `NESTED_WORLDS_DATA_DIR=/data` on their own command line:
+the pre-deploy backup runs on the image being replaced, and a rollback can
+put an older image back. The value must be an absolute path; a relative one
+is refused at start.
 
 Two ways to invite, both single-use per person:
 

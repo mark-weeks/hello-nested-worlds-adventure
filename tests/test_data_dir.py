@@ -51,3 +51,53 @@ def test_unset_or_blank_data_dir_keeps_the_home_default(tmp_path):
         listed = _cli(["invite", "list"], home=home, data_dir=data_dir)
         assert listed.returncode == 0, listed.stderr
     assert (home / ".nested-worlds" / "worlds.db").is_file()
+
+
+def test_backup_from_an_operator_session_copies_the_live_database(tmp_path):
+    import sqlite3
+
+    volume, operator_home = tmp_path / "data", tmp_path / "root"
+    volume.mkdir()
+    operator_home.mkdir()
+    minted = _cli(["invite", "mint", "--name", "Backupcheck", "--unscreened"],
+                  home=volume, data_dir=volume)
+    assert minted.returncode == 0, minted.stderr
+
+    target = tmp_path / "backup.db"
+    backed_up = _cli(["backup", "--to", str(target)], home=operator_home, data_dir=volume)
+    assert backed_up.returncode == 0, backed_up.stderr
+    with sqlite3.connect(target) as conn:
+        names = [row[0] for row in conn.execute("SELECT name FROM invite_keys")]
+    assert names == ["Backupcheck"]
+
+
+def test_a_relative_data_dir_is_refused_and_creates_nothing(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    relative = Path("relative-data-dir-under-test")
+    refused = _cli(["invite", "list"], home=home, data_dir=relative)
+    assert refused.returncode != 0
+    assert "NESTED_WORLDS_DATA_DIR must be an absolute path" in refused.stderr
+    assert not (ROOT / relative).exists()
+    assert not (home / ".nested-worlds").exists()
+
+
+def test_a_tilde_data_dir_expands_to_the_home(tmp_path):
+    home = tmp_path / "home"
+    (home / "vol").mkdir(parents=True)
+    listed = _cli(["invite", "list"], home=home, data_dir=Path("~/vol"))
+    assert listed.returncode == 0, listed.stderr
+    assert (home / "vol" / ".nested-worlds" / "worlds.db").is_file()
+    assert not (ROOT / "~").exists()
+
+
+def test_automated_backups_name_the_volume_for_old_and_new_images():
+    # The pre-deploy backup runs on the image being replaced, which may read
+    # only HOME; a session's own HOME is not the server's. Both commands
+    # must name both variables, or the snapshot is an empty database.
+    prefix = "env HOME=/data NESTED_WORLDS_DATA_DIR=/data python main.py backup --to /data/backups/"
+    deploy = (ROOT / "scripts" / "deploy.sh").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github" / "workflows" / "backup.yml").read_text(encoding="utf-8")
+    for text in (deploy, workflow):
+        assert text.count("main.py backup --to") == 1
+        assert prefix in text

@@ -1,9 +1,10 @@
 Section: Fixed
 
 - **Operator commands run through `fly ssh console` now reach the live database instead of a second, empty one**
-  (`persistence/__init__.py`, `Dockerfile`, `fly.toml`, `tests/test_data_dir.py`,
-  `tests/test_deploy_config.py`; `docs/infrastructure/fly-deployment.md`,
-  `docs/infrastructure/staging-setup-checklist.md`).
+  (`persistence/__init__.py`, `Dockerfile`, `fly.toml`, `scripts/deploy.sh`,
+  `.github/workflows/backup.yml`, `scripts/verify_wheel.py`, `.github/workflows/release.yml`,
+  `tests/test_data_dir.py`, `tests/test_deploy_config.py`, `tests/test_deploy_rollback.py`;
+  `docs/infrastructure/fly-deployment.md`, `docs/infrastructure/staging-setup-checklist.md`).
   Found on the staging twin on 2026-12-13, during the owner's first run of the setup
   checklist. The database path followed `$HOME`. The server runs with `HOME=/data`
   (the volume), but a `fly ssh console` session had `HOME=/root`, so
@@ -23,6 +24,16 @@ Section: Fixed
   built before the fix; the checklist's operator-command item points to it and its phase
   table records D and E as done. Serves owner direction in the current task ("resolve
   the flaw").
+  Review by Codex on the pull request found two gaps, reproduced there with disposable
+  databases, and both are closed. First, the pre-deploy backup runs on the image being
+  replaced, which reads only `HOME`, so the first deploy of this fix would itself have
+  snapshotted an empty database; the two automated backup commands now carry
+  `env HOME=/data NESTED_WORLDS_DATA_DIR=/data`, which holds on old and new images and
+  after a rollback. Second, the variable outranks `HOME`, so `scripts/verify_wheel.py`
+  and the QA run command in the release notes, which isolated themselves by `HOME`
+  alone, could have created or migrated the caller's database; both now set the variable
+  to their scratch directory. A relative value is refused at start and `~` is expanded,
+  since a relative path would follow the working directory.
   **Not verified:** that a `fly ssh console` session receives the machine's
   `NESTED_WORLDS_DATA_DIR`. The evidence is indirect: on the twin, sessions printed the
   machine's `SENTRY_ENVIRONMENT` and `NESTED_WORLDS_DISABLE_AI` values, so machine
@@ -31,6 +42,8 @@ Section: Fixed
   **Verified:** the new test runs the real CLI in subprocesses: a key minted with one
   `HOME` is listed under another when both name the same data directory, and no
   database appears under either home; it fails without the code change (1 failed).
+  Further tests cover a backup taken from a session with a different `HOME`, a refused
+  relative value, an expanded `~`, and the prefix on both automated backup commands.
   The local gate results are in the pull request's verification record.
   **Irreversibility check:** none — no migration, no golden re-pin, no new
   `world_mutations` write path, no world-meta pin. The diff changes how the database

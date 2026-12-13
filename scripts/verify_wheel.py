@@ -274,6 +274,9 @@ def main() -> None:
 
         smoke_env = os.environ.copy()
         smoke_env["HOME"] = str(tmp / "home")
+        # The data directory outranks HOME, so a caller who has it set would
+        # otherwise have their own database created or migrated by this check.
+        smoke_env["NESTED_WORLDS_DATA_DIR"] = str(tmp / "home")
         smoke = (
             "import persistence; "
             "persistence.init_db(); "

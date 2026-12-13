@@ -154,8 +154,11 @@ jobs:
         run: |
           STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
           echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          # The session's HOME is not the server's, and an image older than
+          # NESTED_WORLDS_DATA_DIR reads only HOME. Name both so the copy is
+          # the chronicle, not the session's own empty database.
           flyctl ssh console -a "$FLY_APP" -C \
-            "python main.py backup --to /data/backups/offhost-$STAMP.db"
+            "env HOME=/data NESTED_WORLDS_DATA_DIR=/data python main.py backup --to /data/backups/offhost-$STAMP.db"
 
       - name: Download the backup off-host
         id: download
