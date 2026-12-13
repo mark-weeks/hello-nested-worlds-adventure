@@ -466,6 +466,10 @@ lining a tester up, before any invitation. Lining testers up may start
 before the conditions below; invitations and admission may not
 ([O17](../roadmap/owner-decisions-2026-11-20.md#o17-recruiting-admission-and-the-read-out)).
 
+> **13 December 2026 watch:** the [13 December owner decisions](../roadmap/owner-decisions-2026-12-13.md) govern
+> here. There is no second operator, no research copy and no promised destroy
+> date (L1, L3), and the watch is exempt from protocol 2's pre-recruitment record.
+
 - **An invitation goes out only once** the second operator is named (item 31);
   protocol 2's pre-recruitment record is written in the restricted research
   record (facilitator or research owner, observation dates, supported
@@ -584,6 +588,10 @@ A tester's request to delete their chat, or to leave, is handled with
 
 Before the session, ask the participant to turn their device's sound on, or
 to wear headphones, at a comfortable level. Do not describe the score.
+
+> **13 December 2026 watch:** the [13 December owner decisions](../roadmap/owner-decisions-2026-12-13.md) govern
+> here. There is no second operator, no research copy and no promised destroy
+> date (L1, L3), and the watch is exempt from protocol 2's pre-recruitment record.
 
 Open with protocol 2's explanation
 (`docs/evaluation/2026-09-12-pilot-protocol.md:49-51`), then say:

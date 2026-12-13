@@ -579,6 +579,10 @@ placeholder into a secret, and do not set these until each one is filled.
   ([O6](../roadmap/owner-decisions-2026-11-20.md#o6-notice-and-community-policy-values-item-6)).
   The test contact names the facilitator, for example
   "The facilitator, Enfolded's owner: `<OWNER: contact address>`".
+- **13 December 2026 watch.** The
+  [13 December owner decisions](../roadmap/owner-decisions-2026-12-13.md)
+  (L3) replace the retention and data-use templates below for that watch:
+  no second operator, no research copy and no promised destroy date.
 - **Retention.** `NESTED_WORLDS_TEST_RETENTION`, with the destroy date from
   O6 (seven days after the actual last watch session). G3 (#189) had not
   merged by 2 December, so O8 moves the first session to the 10 and
