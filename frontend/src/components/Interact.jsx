@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "../../../static/intents.js";
 import "../../../static/clientlogic.js";
 import { betaKey, withKey } from "../auth.js";
@@ -103,6 +103,8 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
   const [message, setMessage] = useState("");
   const [response, setResponse] = useState(null);
   const [said, setSaid] = useState("");
+  // The exchange now awaited; a change of addressee ends it.
+  const exchange = useRef(null);
   const loading = response?.kind === "loading";
   // Who can be addressed here: the place itself, plus any agents whose
   // traces are in this node's history — the presences you found evidence of.
@@ -129,14 +131,14 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
   function chooseTarget(nextTarget) {
     if (nextTarget === target) return;
     setTarget(nextTarget);
-    setResponse(null); setSaid("");
+    setResponse(null); setSaid(""); exchange.current = null;
   }
 
   const send = useCallback(async () => {
     const text = message.trim();
     if (!text || loading) return;
     const waiting = { kind: "loading", line: "…" };
-    setResponse(waiting);
+    setResponse(waiting); exchange.current = waiting;
     // The line has left the box: what was said stays above the reply, and
     // the box is free for the next line with the keyboard still in it.
     setSaid(text); setMessage("");
@@ -161,7 +163,8 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
     // A target change ends the exchange, even if the player later switches back.
     setResponse(current => current === waiting ? heard : current);
     // A line that drew no reply goes back into an empty box, to be sent again.
-    if (heard.kind !== "reply") setMessage(current => current || text);
+    // Not after the addressee changed: the line was meant for someone else.
+    if (heard.kind !== "reply" && exchange.current === waiting) setMessage(current => current || text);
   }, [message, node, seed, playerName, loading, target]);
 
   return (

@@ -475,3 +475,20 @@ def test_an_attempt_written_as_an_intention_is_marked_and_read_back_only_by_its_
     assert 'intention' not in theirs[written['id']]
     # The kept sentence changes nothing about the outcome: both attempts did the same thing.
     assert own[written['id']]['summary'] == own[pressed['id']]['summary']
+
+
+def test_a_busy_traveler_still_sees_what_others_set_in_motion_here(http, accounts):
+    name = NODES['instrument']
+    arrive(http, name)
+    arrive(http, name, accounts[1])
+    theirs = commit(http, name, ['engrave'], 'bea-engraves-once', accounts[1])
+    mine = [commit(http, name, ['engrave'], f'ada-engraves-{n}')['id'] for n in range(17)]
+    listed = http('/interventions?node='+name.replace(' ', '%20'))[1]['recent']
+    ids = [r['id'] for r in listed]
+    # Her own newest come first, capped while another traveler's record waits for a row.
+    assert len(listed) <= 8 and theirs['id'] in ids
+    own = [r['id'] for r in listed if r['mine']]
+    assert own and len(own) <= 7 and set(own) <= set(mine) and ids[:len(own)] == own
+    # With nobody else here, all eight rows are hers.
+    alone = work.recent(382, name, None)
+    assert len(alone) == 8

@@ -83,6 +83,9 @@ test('a map jump under a seal opens the room’s puzzle and a late refusal leave
     await expect(page.locator('#seal-notice')).toHaveText(
       `This place is sealed. Type its key in the answer box below to enter. The key is written in ${displayName(denial.keeper)}. ${displayName(denial.node)} lies beyond the seal.`);
     await expect(page.getByRole('region', {name: 'Interact here'}).getByText(denial.prompt, {exact: true})).toBeVisible();
+    // Refused at the seal, the player reads that they are outside, not the room's interior.
+    await expect(page.locator('#node-level')).toHaveText('Room · sealed · you are outside');
+    await expect(page.locator('#node-description')).toHaveText('You stand at its threshold. What is inside stays out of reach until the seal opens.');
     const saved = await page.request.get(server.url + '/position', {headers: {'X-Beta-Key': key}});
     expect((await saved.json()).position.node).toBe(keeper);
     expect(await page.evaluate(() => window.sealFrameCount)).toBe(1);

@@ -63,7 +63,7 @@
     // Where to ask is said once, with the terms that promise deletion on request.
     // The operator's contact line is free text: an address, or a place in the
     // game such as the Ideas board. It is shown as written, not as an address.
-    return metadata.chat.notice + (metadata.contact ? ` Where to ask for deletion: ${metadata.contact.replace(/[.\s]+$/, '')}.` : '');
+    return metadata.chat.notice + (metadata.contact ? ` Where to ask for deletion: ${metadata.contact.trimEnd().replace(/\.$/, '')}.` : '');
   }
 
   function chatAccessibility(metadata) {
