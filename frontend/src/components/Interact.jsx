@@ -223,12 +223,17 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0 }) {
   const [busy, setBusy] = useState(false);
   const [retryable, setRetryable] = useState(false);
 
+  // Only the newest read of the question may write what is shown: an older
+  // one answering late, with a result or an error, is ignored.
+  const reads = useRef(0);
   const find = useCallback(async () => {
+    const read = ++reads.current;
     setStatus("Searching…"); setResult(null); setPuzzle(null); setRetryable(false);
     try {
       const url = `/puzzle?seed=${seed}&depth=${depth}&node_name=${encodeURIComponent(nodeName)}`;
       const r = await fetch(withKey(url));
       const data = await r.json();
+      if (read !== reads.current) return;
       if (!r.ok || data.error) { setStatus(data.error || "The question could not be reached. Try again."); setRetryable(true); return; }
       if (!data.found) { setStatus("No puzzle at this node."); return; }
       setPuzzle(data);
@@ -242,7 +247,7 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0 }) {
         persisted: true,
       } : null);
       setStatus("");
-    } catch (e) { setStatus("The question could not be reached. Try again."); setRetryable(true); }
+    } catch (e) { if (read === reads.current) { setStatus("The question could not be reached. Try again."); setRetryable(true); } }
   }, [nodeName, seed, depth]);
 
   // The Puzzle tab is itself the player's request to see the puzzle. Because
@@ -253,14 +258,21 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0 }) {
   // Someone else answered while this question was open: read it again, so it
   // is not left looking answerable. The player's own correct answer already
   // shows its outcome. Whether a seal opened is the gate's to say, not this.
-  const settled = useRef(false);
-  settled.current = busy || !!(result && result.correct);
-  useEffect(() => { if (answered && !settled.current) find(); }, [answered, find]);
+  // A notice that arrives while the player's own attempt is in flight is
+  // owed a read when that attempt ends, unless the attempt itself was right.
+  const state = useRef({});
+  state.current = { busy, solved: !!(result && result.correct) };
+  const owed = useRef(false);
+  useEffect(() => {
+    if (!answered || state.current.solved) return;
+    if (state.current.busy) owed.current = true; else find();
+  }, [answered, find]);
 
   const submit = useCallback(async () => {
     const a = answer.trim();
     if (!a || busy || (result && (result.correct || result.result === "FAILED"))) return;
     setBusy(true);
+    let right = false;
     try {
       const r = await fetch(withKey("/puzzle/attempt"), {
         method: "POST",
@@ -274,6 +286,7 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0 }) {
       if (!r.ok || data.error) { setStatus(data.error || "The question has changed. Reopen it."); return; }
       setStatus("");
       setResult(data);
+      right = !!data.correct;
       setAttempt(data.attempt ?? attempt + 1);
       // If this node was sealed, the solve IS the key: tell App to walk
       // through the now-open door off the HTTP response itself — the same
@@ -285,8 +298,10 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0 }) {
       setStatus("The question could not be reached. Try again.");
     } finally {
       setBusy(false);
+      // Someone else answered while this attempt was on its way.
+      if (owed.current) { owed.current = false; if (!right) find(); }
     }
-  }, [answer, busy, result, seed, depth, node, playerName, attempt, onSolved, puzzle]);
+  }, [answer, busy, result, seed, depth, node, playerName, attempt, onSolved, puzzle, find]);
 
   if (!puzzle) {
     return (

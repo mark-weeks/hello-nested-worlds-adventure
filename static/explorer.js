@@ -1247,6 +1247,8 @@ async function submitAnswer() {
   } finally {
     state.busy=false;
     if(puzzleState===state && selected?.name===nodeName)document.getElementById('puzzle-submit').disabled=state.solved || state.attempt>=state.maxAttempts;
+    // Someone else answered while this attempt was on its way: read the question again.
+    if(puzzleState===state && selected?.name===nodeName && state.owed && !state.solved){state.owed=false;fetchPuzzle();}
   }
 }
 
@@ -1573,7 +1575,11 @@ function handleWsMsg(msg) {
       refreshSeal(msg.node);
       // Someone else answered the question this player has open: read it
       // again, so it is not left looking answerable. The seal is read apart.
-      if (selected && selected.name === msg.node && puzzleState.nodeName === msg.node && !puzzleState.solved && !puzzleState.busy) fetchPuzzle();
+      // A notice that arrives while the player's own attempt is in flight is
+      // owed a read when that attempt ends.
+      if (selected && selected.name === msg.node && puzzleState.nodeName === msg.node && !puzzleState.solved) {
+        if (puzzleState.busy) puzzleState.owed = true; else fetchPuzzle();
+      }
       const others = (msg.contributors || []).filter(c => c !== msg.solver);
       const credit = others.length ? ` (with ${others.join(', ')})` : '';
       const by = msg.solver ? ` by ${msg.solver}${credit}` : '';
