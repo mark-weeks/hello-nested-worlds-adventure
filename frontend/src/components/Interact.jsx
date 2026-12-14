@@ -15,7 +15,7 @@ const { hearSpeech } = globalThis.EnfoldedClient;
 // (/puzzle + /puzzle/attempt). Kept in its own component so TextPanel stays
 // small; mirrors the request shapes the D3 explorer already uses.
 
-export default function Interact({ node, seed, depth, playerName, onSolved, onNodeChanged, onJump, onEnsurePosition, sealed = null, speakTo = null, agentsHere = [], met = [] }) {
+export default function Interact({ node, seed, depth, playerName, onSolved, onNodeChanged, onJump, onEnsurePosition, sealed = null, answered = 0, speakTo = null, agentsHere = [], met = [] }) {
   const [tab, setTab] = useState("speak");
   // A refused entry is answered where the player is looking: the puzzle that
   // opens the seal comes forward, under a line that says so.
@@ -56,7 +56,7 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
       {tab === "speak" &&
         <Speak key={`sp-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} met={met} initialTarget={speakTo?.name} />}
       {tab === "puzzle" &&
-        <Puzzle key={`pz-${nodeKey}`} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} />}
+        <Puzzle key={`pz-${nodeKey}`} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} answered={answered} />}
       {tab === "act" && verb &&
         <Interventions key={`act-${nodeKey}`} node={node} seed={seed} onJump={onJump} onNodeChanged={notice => onNodeChanged?.(node.name, notice)} onEnsurePosition={onEnsurePosition} />}
     </section>
@@ -213,7 +213,7 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
 
 // ── Puzzle (GET /puzzle, POST /puzzle/attempt) ──────────────────────────────
 
-function Puzzle({ node, seed, depth, playerName, onSolved }) {
+function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0 }) {
   const nodeName = node?.name;
   const [puzzle, setPuzzle] = useState(null);
   const [status, setStatus] = useState("");
@@ -249,6 +249,13 @@ function Puzzle({ node, seed, depth, playerName, onSolved }) {
   // this component mounts only while that tab is active, loading on mount
   // removes the redundant "Find puzzle here" gate.
   useEffect(() => { find(); }, [find]);
+
+  // Someone else answered while this question was open: read it again, so it
+  // is not left looking answerable. The player's own correct answer already
+  // shows its outcome. Whether a seal opened is the gate's to say, not this.
+  const settled = useRef(false);
+  settled.current = busy || !!(result && result.correct);
+  useEffect(() => { if (answered && !settled.current) find(); }, [answered, find]);
 
   const submit = useCallback(async () => {
     const a = answer.trim();

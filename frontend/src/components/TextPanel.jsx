@@ -6,7 +6,7 @@ import { causalFeedLine, displayName, nodeAddress } from "../names.js";
 import { restoreChatInput } from "../chatDraft.js";
 import { conditionRows, uniqueTravelers } from "../panelRows.js";
 
-export default function TextPanel({ node, players, blocks = [], participantId, onBlock, blockBusy, blockStatus, onReport, community, agents = {}, connected, events, seed, depth, playerName, onChat, chatRestore, onJump, onSolved, onNodeChanged, onEnsurePosition, soundOn, onToggleSound, onWaybackListen, scoreVolume, onScoreVolume, sealed = null, speakTo = null, onSpeakWith, met = [], chatLines: recentChat = [] }) {
+export default function TextPanel({ node, players, blocks = [], participantId, onBlock, blockBusy, blockStatus, onReport, community, agents = {}, connected, events, seed, depth, playerName, onChat, chatRestore, onJump, onSolved, onNodeChanged, onEnsurePosition, soundOn, onToggleSound, onWaybackListen, scoreVolume, onScoreVolume, sealed = null, answered = 0, speakTo = null, onSpeakWith, met = [], chatLines: recentChat = [] }) {
   const [chatInput, setChatInput] = useState("");
   const [chronicleOpen, setChronicleOpen] = useState(false);
   const [waybackOpen, setWaybackOpen] = useState(false);
@@ -32,7 +32,7 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
       <div id="node-address" title="Position: path from the root of the multiverse">{nodeAddress(node) ? `⌖ ${nodeAddress(node)}` : ""}</div>
       <p id="node-description">{outside ? "You stand at its threshold. What is inside stays out of reach until the seal opens." : node.senses?.description || node.properties?.aspect}</p>
     </section>
-    <Interact met={met} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} onNodeChanged={onNodeChanged} onJump={onJump} onEnsurePosition={onEnsurePosition} sealed={sealed} speakTo={speakTo} agentsHere={agentsHere} />
+    <Interact met={met} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} onNodeChanged={onNodeChanged} onJump={onJump} onEnsurePosition={onEnsurePosition} sealed={sealed} answered={answered} speakTo={speakTo} agentsHere={agentsHere} />
     <details className="secondary">
       <summary>Conditions here</summary>
       <p className="quiet">{globalThis.EnfoldedInterface.cue(node)}</p>

@@ -138,6 +138,9 @@ export default function App() {
   }, [agents]);
   // The sealed room the server last refused us at, with where its key is written.
   const [sealNotice, setSealNotice] = useState(null);
+  // The last place whose question was announced as answered, so an open
+  // Puzzle panel there reads its question again.
+  const [answered, setAnswered] = useState({ node: null, count: 0 });
   const [transients, setTransients] = useState([]);
   const [loading, setLoading]     = useState(true);
   // Why the world did not open, while it has not: { kind, line } from the
@@ -499,6 +502,7 @@ export default function App() {
         ? ` (with ${msg.contributors.filter(c => c !== msg.solver).join(", ")})`
         : "";
       const by = msg.solver ? ` by ${msg.solver}${credit}` : "";
+      setAnswered(prior => ({ node: msg.node, count: prior.count + 1 }));
       pushEvent({ type: "puzzle",
                   text: msg.entangled_with
                     ? `⇄ ${displayName(msg.node)} resolves — entangled with ${displayName(msg.entangled_with)}`
@@ -905,6 +909,7 @@ export default function App() {
         scoreVolume={scoreVolume} onScoreVolume={setScoreVolume}
         onWaybackListen={previewWaybackSound}
         sealed={sealNotice?.room === currentNode.name ? sealNotice : null}
+        answered={answered.node === currentNode.name ? answered.count : 0}
         speakTo={speakTo?.node === currentNode.name ? speakTo : null}
         onSpeakWith={speakWith}
         met={blocksKnown ? met.filter(m => !agents[m.name] && !blocks.some(b => b.name === m.name)) : []}

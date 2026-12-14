@@ -222,21 +222,19 @@ class InterventionComposer extends HTMLElement {
   // Pending work is shown in full. Settled work folds to one line, and only
   // the newest few records show until the player asks for the rest.
   recentItem(r) {
-    // An attempt that began as a written intention says so; its author also
-    // reads their own sentence back. Another traveler's words are not shown.
+    // An attempt that began as a written intention says so. The words are not kept.
     const title=`${r.performer} · ${r.summary}${r.by_intention ? ' · from an intention' : ''}`;
-    const words=parent=>{ if(r.intention) parent.append(el('p',`You wrote: “${r.intention}”`,{className:'quiet'})); };
     const arrivals=parent=>{ for(const a of r.arrivals || []) { const b=el('button',`Observed · ${display(a.node)}`); b.setAttribute('data-focus-key',`observed:${a.event_id}`); b.onclick=()=>this.jumpToObserved(a.node,this.data?.addresses?.[a.node]); parent.append(b,el('p',a.flavor || 'A consequence was observed.')); } };
     if(r.pending) {
       const item=el('article'); item.append(el('strong',title),el('p',`${display(r.origin)} · Attempt accepted. ${(r.arrivals || []).length ? 'More consequences are travelling' : 'Consequences pending'}${InterventionComposer.due(r.lands_in)}.`));
-      words(item); arrivals(item); return item;
+      arrivals(item); return item;
     }
     this.openRecent ||= new Set();
     const item=el('details',null,{open:this.openRecent.has(r.id),className:'settled'});
     item.ontoggle=()=>{ if(item.open) this.openRecent.add(r.id); else this.openRecent.delete(r.id); };
     const summary=el('summary',`${title} · Settled`); summary.setAttribute('data-focus-key',`settled:${r.id}`);
     item.append(summary,el('p',`${display(r.origin)} · Attempt accepted. All consequences settled.`));
-    words(item); arrivals(item); return item;
+    arrivals(item); return item;
   }
   renderRecent() {
     const line=this.shadowRoot.querySelector('.status'), text=this.statusText();

@@ -246,9 +246,19 @@ function keepDrawnDepth() {
 // opens the seal comes forward, under a line that says so. The line belongs
 // to the refused room and is retired on leaving it or opening it.
 let sealNoticeRoom = null;
+// The level and description of the selected place. Refused at its seal, the
+// player reads that they are outside it, not what is inside.
+function paintIdentity(data) {
+  const outside = sealNoticeRoom === data.name;
+  document.getElementById('node-level').textContent = data.level + (outside ? ' · sealed · you are outside' : '');
+  document.getElementById('node-description').textContent = outside
+    ? 'You stand at its threshold. What is inside stays out of reach until the seal opens.'
+    : data.senses?.description || data.properties?.aspect || '';
+}
 function showSealNotice(room, keeper) {
   if (!selected || selected.name !== room) return;
   sealNoticeRoom = room;
+  paintIdentity(selected);
   const line = document.getElementById('seal-notice');
   line.textContent = 'This place is sealed. Type its key in the answer box below to enter.' +
     (keeper ? ` The key is written in ${displayName(keeper)}.` : '');
@@ -259,6 +269,7 @@ function clearSealNotice(room) {
   if (room && room !== sealNoticeRoom) return;
   sealNoticeRoom = null;
   document.getElementById('seal-notice').hidden = true;
+  if (selected) paintIdentity(selected);
 }
 
 function setMode(mode) {
@@ -493,16 +504,18 @@ function selectNode(data, { refresh = false, announce = true } = {}) {
   selectedMark.select('.node-marker').attr('fill', tokens['--accent']).attr('stroke', tokens['--accent']);
   root_g.selectAll('.node text').text(d=>d.data.id===data.id ? 'You are here' : displayName(d.data.name));
 
-  document.getElementById('node-level').textContent = data.level;
+  paintIdentity(data);
   // Display layer: the name as it reads, and the address (the server's
   // field) in its own row.
   document.getElementById('node-name').textContent  = displayName(data.name);
   document.getElementById('node-name').title        = data.name;
   const address = nodeAddress(data);
   document.getElementById('node-address').textContent = address ? `⌖ ${address}` : '';
-  document.getElementById('node-description').textContent = data.senses?.description || data.properties?.aspect || '';
-  let propsHtml = Object.entries(data.properties || {}).filter(([key, value]) => key !== 'aspect' && (value === null || typeof value !== 'object')).map(
-    ([k, v]) => `<div class="prop-row"><span class="prop-key">${escHtml(String(k))}</span><span class="prop-val">${escHtml(k === 'locked' && data.sealed === false ? 'opened' : String(v))}</span></div>`
+  // `locked` is told as the state of the seal; the generated `has_puzzle`
+  // flag is not shown, because the Puzzle tab is where a place asks its question.
+  let propsHtml = Object.entries(data.properties || {}).filter(([key, value]) => key !== 'aspect' && key !== 'has_puzzle' && (value === null || typeof value !== 'object')).map(
+    ([k, v]) => k === 'locked' ? ['seal', data.sealed === false ? 'open' : v ? 'sealed' : 'none'] : [String(k).replaceAll('_', ' '), String(v)]).map(
+    ([k, v]) => `<div class="prop-row"><span class="prop-key">${escHtml(k)}</span><span class="prop-val">${escHtml(v)}</span></div>`
   ).join('');
   if (data.ripple_score > 0) {
     const bars = '▮'.repeat(Math.max(1, Math.round(data.ripple_score * 8)));
@@ -1199,6 +1212,15 @@ async function submitAnswer() {
       resultEl.textContent = 'Correct.';
       resultEl.className   = 'puzzle-result correct';
       hintEl.textContent   = '';
+      // The same answered presentation a later visit reads: no count, a muted prompt.
+      infoEl.textContent   = '';
+      const prompt = document.querySelector('#puzzle-content .puzzle-prompt');
+      if (prompt && !document.getElementById('puzzle-solved-line')) {
+        const line = document.createElement('div');
+        line.className = 'attempt-info'; line.id = 'puzzle-solved-line';
+        line.textContent = 'This question is answered. It asked:';
+        prompt.before(line); prompt.style.color = 'var(--muted)';
+      }
       document.getElementById('puzzle-answer').hidden = true; document.getElementById('puzzle-submit').hidden = true;
       document.getElementById('puzzle-answer').disabled = true;
       // If this node was sealed, the solve IS the key: walk through the
@@ -1549,6 +1571,9 @@ function handleWsMsg(msg) {
     case 'puzzle_solved': {
       clearSealNotice(msg.node);
       refreshSeal(msg.node);
+      // Someone else answered the question this player has open: read it
+      // again, so it is not left looking answerable. The seal is read apart.
+      if (selected && selected.name === msg.node && puzzleState.nodeName === msg.node && !puzzleState.solved && !puzzleState.busy) fetchPuzzle();
       const others = (msg.contributors || []).filter(c => c !== msg.solver);
       const credit = others.length ? ` (with ${others.join(', ')})` : '';
       const by = msg.solver ? ` by ${msg.solver}${credit}` : '';

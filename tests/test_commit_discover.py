@@ -456,24 +456,28 @@ def test_shared_receipt_lookup_preserves_a_stored_null_response(owner):
         intents.lookup(owner, 382, 'nullable-receipt', 'nullable-001', {'value':2})
 
 
-def test_an_attempt_written_as_an_intention_is_marked_and_read_back_only_by_its_author(http, accounts):
+def test_an_attempt_written_as_an_intention_is_marked_and_its_words_are_not_kept(http, accounts):
     name = NODES['instrument']
     arrive(http, name)
     arrive(http, name, accounts[1])
+    sentence = 'engrave'
     status, written, _ = http('/interventions/commit', body={
-        'node': name, 'intention': '  engrave  ', 'version': 3, 'request_id': 'ada-writes-engrave'})
+        'node': name, 'intention': sentence, 'version': 3, 'request_id': 'ada-writes-engrave'})
     assert status == 200 and written['accepted']
     pressed = commit(http, name, ['engrave'], 'ada-presses-engrave')
     def listed(*key):
         return {r['id']: r for r in http('/interventions?node='+name.replace(' ', '%20'), *key)[1]['recent']}
     own, theirs = listed(), listed(accounts[1])
-    # The author reads her own sentence; a pressed button carries no such mark.
-    assert own[written['id']]['by_intention'] and own[written['id']]['intention'] == 'engrave'
-    assert own[written['id']]['mine'] and not own[pressed['id']]['by_intention'] and 'intention' not in own[pressed['id']]
-    # Another traveler learns that it was written, never the words.
+    # Author and bystander both learn that it was written; a pressed button carries no mark.
+    assert own[written['id']]['by_intention'] and own[written['id']]['mine']
     assert theirs[written['id']]['by_intention'] and not theirs[written['id']]['mine']
-    assert 'intention' not in theirs[written['id']]
-    # The kept sentence changes nothing about the outcome: both attempts did the same thing.
+    assert not own[pressed['id']]['by_intention']
+    # Nobody is served the sentence, and the stored plan holds the mark alone.
+    assert all('intention' not in r for r in (*own.values(), *theirs.values()))
+    with db._connection() as conn:
+        plan = json.loads(conn.execute('SELECT plan FROM interventions WHERE id=?', (written['id'],)).fetchone()[0])
+    assert plan['by_intention'] is True and 'intention' not in plan
+    # The mark changes nothing about the outcome: both attempts did the same thing.
     assert own[written['id']]['summary'] == own[pressed['id']]['summary']
 
 
@@ -492,3 +496,20 @@ def test_a_busy_traveler_still_sees_what_others_set_in_motion_here(http, account
     # With nobody else here, all eight rows are hers.
     alone = work.recent(382, name, None)
     assert len(alone) == 8
+
+
+def test_another_travelers_pending_action_is_listed_after_eight_settled_of_the_viewers_own(http, accounts):
+    name = NODES['instrument']
+    arrive(http, name)
+    arrive(http, name, accounts[1])
+    # Bea's first engraving changes the surface and queues an outward hop: it stays pending.
+    theirs = commit(http, name, ['engrave'], 'bea-engraves-first', accounts[1])
+    assert theirs['phase'] == 'pending'
+    mine = [commit(http, name, ['engrave'], f'ada-settled-{n}') for n in range(8)]
+    assert all(m['phase'] == 'observed' for m in mine)
+    listed = http('/interventions?node='+name.replace(' ', '%20'))[1]['recent']
+    ids = [r['id'] for r in listed]
+    # Included, so the composer keeps polling for its outcome ...
+    assert theirs['id'] in ids and sum(r['pending'] for r in listed) >= 1 and len(listed) == 8
+    # ... and shown after every one of the viewer's own.
+    assert all(r['mine'] for r in listed[:ids.index(theirs['id'])]) and ids.index(theirs['id']) == 7

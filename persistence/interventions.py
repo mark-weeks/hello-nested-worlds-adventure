@@ -133,11 +133,11 @@ def accept_attempt(seed, participant, name, request_id, payload, steps, *, perfo
                    model_provider=None, resolved_model=None):
     node = lineage(seed, name)[0]
     plan = interventions_v3.attempt(steps, node.level, naming.node_key(node))
-    # The sentence an attempt began as is kept beside its plan, so its author
-    # can read it back in their recent actions. Settlement reads only the
-    # plan's steps, level and token; this key changes no outcome.
+    # That an attempt began as written words is kept beside its plan; the
+    # words themselves are not. Settlement reads only the plan's steps, level
+    # and token, so this key changes no outcome.
     if isinstance(payload.get('intention'), str):
-        plan['intention'] = payload['intention'].strip()
+        plan['by_intention'] = True
     def apply():
         authorize()
         ident, now = secrets.token_hex(16), _now()
@@ -304,24 +304,29 @@ _RECENT, _OWN_RECENT = 8, 5
 def recent(seed, name, participant=None):
     db.init_db()
     with db._connection() as conn:
-        # The viewer's own come first, so another traveler's pending action
-        # never sits between two of theirs. Within each group unsettled
-        # commitments lead, so the composer keeps polling for them even when
-        # eight newer, settled records exist; then newest first.
+        # Which eight: every record with work still pending comes first, the
+        # viewer's and other travelers' alike, because the composer polls for
+        # outcomes only while a listed record is pending. Settled records fill
+        # the rest: up to _OWN_RECENT of the viewer's while others' are waiting
+        # for a row, and whatever is left over goes back to the viewer's.
+        # How they are shown: the viewer's own first, so another traveler's
+        # pending action never sits between two of theirs; pending leads
+        # within each group; then newest first.
         rows = conn.execute('''SELECT id,node_name,performer,plan,source_event_id,pending,mine FROM (
-            SELECT *, ROW_NUMBER() OVER (PARTITION BY mine ORDER BY (pending>0) DESC, position DESC) AS place FROM (
+            SELECT *, ROW_NUMBER() OVER (PARTITION BY mine, pending>0 ORDER BY position DESC) AS place FROM (
                 SELECT i.id,i.node_name,i.performer,i.plan,i.source_event_id,i.rowid AS position,
                     (? IS NOT NULL AND i.participant_id = ?) AS mine,
                     (SELECT COUNT(*) FROM intervention_work w WHERE w.intervention_id=i.id AND w.status='pending') AS pending
                 FROM interventions i WHERE i.world_seed=? AND (i.node_name=? OR i.participant_id=? OR
                 EXISTS(SELECT 1 FROM intervention_work w WHERE w.intervention_id=i.id AND w.node_name=? AND w.status='completed')))
-            ) WHERE place<=8 ORDER BY mine DESC, (pending>0) DESC, position DESC''', (participant, participant, seed, name, participant, name)).fetchall()
-        # At most five of the eight rows are the viewer's own while others'
-        # records are waiting, so a busy traveler still sees what other
-        # travelers have set in motion here. Unused places go back to their own.
-        own, others = [r for r in rows if r[6]], [r for r in rows if not r[6]]
-        keep = max(_OWN_RECENT, _RECENT - len(others))
-        rows = own[:keep] + others[:_RECENT - min(len(own), keep)]
+            ) WHERE place<=? ORDER BY mine DESC, (pending>0) DESC, position DESC''',
+            (participant, participant, seed, name, participant, name, _RECENT)).fetchall()
+        waiting = [r for r in rows if r[5]][:_RECENT]
+        room = _RECENT - len(waiting)
+        own, others = [r for r in rows if r[6] and not r[5]], [r for r in rows if not r[6] and not r[5]]
+        keep = min(len(own), max(min(room, _OWN_RECENT), room - len(others)))
+        chosen = {r[0] for r in (*waiting, *own[:keep], *others[:room - keep])}
+        rows = [r for r in rows if r[0] in chosen]
         result = []
         now = _now()
         for ident, origin, performer, plan, event, pending, mine in rows:
@@ -339,12 +344,8 @@ def recent(seed, name, participant=None):
                 observed = json.loads(data)
                 arrivals.append({'node': n, 'status': 'completed', 'event_id': e,
                                  'flavor': observed.get('flavor', ''), 'materialized': observed.get('materialized')})
-            # Everyone learns that an attempt began as written words; only its
-            # author is served the words themselves.
-            written = plan.get('intention')
             result.append({'id': ident, 'origin': origin, 'performer': performer, 'summary': plan['summary'],
-                           'mine': bool(mine), 'by_intention': written is not None,
-                           **({'intention': written} if written and mine else {}),
+                           'mine': bool(mine), 'by_intention': bool(plan.get('by_intention')),
                            'event_id': event, 'phase': 'pending' if pending else 'observed',
                            'pending': pending, 'lands_in': lands_in, 'arrivals': arrivals})
         return result

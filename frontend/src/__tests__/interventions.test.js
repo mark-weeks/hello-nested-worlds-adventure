@@ -56,13 +56,11 @@ describe("recent actions", () => {
     expect(text(partly)).not.toContain("Consequences pending");
   });
 
-  it("marks an attempt that was written as an intention and reads the author's words back", () => {
-    const [mine, theirs, pressed] = listed([record("a", { by_intention: true, intention: "let it grow over" }),
+  it("marks an attempt that was written as an intention, for its author and for others", () => {
+    const [mine, theirs, pressed] = listed([record("a", { by_intention: true }),
       record("b", { performer: "Bea", by_intention: true }), record("c")]);
     expect(mine.children[0].textContent).toBe("Ada · act a · from an intention · Settled");
-    expect(text(mine)).toContain("You wrote: “let it grow over”");
     expect(theirs.children[0].textContent).toBe("Bea · act b · from an intention · Settled");
-    expect(text(theirs)).not.toContain("You wrote");
     expect(pressed.children[0].textContent).toBe("Ada · act c · Settled");
   });
 
