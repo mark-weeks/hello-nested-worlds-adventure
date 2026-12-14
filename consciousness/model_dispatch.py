@@ -110,6 +110,15 @@ def initialize_accounting() -> None:
         _signal_stop(state.get("stop_reason") or "accounting_fault")
 
 
+def stopped() -> bool:
+    """Whether controlled dispatch is stopped, for a caller outside the USD ledger."""
+    try:
+        _ensure_not_stopped()
+    except ModelControlStopped:
+        return True
+    return False
+
+
 def _ensure_not_stopped() -> None:
     if _settlement_fault.is_set():
         raise ModelControlStopped()

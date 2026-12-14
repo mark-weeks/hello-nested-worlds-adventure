@@ -59,9 +59,10 @@ class Route:
 class ImageRoute:
     """Permission for the one built-in image transport, bounded in calls.
 
-    Images are priced per picture, not per token, so this route is not a
+    The image provider returns no usage to price, so this route is not a
     `Route` and never enters the USD ledger. Its boundary is the two daily
-    call ceilings here, which only lower the operator's image caps.
+    call ceilings here, which only lower the operator's image caps. They
+    bound calls, not money.
     """
     adapter: str
     endpoint: str = field(repr=False)

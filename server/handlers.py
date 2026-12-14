@@ -418,6 +418,22 @@ _PACE_LINE = "the world asks for a quieter pace — a breath, then try again"
 _IMAGE_QUIET_LINE = "the light does not gather here today"
 
 
+_IMAGE_REPLY_LIMIT = 1_000_000
+
+
+def _provider_image_url(url) -> bool:
+    """An https address on the hosts the page's image allow-list names."""
+    from urllib.parse import urlsplit
+    if not isinstance(url, str) or not url:
+        return False
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+    except ValueError:
+        return False
+    return parts.scheme == "https" and (host == "fal.media" or host.endswith(".fal.media"))
+
+
 def _direct_opener():
     """An opener that follows no redirect and ignores proxy environment."""
     import urllib.request as request
@@ -1512,12 +1528,20 @@ class Handler(BaseHTTPRequestHandler):
         # frozen at startup. Without one the denial comes before cache
         # delivery, quota charges, or any outbound request, whatever
         # credential or switch changes later. The route carries daily call
-        # ceilings and requires a signed-in participant to charge them to.
+        # ceilings and requires a live participant to charge them to: a
+        # credential alone is not one where the invite gate is open.
         controlled = model_policy.active()
         permit = model_policy.image_route() if controlled else None
-        if controlled and (permit is None or not user_key):
-            return self._send_json({"url": None, "images": False,
-                                    "error": _IMAGE_QUIET_LINE})
+        quiet = {"url": None, "images": False, "error": _IMAGE_QUIET_LINE}
+        if controlled and permit is None:
+            return self._send_json(quiet)
+        participant = None
+        if controlled:
+            from persistence import participants
+            try:
+                participant = participants.identify(user_key)["id"]
+            except participants.Unauthorized:
+                return self._send_json(quiet)
 
         if guard.images_disabled():
             return self._send_json({"url": None, "error": "image generation disabled"})
@@ -1555,8 +1579,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json({"url": None, "images": False,
                                     "error": _IMAGE_QUIET_LINE})
 
+        # A stop on controlled dispatch holds images too, before a call is charged.
+        if controlled:
+            from consciousness import model_dispatch
+            if model_dispatch.stopped():
+                _log.info("image request while controlled dispatch is stopped")
+                return self._send_json(quiet)
+
         ceilings = (permit.daily_calls, permit.participant_daily_calls) if permit else None
-        if not guard.consume_fal(user_key=user_key, ceilings=ceilings):
+        if not guard.consume_fal(user_key=user_key, ceilings=ceilings, participant=participant):
             _log.info("image request past the daily fal.ai budget")
             return self._send_json({"url": None, "images": False,
                                     "error": _IMAGE_QUIET_LINE})
@@ -1579,8 +1610,9 @@ class Handler(BaseHTTPRequestHandler):
                 headers={
                     "Authorization": f"Key {fal_key}",
                     "Content-Type": "application/json",
-                    # The provider keeps no copy of the prompt or picture
-                    # in its request history (90 days by default).
+                    # Asks the provider to leave the prompt and picture out
+                    # of its request history (90 days by default). The
+                    # picture itself stays at the address it returns.
                     "X-Fal-Store-IO": "0",
                 },
                 method="POST",
@@ -1589,9 +1621,15 @@ class Handler(BaseHTTPRequestHandler):
             # redirect is followed and no environment proxy is used.
             send = _direct_opener().open if controlled else _urlreq.urlopen
             with send(req, timeout=30) as resp:
-                result = json.loads(resp.read())
-            images = result.get("images", [])
+                raw = resp.read(_IMAGE_REPLY_LIMIT + 1) if controlled else resp.read()
+            if len(raw) > _IMAGE_REPLY_LIMIT and controlled:
+                raise ValueError("oversize image reply")
+            images = json.loads(raw).get("images", [])
             url = images[0]["url"] if images else None
+            # Under a policy only an address the page's own image allow-list
+            # would load is stored and served to later players.
+            if controlled and not _provider_image_url(url):
+                raise ValueError("unusable image address")
         except Exception as exc:
             # A provider message can carry the key or the prompt, which can
             # quote player words. The class only. This try is the fal.ai

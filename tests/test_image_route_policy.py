@@ -197,3 +197,97 @@ def test_the_controlled_call_follows_no_redirect_and_uses_no_proxy(monkeypatch):
     request = urllib.request.Request("https://fal.run/fal-ai/fast-sdxl", data=b"{}")
     assert redirect.redirect_request(request, None, 302, "Found", {}, "https://elsewhere.invalid/") is None
     assert "HTTPSHandler" in kinds
+
+
+_QUIET = {"url": None, "images": False, "error": server.handlers._IMAGE_QUIET_LINE}
+
+
+def test_a_credential_that_is_no_live_participant_reaches_no_provider(http, tmp_path,
+                                                                    monkeypatch, provider):
+    _activate(tmp_path, monkeypatch)
+    place = _places()[0]
+    # Seen first by a real participant, so the place has a cached picture.
+    assert http("/image", body={"node_name": place})[1]["url"]
+    for key in ("", "nw_" + "z" * 32):
+        for name in (place, _places()[1]):
+            status, body, _headers = http("/image", key, body={"node_name": name})
+            assert status != 200 or body == _QUIET
+    assert len(provider) == 1
+
+
+def test_the_handler_holds_an_unenrolled_credential_where_the_gate_is_open(tmp_path, monkeypatch,
+                                                                         provider):
+    _activate(tmp_path, monkeypatch)
+    sent = []
+    handler = object.__new__(server.handlers.Handler)
+    handler._send_json = lambda body, *a, **k: sent.append(body)
+    handler._send_error = lambda *a, **k: pytest.fail("the request was read before identity")
+    monkeypatch.setattr(persistence, "get_cached_image",
+                        lambda *_a: pytest.fail("the cache was read before identity"))
+    handler._do_image({"node_name": _places()[0]}, user_key="nw_" + "z" * 32)
+    handler._do_image({"node_name": _places()[0]}, user_key="")
+    assert sent == [_QUIET, _QUIET] and provider == []
+
+
+def test_a_replaced_key_opens_no_fresh_allowance(http, accounts, tmp_path, monkeypatch, provider):
+    from persistence import participants
+    _activate(tmp_path, monkeypatch)
+    first, second = _places()[:2]
+    assert http("/image", body={"node_name": first})[1]["url"]
+    replacement = "nw_" + "c" * 32
+    participants.rotate(accounts[0], replacement)
+    # The same participant, a new credential, another uncached place.
+    assert http("/image", replacement, body={"node_name": second})[1] == _QUIET
+    assert len(provider) == 1
+
+
+def test_a_dispatch_stop_holds_images_and_charges_nothing(http, tmp_path, monkeypatch, provider):
+    _activate(tmp_path, monkeypatch)
+    place = _places()[0]
+    model_dispatch._settlement_fault.set()
+    try:
+        assert model_dispatch.operator_status()["stopped"] is True
+        assert http("/image", body={"node_name": place})[1] == _QUIET
+        assert provider == []
+    finally:
+        model_dispatch.reset_for_tests()
+    # Nothing was charged while stopped: the one call a day is still there.
+    assert http("/image", body={"node_name": place})[1]["url"]
+    assert len(provider) == 1
+
+
+@pytest.mark.parametrize("reply", [
+    b'{"images": []}',
+    b'{"images": [{"url": ""}]}',
+    b'{"images": [{"url": "http://fal.media/files/a.jpg"}]}',
+    b'{"images": [{"url": "https://fal.media.example.invalid/a.jpg"}]}',
+    b'{"images": [{"url": "https://elsewhere.invalid/a.jpg"}]}',
+    b'{"images": [{"url": "https://v3.fal.media/files/a.jpg"}], "pad": "' + b"x" * 1_000_000 + b'"}',
+    None,
+])
+def test_an_unusable_provider_reply_is_the_quiet_line_and_is_not_stored(http, tmp_path,
+                                                                        monkeypatch, reply):
+    import urllib.error
+    _activate(tmp_path, monkeypatch)
+
+    class _Opener:
+        def open(self, request, timeout=None):
+            if reply is None:  # what the no-redirect opener raises on a 3xx
+                raise urllib.error.HTTPError(request.full_url, 302, "Found", {}, None)
+            return io.BytesIO(reply)
+
+    monkeypatch.setattr(server.handlers, "_direct_opener", _Opener)
+    monkeypatch.setattr(persistence, "cache_image",
+                        lambda *_a: pytest.fail("an unusable reply was stored"))
+    assert http("/image", body={"node_name": _places()[0]})[1] == _QUIET
+
+
+def test_a_subdomain_address_on_the_provider_host_is_served(http, tmp_path, monkeypatch):
+    _activate(tmp_path, monkeypatch)
+
+    class _Opener:
+        def open(self, request, timeout=None):
+            return io.BytesIO(b'{"images": [{"url": "https://v3.fal.media/files/a.jpg"}]}')
+
+    monkeypatch.setattr(server.handlers, "_direct_opener", _Opener)
+    assert http("/image", body={"node_name": _places()[0]})[1] == {"url": "https://v3.fal.media/files/a.jpg"}

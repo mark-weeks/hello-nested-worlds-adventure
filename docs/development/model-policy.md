@@ -103,8 +103,9 @@ refused. It has `schema_version: 1`, a bounded `policy_id`, `currency: "USD"`,
 
 ### The image route
 
-`images` is not a text route. Pictures are priced per image, so it carries call
-ceilings instead of token prices and never enters the USD ledger. Enabled, it is
+`images` is not a text route. The image provider returns no usage to price, so
+the route carries call ceilings instead of token prices and never enters the USD
+ledger. Enabled, it is
 exactly:
 
 ```json
@@ -118,20 +119,26 @@ The adapter and endpoint must be those exact strings: they name the one image
 transport `/image` implements. `daily_calls` and `participant_daily_calls` are
 positive integers, the second no larger than the first. They only lower the
 `NESTED_WORLDS_IMAGE_DAILY_CALLS` and `..._PER_USER` caps, never raise them, and
-count on the existing `fal_ai` counters. The spend bound is therefore calls times
-the provider's price per image, plus whatever limit the provider account itself
-enforces; nothing here verifies that price. `/image` then needs a signed-in
-participant, makes one POST without following a redirect or using a proxy from
+count on the existing `fal_ai` counters. The per-participant ceiling is counted
+against the stable participant, so a replaced key opens no fresh allowance. What
+this guarantees is a number of calls, not an amount of money: the provider's
+price is not verified here and may depend on compute time, so the money limit is
+the one the provider account enforces (a prepaid balance). `/image` then needs a
+live participant, is held while controlled dispatch is stopped, makes one POST without following a redirect or using a proxy from
 the environment, and serves a place's cached picture without a further call.
 `NESTED_WORLDS_DISABLE_IMAGES=1` still closes the route at any time, and a
 missing `FAL_KEY` answers the quiet line. An image-only policy needs no `limits`.
-Each request sends `X-Fal-Store-IO: 0`, which asks the provider not to keep the
-prompt and picture in its request history (90 days by default, per its
-data-retention page read on 2026-12-13).
+Each request sends `X-Fal-Store-IO: 0`, which asks the provider to leave the
+prompt and picture out of its request history only (90 days by default, per its
+data-retention page read on 2026-12-13); the picture stays at its address.
+Whether the synchronous endpoint honours the header is unverified: after the
+first staging picture, confirm the request is absent from the provider's
+dashboard. A reply over 1 MB, an empty reply, or an address that is not https on
+`fal.media` is refused with the quiet line and nothing is stored.
 The stored picture address is the provider's; if the provider expires the file,
 the place shows its drawn scene until its material state changes.
 
-Any enabled route requires `limits` with decimal-string `global_daily_usd` and
+Any enabled text route requires `limits` with decimal-string `global_daily_usd` and
 `participant_daily_usd` (at most six fractional places), and integer
 `ledger_retention_days` of at least two. Choose these deliberately. The global
 ceiling includes every participant and task in this database, across policy

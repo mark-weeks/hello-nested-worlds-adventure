@@ -1071,12 +1071,18 @@ def _consume_allowance(user_key: str | None, *,
                              neutral_user: str, legacy_user: str, default_user: int,
                              neutral_global: str, legacy_global: str, default_global: int,
                              bucket: str,
-                             ceilings: tuple[int, int] | None = None) -> bool:
+                             ceilings: tuple[int, int] | None = None,
+                             participant: str | None = None) -> bool:
     """Per-user gate first, then the shared counter. Both read neutral-or-legacy caps.
 
     ``ceilings`` is ``(global, per_user)`` from a frozen policy. It can only
-    lower a cap the environment resolves, never raise one.
+    lower a cap the environment resolves, never raise one. ``participant`` is
+    the stable participant id: the policy's per-participant ceiling is counted
+    against it, so replacing a credential does not open a fresh allowance.
     """
+    if participant and ceilings is not None:
+        if not _consume_capped(_user_bucket(bucket, "participant:" + participant), ceilings[1]):
+            return False
     if user_key:
         per_user, _problems = resolve_budget_cap(neutral_user, legacy_user, default_user)
         if ceilings is not None:
@@ -1170,7 +1176,8 @@ def moderation_reserve(user_key: str | None = None) -> str:
 
 
 def consume_fal(user_key: str | None = None,
-                ceilings: tuple[int, int] | None = None) -> bool:
+                ceilings: tuple[int, int] | None = None,
+                participant: str | None = None) -> bool:
     """Reserve one image call against the per-user then global caps.
 
     ``ceilings`` is ``(global, per_user)`` from a model policy's image
@@ -1197,6 +1204,7 @@ def consume_fal(user_key: str | None = None,
         default_global=_DEFAULT_FAL_DAILY,
         bucket=FAL_BUCKET,
         ceilings=ceilings,
+        participant=participant,
     )
 
 

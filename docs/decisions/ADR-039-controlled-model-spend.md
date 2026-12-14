@@ -53,7 +53,9 @@ cannot acquire permission. Anthropic and custom adapters refuse in
 controlled mode until they have an equivalent audited boundary. Images refuse
 unless the policy enables its image route (owner direction, 2026-12-13, for the
 staging twin): one named endpoint, bounded by daily call ceilings and not by the
-USD ledger, because pictures are priced per image. That is a narrower boundary
+USD ledger, because the provider returns no usage to price. The guarantee is a
+count of calls, charged to the stable participant and held by the dispatch stop;
+the money limit is the provider account's own. That is a narrower boundary
 than the text one and is accepted as such. Local legacy and
 offline fixture behavior remains available outside controlled mode.
 
