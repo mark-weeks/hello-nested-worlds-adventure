@@ -175,9 +175,18 @@ def execute_image(*, user_key: str, prompt: str, send=None, admit=None):
         admitted = not _settlement_fault.is_set() and (admit is None or bool(admit()))
     except Exception:
         admitted = False
-    if not admitted:
+    # Admission can wait on several writes. A stop raised meanwhile by another
+    # request, in this process or latched in the ledger, holds this call too:
+    # the stop is read again here, immediately before anything is sent.
+    halted = _settlement_fault.is_set()
+    if admitted and not halted:
+        try:
+            _ensure_not_stopped()
+        except ModelControlStopped:
+            halted = True
+    if halted or not admitted:
         settle(0)  # nothing was sent, so nothing can have been billed
-        if _settlement_fault.is_set():
+        if halted or _settlement_fault.is_set():
             raise ModelControlStopped()
         raise ModelPolicyDenied()
     try:

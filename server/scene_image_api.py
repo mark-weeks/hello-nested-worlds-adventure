@@ -37,8 +37,7 @@ def stored(url: object) -> bool:
 
 _lock = threading.Lock()
 _held_bytes = 0
-_making: dict[str, threading.Lock] = {}
-_waiting: dict[str, int] = {}
+_making: dict = {}
 
 
 def _used() -> int:
@@ -83,21 +82,56 @@ def room(size: int = MAX_PICTURE_BYTES):
                 _held_bytes -= size
 
 
+class _Slot:
+    """One picture key's gate, and how many provider attempts for it have failed."""
+
+    def __init__(self) -> None:
+        self.gate = threading.Lock()
+        self.waiting = 0
+        self.failures = 0
+
+
+class Turn:
+    """A caller's turn at making one picture."""
+
+    def __init__(self, slot: _Slot, seen: int) -> None:
+        self._slot, self._seen = slot, seen
+
+    @property
+    def already_failed(self) -> bool:
+        """Whether a provider attempt for this picture failed while this caller waited."""
+        return self._slot.failures != self._seen
+
+    def failed(self) -> None:
+        """Record a failed provider attempt, for the callers already waiting on it."""
+        self._slot.failures += 1
+
+
 @contextmanager
-def making(node_key: str):
-    """One maker at a time for a picture key; later callers wait, then recheck the cache."""
+def making(node_key: str, wait: float = 150.0):
+    """One maker at a time for a picture key.
+
+    Later callers wait, then recheck the cache. A caller that was already
+    waiting when the maker's provider attempt failed shares that outcome and
+    does not pay for another attempt; a later, independent visit may retry.
+    Yields None when the wait runs out, so a slow provider cannot hold every
+    request thread.
+    """
     with _lock:
-        gate = _making.setdefault(node_key, threading.Lock())
-        _waiting[node_key] = _waiting.get(node_key, 0) + 1
+        slot = _making.setdefault(node_key, _Slot())
+        slot.waiting += 1
+        seen = slot.failures
+    acquired = False
     try:
-        with gate:
-            yield
+        acquired = slot.gate.acquire(timeout=max(0.0, wait))
+        yield Turn(slot, seen) if acquired else None
     finally:
+        if acquired:
+            slot.gate.release()
         with _lock:
-            _waiting[node_key] -= 1
-            if not _waiting[node_key]:
-                del _waiting[node_key]
-                del _making[node_key]
+            slot.waiting -= 1
+            if not slot.waiting:
+                _making.pop(node_key, None)
 
 
 def store(node_key: str, data: bytes) -> str:

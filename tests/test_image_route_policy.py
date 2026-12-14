@@ -502,6 +502,8 @@ def test_a_reply_that_names_no_model_is_priced_as_the_model_requested(http, tmp_
     provider.reply = json.dumps(reply).encode()
     assert http("/image", body={"node_name": _places()[0]})[1]["url"]
     assert _ledger() == [("settled", _PRICED, '{"input_tokens":120,"output_tokens":700}')]
+    route = model_policy.image_route()
+    assert model_policy.image_settlement(route, _USAGE, "")[:2] == (_PRICED, False)
     assert model_dispatch.operator_status()["stopped"] is False
 
 
@@ -603,7 +605,128 @@ def test_two_visitors_to_one_uncached_place_share_one_picture(http, accounts, tm
     assert answers[accounts[0]] == answers[accounts[1]] and answers[accounts[0]]["url"]
     assert len(provider.sent) == 1 and len(_ledger()) == 1
     assert len(list((tmp_path / "scene-images").glob("*.jpg"))) == 1
-    assert scene_image_api._making == {} and scene_image_api._waiting == {}
+    assert scene_image_api._making == {}
+
+
+def test_visitors_waiting_on_a_failed_attempt_share_it_and_a_later_visit_retries(
+        http, accounts, tmp_path, monkeypatch, provider):
+    import threading
+    _activate(tmp_path, monkeypatch, _document({**_ROUTE, "participant_daily_calls": 2}))
+    place = _places()[0]
+    entered, release = threading.Event(), threading.Event()
+    inner = openai_images.urllib_transport
+
+    def slow(request, max_bytes=None):
+        entered.set()
+        assert release.wait(10)
+        return inner(request, max_bytes)
+
+    monkeypatch.setattr(openai_images, "urllib_transport", slow)
+    provider.reply = TimeoutError()
+    answers = {}
+
+    def visit(key):
+        answers[key] = http("/image", key, body={"node_name": place})[1]
+
+    one = threading.Thread(target=visit, args=(accounts[0],))
+    one.start()
+    assert entered.wait(10)
+    two = threading.Thread(target=visit, args=(accounts[1],))
+    two.start()
+    two.join(0.5)
+    assert two.is_alive()
+    release.set()
+    one.join(10)
+    two.join(10)
+    # One provider attempt, one reservation held, and both visitors hear the quiet line.
+    assert answers == {accounts[0]: _QUIET, accounts[1]: _QUIET}
+    assert len(provider.sent) == 1 and _ledger() == [("uncertain", _RESERVED, None)]
+    # A later, independent visit may try again.
+    provider.reply = None
+    assert http("/image", accounts[1], body={"node_name": place})[1]["url"]
+    assert len(provider.sent) == 2
+
+
+def test_a_waiter_whose_maker_was_refused_on_its_own_budget_still_makes_the_picture(
+        http, accounts, tmp_path, monkeypatch, provider):
+    import threading
+    from server import guard
+    _activate(tmp_path, monkeypatch)
+    place = _places()[0]
+    entered, release = threading.Event(), threading.Event()
+    real = guard.consume_image
+
+    def refuse_first(**kwargs):
+        if kwargs["user_key"] == accounts[0]:
+            entered.set()
+            assert release.wait(10)
+            return False  # this caller's own ceiling
+        return real(**kwargs)
+
+    monkeypatch.setattr(guard, "consume_image", refuse_first)
+    answers = {}
+
+    def visit(key):
+        answers[key] = http("/image", key, body={"node_name": place})[1]
+
+    one = threading.Thread(target=visit, args=(accounts[0],))
+    one.start()
+    assert entered.wait(10)
+    two = threading.Thread(target=visit, args=(accounts[1],))
+    two.start()
+    two.join(0.3)
+    release.set()
+    one.join(10)
+    two.join(10)
+    assert answers[accounts[0]] == _QUIET and answers[accounts[1]]["url"]
+    assert len(provider.sent) == 1
+
+
+def test_a_wait_on_the_same_picture_is_bounded(tmp_path):
+    with scene_image_api.making("a-key") as first:
+        assert first is not None and first.already_failed is False
+        import threading
+        seen = []
+        waiter = threading.Thread(
+            target=lambda: seen.append(scene_image_api.making("a-key", wait=0.05).__enter__()))
+        waiter.start()
+        waiter.join(5)
+        assert seen == [None]
+
+
+def test_a_stop_raised_during_admission_holds_the_call_before_it_is_sent(http, accounts, tmp_path,
+                                                                         monkeypatch, provider):
+    from server import guard
+    _activate(tmp_path, monkeypatch)
+    real = guard.consume_image
+
+    def admit_while_another_request_stops_dispatch(**kwargs):
+        admitted = real(**kwargs)
+        model_dispatch._settlement_fault.set()  # what another request's overrun does
+        return admitted
+
+    monkeypatch.setattr(guard, "consume_image", admit_while_another_request_stops_dispatch)
+    assert http("/image", body={"node_name": _places()[0]})[1] == _QUIET
+    assert provider.sent == [] and _ledger() == [("settled", 0, None)]
+
+
+def test_a_stop_latched_in_the_ledger_during_admission_holds_the_call(accounts, tmp_path,
+                                                                      monkeypatch, provider):
+    import sqlite3 as sql
+    persistence.init_db()
+    _activate(tmp_path, monkeypatch)
+
+    def admit():
+        conn = sql.connect(persistence._DB_PATH)
+        with conn:
+            conn.execute("""INSERT INTO model_spend_latch(singleton,latched_at,reason)
+                VALUES (1,'2026-12-14T00:00:00Z','billing_anomaly')""")
+        conn.close()
+        return True
+
+    with pytest.raises(model_dispatch.ModelControlStopped):
+        model_dispatch.execute_image(user_key=accounts[0], prompt="a small bright room", admit=admit)
+    assert provider.sent == [] and _ledger() == [("settled", 0, None)]
 
 
 def test_pictures_in_flight_hold_their_room_in_the_store(tmp_path, monkeypatch):

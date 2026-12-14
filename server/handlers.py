@@ -1568,12 +1568,20 @@ class Handler(BaseHTTPRequestHandler):
 
         # One maker per picture: a second visitor to the same uncached place
         # waits here and is then served the first one's picture from the cache.
-        with scene_image_api.making(node_key):
+        wait = min(float(permit.timeout_seconds) + 5.0, 150.0)
+        with scene_image_api.making(node_key, wait) as turn:
+            if turn is None:
+                _log.info("image request gave up waiting on the same picture")
+                return self._send_json(quiet)
             cached = persistence.get_cached_image(node_key)
             # A picture whose file is gone (a restored database, a cleared disk)
             # is made again; an address from another transport is never served.
             if scene_image_api.stored(cached):
                 return self._send_json({"url": cached})
+            # The maker this request waited on tried the provider and failed:
+            # share that answer, do not pay for the same failure again.
+            if turn.already_failed:
+                return self._send_json(quiet)
             # Failure stays in fiction: the operator-facing reason goes to the
             # log by its kind only, and `images: false` is the UI's quiet signal.
             if model_dispatch.stopped():
@@ -1591,6 +1599,12 @@ class Handler(BaseHTTPRequestHandler):
                         user_key=user_key, prompt=prompt, admit=admit)
                     url = scene_image_api.store(node_key, picture)
                 except Exception as exc:
+                    # This caller's own refusal (money, ceilings, a stop) leaves
+                    # the picture for another visitor to make; anything else
+                    # followed a provider attempt and is shared with the waiters.
+                    if not isinstance(exc, (model_dispatch.ModelPolicyDenied,
+                                            model_dispatch.ModelControlStopped)):
+                        turn.failed()
                     # A provider message can carry the key or the prompt. The class only.
                     _log.warning("controlled image error: %s", type(exc).__name__)
                     return self._send_json(quiet)

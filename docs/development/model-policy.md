@@ -153,7 +153,11 @@ existing image counters. The per-participant ceiling is counted against the
 stable participant, so a replaced key opens no fresh allowance. A call is counted only
 after its money is reserved, so a spend refusal uses up no call; a call the
 ceilings then refuse settles its reservation at zero, because nothing was sent.
-Two visitors to the same uncached place share one call and one picture.
+Two visitors to the same uncached place share one call and one picture, and
+one failed attempt: a visitor already waiting when the provider attempt fails
+hears the quiet line without paying for another, and a later visit may retry.
+The wait is bounded by the route's timeout, at most 150 seconds. The dispatch
+stop is read again after a call is counted and immediately before it is sent.
 `/image` needs
 a live participant, is held while controlled dispatch is stopped, and makes one
 POST without retry, redirect or environment proxy.

@@ -527,7 +527,7 @@ def image_settlement(route: ImageRoute, usage: object,
     """
     # The provider documents the reply's model as optional. A reply that names
     # none is priced as the model requested; one that names another is not.
-    anomaly = reported_model is not None and reported_model not in route.resolved_models
+    anomaly = reported_model not in (None, "") and reported_model not in route.resolved_models
     if usage is None:
         return None, anomaly, None
     if not isinstance(usage, dict):
