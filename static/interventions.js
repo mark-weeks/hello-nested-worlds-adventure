@@ -79,8 +79,9 @@ class InterventionComposer extends HTMLElement {
       const observed = recent => JSON.stringify((recent || []).map(r=>[r.event_id,(r.arrivals || []).map(a=>a.event_id)]));
       const priorObserved = observed(this.data?.recent);
       this.data = data;
-      // A failed poll may have covered the viewer's receipt; a good read restores it.
-      if (fromPoll && this.message && this.message === this.pollError) this.message = this.own ? this.receipt : '';
+      // A failed poll may have covered the viewer's receipt; any good read
+      // restores it, since a live update can arrive before the retry does.
+      if (this.message && this.message === this.pollError && (fromPoll || this.own)) this.message = this.own ? this.receipt : '';
       this.storageKey = `nw_arrangement:${data.participant}:${this.ctx.seed}:${this.ctx.node.name}`;
       if (!this.restored) {
         this.restored = true;
