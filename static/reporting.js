@@ -61,7 +61,9 @@
   function chatTerms(metadata) {
     if (!collectsChat(metadata)) return '';
     // Where to ask is said once, with the terms that promise deletion on request.
-    return metadata.chat.notice + (metadata.contact ? ` To ask for deletion, contact ${metadata.contact}.` : '');
+    // The operator's contact line is free text: an address, or a place in the
+    // game such as the Ideas board. It is shown as written, not as an address.
+    return metadata.chat.notice + (metadata.contact ? ` Where to ask for deletion: ${metadata.contact.replace(/[.\s]+$/, '')}.` : '');
   }
 
   function chatAccessibility(metadata) {

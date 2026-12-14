@@ -32,7 +32,7 @@ for (const entry of ['/', '/map']) {
       const panel = page.getByRole('region', {name: 'Interact here'});
       const response = panel.getByRole('status');
       const disclosure = response.getByText('AI-generated reply', {exact: true});
-      const message = panel.getByLabel('Message to this place');
+      const message = panel.getByLabel(/^Message to /);
 
       await message.fill('What do you remember?');
       await panel.getByRole('button', {name: /^Speak to node$/i}).click();

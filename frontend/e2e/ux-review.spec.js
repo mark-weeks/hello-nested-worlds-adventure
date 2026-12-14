@@ -82,6 +82,9 @@ test('map puzzle tab preserves a partial answer and reloads recorded completion'
   await page.reload();await page.getByRole('button',{name:'Puzzle',exact:true}).click();
   await expect(page.locator('#puzzle-result')).toContainText('Solved');await expect(page.locator('#puzzle-submit')).toBeDisabled();
   await expect(page.locator('#puzzle-answer')).toBeDisabled();
+  // A solved question keeps no live answer box, and reads as what was asked.
+  await expect(page.locator('#puzzle-answer')).toBeHidden();await expect(page.locator('#puzzle-submit')).toBeHidden();
+  await expect(page.locator('#puzzle-solved-line')).toHaveText('This question is answered. It asked:');
  }finally{await server.close();}
 });
 

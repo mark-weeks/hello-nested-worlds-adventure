@@ -193,6 +193,11 @@ test("/app puzzle tab loads immediately and preserves a solved result", async ({
   await expect(page.getByText("Already resolved — solved by Ada.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Find puzzle here" })).toHaveCount(0);
   await expect(page.getByPlaceholder("Your answer…")).toBeDisabled();
+  // An answered question reads as what was asked, and offers no box or count to act on.
+  await expect(page.locator("#puzzle-solved-line")).toContainText("This question is answered. It asked:");
+  await expect(page.getByPlaceholder("Your answer…")).toBeHidden();
+  await expect(page.locator("#puzzle-attempts")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Submit", exact: true })).toHaveCount(0);
 });
 
 test("/app refreshes canonical properties after an immediate node action", async ({ page, request }) => {

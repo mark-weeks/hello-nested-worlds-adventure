@@ -48,6 +48,47 @@ describe("recent actions", () => {
     expect(soon.tag).toBe("article");
   });
 
+  it("says a past-due consequence is arriving, and that more are travelling once one has been observed", () => {
+    const [due, partly] = listed([record("a", { pending: 1, lands_in: 0 }),
+      record("b", { pending: 1, lands_in: 120, arrivals: [{ node: "Fen-113", event_id: 7, flavor: "The reeds lean." }] })]);
+    expect(text(due)).toContain("Consequences pending, arriving now.");
+    expect(text(partly)).toContain("More consequences are travelling, due in about 2 minutes.");
+    expect(text(partly)).not.toContain("Consequences pending");
+  });
+
+  it("marks an attempt that was written as an intention and reads the author's words back", () => {
+    const [mine, theirs, pressed] = listed([record("a", { by_intention: true, intention: "let it grow over" }),
+      record("b", { performer: "Bea", by_intention: true }), record("c")]);
+    expect(mine.children[0].textContent).toBe("Ada · act a · from an intention · Settled");
+    expect(text(mine)).toContain("You wrote: “let it grow over”");
+    expect(theirs.children[0].textContent).toBe("Bea · act b · from an intention · Settled");
+    expect(text(theirs)).not.toContain("You wrote");
+    expect(pressed.children[0].textContent).toBe("Ada · act c · Settled");
+  });
+
+  it("tells a returning player what they are still waiting for", () => {
+    const c = new Composer();
+    c.data = { recent: [record("x", { performer: "Bea", pending: 1, lands_in: 30 }),
+      record("a", { mine: true, pending: 2, lands_in: 290, summary: "Overgrow" })] };
+    c.message = ""; c.ctx = { node: { name: "Mire-112" } };
+    expect(c.statusText()).toBe("Your attempt (Overgrow) is accepted. Consequences are pending, due in about 5 minutes.");
+    // Nothing of the viewer's is waiting: the line stays empty.
+    c.data = { recent: [record("x", { performer: "Bea", pending: 1, lands_in: 30 }), record("a", { mine: true })] };
+    expect(c.statusText()).toBe("");
+    // One made at another place is not announced at this one.
+    c.data = { recent: [record("a", { mine: true, pending: 2, lands_in: 290, origin: "Fen-113" })] };
+    expect(c.statusText()).toBe("");
+  });
+
+  it("says where the travelling part of a settled attempt is", () => {
+    const c = new Composer();
+    c.own = "a"; c.data = { recent: [record("a", { mine: true, pending: 1, lands_in: 12 })] };
+    c.message = "Ada attempts Kindle. The attempted action settles. Kindle: It warms. Its wider consequences are still travelling.";
+    expect(c.statusText()).toBe("Ada attempts Kindle. The attempted action settles. Kindle: It warms. Beyond this place, its consequences are still travelling, due within a minute.");
+    c.data = { recent: [record("a", { mine: true })] };
+    expect(c.statusText()).toMatch(/All its consequences have settled\.$/);
+  });
+
   it("folds a settled record to one line that opens to its observed outcomes", () => {
     const [item] = listed([record("a", { arrivals: [{ node: "Fen-113", event_id: 7, flavor: "The reeds lean." }] })]);
     expect(item.tag).toBe("details");

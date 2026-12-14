@@ -80,7 +80,7 @@ function Evidence({ seed, node, epoch }) {
   const place = row => (
     <div key={row.node}>
       <strong>{displayName(row.node)}</strong>
-      {Object.entries(row.properties || {}).filter(([k, v]) => k !== "aspect" && (v === null || typeof v !== "object")).map(([k, v]) =>
+      {Object.entries(row.properties || {}).filter(([k, v]) => k !== "aspect" && k !== "has_puzzle" && (v === null || typeof v !== "object")).map(([k, v]) =>
         <div className="prop" key={k}><span>{k.replaceAll("_", " ")}</span><span>{String(v)}</span></div>)}
     </div>
   );
@@ -102,6 +102,7 @@ function Evidence({ seed, node, epoch }) {
 function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarget }) {
   const [message, setMessage] = useState("");
   const [response, setResponse] = useState(null);
+  const [said, setSaid] = useState("");
   const loading = response?.kind === "loading";
   // Who can be addressed here: the place itself, plus any agents whose
   // traces are in this node's history — the presences you found evidence of.
@@ -128,7 +129,7 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
   function chooseTarget(nextTarget) {
     if (nextTarget === target) return;
     setTarget(nextTarget);
-    setResponse(null);
+    setResponse(null); setSaid("");
   }
 
   const send = useCallback(async () => {
@@ -136,6 +137,9 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
     if (!text || loading) return;
     const waiting = { kind: "loading", line: "…" };
     setResponse(waiting);
+    // The line has left the box: what was said stays above the reply, and
+    // the box is free for the next line with the keyboard still in it.
+    setSaid(text); setMessage("");
     const addressingAgent = target !== "node";
     // Never rejects: a failed request resolves to an authored line.
     const heard = await hearSpeech(url => fetch(url, {
@@ -156,6 +160,8 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
     }), withKey(addressingAgent ? "/agent/voice" : "/speak"), !!betaKey());
     // A target change ends the exchange, even if the player later switches back.
     setResponse(current => current === waiting ? heard : current);
+    // A line that drew no reply goes back into an empty box, to be sent again.
+    if (heard.kind !== "reply") setMessage(current => current || text);
   }, [message, node, seed, playerName, loading, target]);
 
   return (
@@ -180,7 +186,7 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
         </div>
       )}
       <textarea
-        aria-label="Message to this place"
+        aria-label={target === "node" ? "Message to this place" : `Message to ${target}`}
         style={s.textarea}
         maxLength={1024}
         value={message}
@@ -188,9 +194,12 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
         onKeyDown={e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); }}
         placeholder="Ask something, for example: describe yourself."
       />
-      <button style={s.btn} onClick={send} disabled={loading}>
+      {/* Never disabled while waiting: a disabled button drops keyboard focus to the page. */}
+      <button style={s.btn} onClick={send} aria-disabled={loading}>
         {loading ? "…" : (target === "node" ? "Speak to node" : `Speak to ${target}`)}
       </button>
+      {/* What was sent stays readable above its reply, outside the announced reply itself. */}
+      {response && said && <p id="speak-said" className="quiet" style={{margin: 0}}>You: {said}</p>}
       <div role="status" style={response && !loading && response.kind !== "reply" ? s.respError : s.resp}>
         {response?.disclosure && <p className="metadata">{response.disclosure}</p>}
         {response && <span>{response.line || "(no response)"}</span>}
@@ -279,7 +288,8 @@ function Puzzle({ node, seed, depth, playerName, onSolved }) {
   }
 
   const done = result && (result.correct || result.result === "FAILED");
-  const remaining = puzzle.max_attempts - attempt;
+  const solved = !!(result && result.correct);
+  const remaining = Math.max(0, puzzle.max_attempts - attempt);
   return (
     <div style={s.panel}>
       <div style={s.pKind}>
@@ -290,19 +300,25 @@ function Puzzle({ node, seed, depth, playerName, onSolved }) {
         </span>
       </div>
       <div style={s.pName}>{puzzle.name}</div>
-      <div style={s.pPrompt}>{puzzle.prompt}</div>
+      {/* A solved question is shown as what was asked, not as a standing claim. */}
+      {solved && <div id="puzzle-solved-line" style={s.correct}>{node.sealed === false ? "This seal is open. " : ""}This question is answered. It asked:</div>}
+      <div style={solved ? s.pAsked : s.pPrompt}>{puzzle.prompt}</div>
       <Evidence key={`${node.name}-${puzzle.epoch}`} seed={seed} node={node} epoch={puzzle.epoch} />
       {status && <div role="status">{status} <button onClick={find}>Reopen question</button></div>}
+      {/* An answered question offers no box to type in. */}
       <input
         aria-label="Puzzle answer"
+        aria-describedby={done ? undefined : "puzzle-attempts"}
         style={s.input}
         value={answer}
         maxLength={128}
         disabled={done}
+        hidden={solved}
         placeholder="Your answer…"
         onChange={e => setAnswer(e.target.value)}
         onKeyDown={e => { if (e.key === "Enter") submit(); }}
       />
+      {!done && <div id="puzzle-attempts" style={s.attempts}>{remaining} of {puzzle.max_attempts} attempt{puzzle.max_attempts !== 1 ? "s" : ""} left.</div>}
       {!done && <button style={s.btn} onClick={submit} disabled={busy}>Submit</button>}
       {result && result.correct && (
         <div style={s.correct}>
@@ -344,6 +360,7 @@ const s = {
   pDiff: { marginLeft:8, color:"var(--accent)" },
   pName: { font:"1.25rem/1.3 Georgia,serif" },
   pPrompt: { lineHeight:1.6 },
+  pAsked: { lineHeight:1.6, color:"var(--muted)" },
   attempts: { fontSize:".875rem", color:"var(--muted)" },
   input: { width:"100%" },
   correct: { color:"var(--text)" },

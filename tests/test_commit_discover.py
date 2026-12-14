@@ -112,6 +112,9 @@ def test_direct_attempts_accept_current_state_and_noops_have_observed_history(ht
     assert ada.index(second['id']) < ada.index(third['id'])   # hers first, though older
     assert bea.index(third['id']) < bea.index(second['id'])
     assert {r['id']: r['phase'] for r in work.recent(382, name)}[first['id']] == 'pending'
+    # Another traveler's unsettled attempt never sits above the viewer's own settled one.
+    ada_all = [r['id'] for r in http('/interventions?node='+name.replace(' ', '%20'))[1]['recent']]
+    assert ada_all.index(second['id']) < ada_all.index(first['id'])
     # A waiting player is told when the queued hop is due; a settled attempt has no time.
     listed = {r['id']: r for r in work.recent(382, name)}
     assert 0 < listed[first['id']]['lands_in'] <= work.HOP_SECONDS
@@ -451,3 +454,24 @@ def test_shared_receipt_lookup_preserves_a_stored_null_response(owner):
     assert calls == [1]
     with pytest.raises(ValueError, match='different action'):
         intents.lookup(owner, 382, 'nullable-receipt', 'nullable-001', {'value':2})
+
+
+def test_an_attempt_written_as_an_intention_is_marked_and_read_back_only_by_its_author(http, accounts):
+    name = NODES['instrument']
+    arrive(http, name)
+    arrive(http, name, accounts[1])
+    status, written, _ = http('/interventions/commit', body={
+        'node': name, 'intention': '  engrave  ', 'version': 3, 'request_id': 'ada-writes-engrave'})
+    assert status == 200 and written['accepted']
+    pressed = commit(http, name, ['engrave'], 'ada-presses-engrave')
+    def listed(*key):
+        return {r['id']: r for r in http('/interventions?node='+name.replace(' ', '%20'), *key)[1]['recent']}
+    own, theirs = listed(), listed(accounts[1])
+    # The author reads her own sentence; a pressed button carries no such mark.
+    assert own[written['id']]['by_intention'] and own[written['id']]['intention'] == 'engrave'
+    assert own[written['id']]['mine'] and not own[pressed['id']]['by_intention'] and 'intention' not in own[pressed['id']]
+    # Another traveler learns that it was written, never the words.
+    assert theirs[written['id']]['by_intention'] and not theirs[written['id']]['mine']
+    assert 'intention' not in theirs[written['id']]
+    # The kept sentence changes nothing about the outcome: both attempts did the same thing.
+    assert own[written['id']]['summary'] == own[pressed['id']]['summary']

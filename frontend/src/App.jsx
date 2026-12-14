@@ -146,7 +146,11 @@ export default function App() {
   const [playerName, setPlayerName] = useState(() => localStorage.getItem(NAME_KEY) || urlName() || "");
   const [introSeen, setIntroSeen] = useState(() => !!localStorage.getItem(INTRO_SEEN));
   const [soundOn, setSoundOn] = useState(false);
-  const [scoreVolume, setScoreVolume] = useState(.55);
+  // The chosen volume is kept with the browser, like the pause choice.
+  const [scoreVolume, setScoreVolume] = useState(() => {
+    try { const saved = localStorage.getItem("nw_score_volume"); const v = saved === null ? NaN : Number(saved); return v >= 0 && v <= 1 ? v : .55; } catch { return .55; }
+  });
+  useEffect(() => { try { localStorage.setItem("nw_score_volume", String(scoreVolume)); } catch { /* memory only */ } }, [scoreVolume]);
   // Sound is the intended default. Browsers still require a user gesture
   // before WebAudio can start; the first gesture activates this preference.
   // Only an explicit mute opts out, and that choice survives reloads.

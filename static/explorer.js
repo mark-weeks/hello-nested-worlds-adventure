@@ -1126,13 +1126,14 @@ function renderPuzzle(data) {
     </div>
     <div class="puzzle-name">${escHtml(data.name)}</div>
     ${constellationHtml}
-    <div class="puzzle-prompt">${escHtml(data.prompt)}</div>
+    ${data.solved ? '<div class="attempt-info" id="puzzle-solved-line">This question is answered. It asked:</div>' : ''}
+    <div class="puzzle-prompt"${data.solved ? ' style="color:var(--muted)"' : ''}>${escHtml(data.prompt)}</div>
     <details id="question-evidence" data-epoch="${escHtml(String(data.epoch))}"><summary>Conditions when this question opened</summary><p class="quiet">The world may have changed since. This question still uses these conditions.</p><div id="question-evidence-rows"></div></details>
     <div class="attempt-info" id="attempt-info">
       ${data.solved ? '' : `${remaining} attempt${remaining !== 1 ? 's' : ''} remaining`}
     </div>
-    <input class="puzzle-input" id="puzzle-answer" ${closed ? 'disabled' : ''} type="text" placeholder="Your answer…" autocomplete="off">
-    <button id="puzzle-submit" ${closed ? 'disabled' : ''}>Submit</button>
+    <input class="puzzle-input" id="puzzle-answer" ${closed ? 'disabled' : ''}${data.solved ? ' hidden' : ''} type="text" placeholder="Your answer…" autocomplete="off">
+    <button id="puzzle-submit" ${closed ? 'disabled' : ''}${data.solved ? ' hidden' : ''}>Submit</button>
     <div class="puzzle-result" id="puzzle-result" role="status">${data.solved ? 'Solved'+(data.solver ? ' by '+escHtml(data.solver) : '')+'.' : closed ? 'No attempts remain for this question.' : ''}</div>
     <div class="puzzle-hint"   id="puzzle-hint"></div>`;
   document.getElementById('puzzle-answer').addEventListener('keydown', e => {
@@ -1198,6 +1199,7 @@ async function submitAnswer() {
       resultEl.textContent = 'Correct.';
       resultEl.className   = 'puzzle-result correct';
       hintEl.textContent   = '';
+      document.getElementById('puzzle-answer').hidden = true; document.getElementById('puzzle-submit').hidden = true;
       document.getElementById('puzzle-answer').disabled = true;
       // If this node was sealed, the solve IS the key: walk through the
       // now-open door (a harmless re-move anywhere else — the server

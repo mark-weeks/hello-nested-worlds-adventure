@@ -133,6 +133,11 @@ def accept_attempt(seed, participant, name, request_id, payload, steps, *, perfo
                    model_provider=None, resolved_model=None):
     node = lineage(seed, name)[0]
     plan = interventions_v3.attempt(steps, node.level, naming.node_key(node))
+    # The sentence an attempt began as is kept beside its plan, so its author
+    # can read it back in their recent actions. Settlement reads only the
+    # plan's steps, level and token; this key changes no outcome.
+    if isinstance(payload.get('intention'), str):
+        plan['intention'] = payload['intention'].strip()
     def apply():
         authorize()
         ident, now = secrets.token_hex(16), _now()
@@ -296,19 +301,21 @@ def advance(seed=None, *, now=None):
 def recent(seed, name, participant=None):
     db.init_db()
     with db._connection() as conn:
-        # Unsettled commitments come first so the composer keeps polling for them
-        # even when eight newer, settled records exist. After those, the
-        # viewer's own come before other travelers', newest first.
-        rows = conn.execute('''SELECT id,node_name,performer,plan,source_event_id,pending FROM (
+        # The viewer's own come first, so another traveler's pending action
+        # never sits between two of theirs. Within each group unsettled
+        # commitments lead, so the composer keeps polling for them even when
+        # eight newer, settled records exist; then newest first.
+        rows = conn.execute('''SELECT id,node_name,performer,plan,source_event_id,pending,mine FROM (
                 SELECT i.id,i.node_name,i.performer,i.plan,i.source_event_id,i.rowid AS position,
                     (? IS NOT NULL AND i.participant_id = ?) AS mine,
                     (SELECT COUNT(*) FROM intervention_work w WHERE w.intervention_id=i.id AND w.status='pending') AS pending
                 FROM interventions i WHERE i.world_seed=? AND (i.node_name=? OR i.participant_id=? OR
                 EXISTS(SELECT 1 FROM intervention_work w WHERE w.intervention_id=i.id AND w.node_name=? AND w.status='completed')))
-            ORDER BY (pending>0) DESC, mine DESC, position DESC LIMIT 8''', (participant, participant, seed, name, participant, name)).fetchall()
+            ORDER BY mine DESC, (pending>0) DESC, position DESC LIMIT 8''', (participant, participant, seed, name, participant, name)).fetchall()
         result = []
         now = _now()
-        for ident, origin, performer, plan, event, pending in rows:
+        for ident, origin, performer, plan, event, pending, mine in rows:
+            plan = json.loads(plan)
             # When the last queued consequence is due, so a waiting player
             # reads a time rather than an open-ended "pending". A due time is
             # an estimate: work that is retried lands later than this.
@@ -322,7 +329,12 @@ def recent(seed, name, participant=None):
                 observed = json.loads(data)
                 arrivals.append({'node': n, 'status': 'completed', 'event_id': e,
                                  'flavor': observed.get('flavor', ''), 'materialized': observed.get('materialized')})
-            result.append({'id': ident, 'origin': origin, 'performer': performer, 'summary': json.loads(plan)['summary'],
+            # Everyone learns that an attempt began as written words; only its
+            # author is served the words themselves.
+            written = plan.get('intention')
+            result.append({'id': ident, 'origin': origin, 'performer': performer, 'summary': plan['summary'],
+                           'mine': bool(mine), 'by_intention': written is not None,
+                           **({'intention': written} if written and mine else {}),
                            'event_id': event, 'phase': 'pending' if pending else 'observed',
                            'pending': pending, 'lands_in': lands_in, 'arrivals': arrivals})
         return result

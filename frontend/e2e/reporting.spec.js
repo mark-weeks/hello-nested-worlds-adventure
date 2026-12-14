@@ -542,11 +542,12 @@ test('/app: the travelers panel says how to meet travelers and opens Speak with 
 
     // When the traveler walks on, the player still sees who the line goes to
     // and can turn back to the place without losing what they wrote.
-    const draft = interact.getByRole('textbox', {name: 'Message to this place'});
+    // The box is named for whoever the line goes to.
+    const draft = interact.getByRole('textbox', {name: /^Message to /});
     await draft.fill('A line begun before they left.');
     relay.send({type: 'agent_leave', name: 'Tessera'});
     // A traveler the player has met stays listed and addressable after the walk ends.
-    await expect(panel).toContainText('Walked on');
+    await expect(panel).toContainText('Met earlier');
     await expect(panel).not.toContainText('No one is walking right now.');
     await expect(targets.getByRole('button', {name: /^Tessera/})).toHaveAttribute('aria-pressed', 'true');
     await targets.getByRole('button', {name: 'the place', exact: true}).click();
@@ -559,7 +560,7 @@ test('/app: the travelers panel says how to meet travelers and opens Speak with 
 
     // A sent chat line is seen to arrive beside the box it was typed in.
     const log = page.getByRole('log', {name: 'Recent chat', exact: true});
-    await expect(log).toContainText('No one has spoken yet.');
+    await expect(log).toContainText('No lines since you opened this page.');
     relay.send({type: 'chat', name: 'Ada', text: 'A line that should be seen.', participant_id: 'a'.repeat(32), evidence_ref: null});
     await expect(log).toContainText('Ada: A line that should be seen.');
     await page.getByText('Sound & help', {exact: true}).click();

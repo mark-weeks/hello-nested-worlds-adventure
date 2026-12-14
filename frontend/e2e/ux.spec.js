@@ -89,7 +89,7 @@ for(const route of ['/app','/map']){
       await expect(act(page).getByRole('status')).toContainText('Engrave');
       await expect(act(page).getByRole('button',{name:'Engrave',exact:true})).toBeEnabled();
       await disclose(page,'Recent actions');
-      await expect(act(page)).toContainText('Consequences pending');
+      await expect(act(page)).toContainText('More consequences are travelling');
       await expect(act(page)).not.toContainText('Where the consequences may travel');
       await capture(page,client+'-pending');
       const receipt=await(await page.request.get(server.url+'/interventions?node='+instrument,{headers:{'X-Beta-Key':key}})).json();
