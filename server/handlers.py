@@ -418,33 +418,6 @@ _PACE_LINE = "the world asks for a quieter pace — a breath, then try again"
 _IMAGE_QUIET_LINE = "the light does not gather here today"
 
 
-_IMAGE_REPLY_LIMIT = 1_000_000
-
-
-def _provider_image_url(url) -> bool:
-    """An https address on the hosts the page's image allow-list names."""
-    from urllib.parse import urlsplit
-    if not isinstance(url, str) or not url:
-        return False
-    try:
-        parts = urlsplit(url)
-        host = (parts.hostname or "").lower()
-    except ValueError:
-        return False
-    return parts.scheme == "https" and (host == "fal.media" or host.endswith(".fal.media"))
-
-
-def _direct_opener():
-    """An opener that follows no redirect and ignores proxy environment."""
-    import urllib.request as request
-
-    class _NoRedirect(request.HTTPRedirectHandler):
-        def redirect_request(self, *_args, **_kwargs):
-            return None
-
-    return request.build_opener(request.ProxyHandler({}), _NoRedirect)
-
-
 class _ReadBudgetSocket:
     """Socket wrapper that bounds plain-HTTP reads and response writes.
 
@@ -964,6 +937,9 @@ class Handler(BaseHTTPRequestHandler):
         if intervention_api.handle(self, path, qs) or ideas_api.handle(self, path, qs) or participant_api.handle(self, path, qs) or situation_api.handle(self, path, qs):
             return
 
+        from server import scene_image_api
+        if scene_image_api.handle(self, path):
+            return
         if path.startswith("/media/"):
             import mimetypes
             media_root = (_STATIC_DIR / "media").resolve()
@@ -1520,51 +1496,108 @@ class Handler(BaseHTTPRequestHandler):
     # ── Observe (SSE) ──
 
     def _do_image(self, body: dict, user_key: str = "") -> None:
-        import os
-        import urllib.request as _urlreq
         from consciousness import model_policy
 
         # Under a model policy, images need the policy's own image route,
         # frozen at startup. Without one the denial comes before cache
         # delivery, quota charges, or any outbound request, whatever
-        # credential or switch changes later. The route carries daily call
-        # ceilings and requires a live participant to charge them to: a
-        # credential alone is not one where the invite gate is open.
-        controlled = model_policy.active()
-        permit = model_policy.image_route() if controlled else None
-        quiet = {"url": None, "images": False, "error": _IMAGE_QUIET_LINE}
-        if controlled and permit is None:
-            return self._send_json(quiet)
-        participant = None
-        if controlled:
-            from persistence import participants
-            try:
-                participant = participants.identify(user_key)["id"]
-            except participants.Unauthorized:
-                return self._send_json(quiet)
+        # credential or switch changes later.
+        if model_policy.active():
+            return self._do_controlled_image(body, user_key)
+        self._do_legacy_image(body, user_key)
 
-        if guard.images_disabled():
-            return self._send_json({"url": None, "error": "image generation disabled"})
-
+    def _image_subject(self, body: dict):
+        """The place asked for, its picture key and the prompt's inputs, or None once answered."""
         node_name = str(body.get("node_name", ""))[:128]
         try:
             seed_int = guard.world_seed(body.get("seed"))
         except ValueError as exc:
-            return self._send_error(str(exc))
+            self._send_error(str(exc))
+            return None
 
         # Node identity — level, properties, evolution — is server-derived;
         # the client cannot style-inject via forged properties.
         node = _resolve_node(seed_int, node_name)
         if node is None:
-            return self._send_error("no such place in this world", 404)
+            self._send_error("no such place in this world", 404)
+            return None
 
         history = persistence.get_node_activity_history(seed_int, node.name, limit=1000)
-        ripple_score = node.ripple_score
-
         # Media revisions follow material state, not the number of interactions.
-        sig = imageprompt.style_signature(node.level, node.properties, history, ripple_score=ripple_score)
-        node_key = f"{seed_int}:{node.name}:sensory-v1:{sig}"
-        cached         = persistence.get_cached_image(node_key)
+        sig = imageprompt.style_signature(node.level, node.properties, history,
+                                          ripple_score=node.ripple_score)
+        return node, history, f"{seed_int}:{node.name}:sensory-v1:{sig}"
+
+    def _do_controlled_image(self, body: dict, user_key: str) -> None:
+        """One picture through the policy's image route, priced in the USD ledger."""
+        from consciousness import model_dispatch, model_policy, openai_images
+        from persistence import participants
+        from server import scene_image_api
+
+        quiet = {"url": None, "images": False, "error": _IMAGE_QUIET_LINE}
+        permit = model_policy.image_route()
+        if permit is None:
+            return self._send_json(quiet)
+        # A credential alone is not a participant where the invite gate is
+        # open: resolve a live one before the cache is read or a call charged.
+        try:
+            participant = participants.identify(user_key)["id"]
+        except participants.Unauthorized:
+            return self._send_json(quiet)
+
+        subject = self._image_subject(body)
+        if subject is None:
+            return
+        node, history, node_key = subject
+        cached = persistence.get_cached_image(node_key)
+        # A picture whose file is gone (a restored database, a cleared disk)
+        # is made again; an address from another transport is never served.
+        if scene_image_api.stored(cached):
+            return self._send_json({"url": cached})
+
+        # Failure stays in fiction: the operator-facing reason goes to the
+        # log by its kind only, and `images: false` is the UI's quiet signal.
+        if model_dispatch.stopped():
+            _log.info("image request while controlled dispatch is stopped")
+            return self._send_json(quiet)
+        if not scene_image_api.has_room():
+            _log.warning("image request with the picture store at its limit")
+            return self._send_json(quiet)
+        if not openai_images.ready():
+            _log.warning("image request with no provider key configured")
+            return self._send_json(quiet)
+        ceilings = (permit.daily_calls, permit.participant_daily_calls)
+        if not guard.consume_image(user_key=user_key, ceilings=ceilings, participant=participant):
+            _log.info("image request past the daily image call ceilings")
+            return self._send_json(quiet)
+
+        prompt = imageprompt.assemble_prompt(
+            node.level, node.name, node.properties, history,
+            ripple_score=node.ripple_score,
+        )
+        try:
+            picture = model_dispatch.execute_image(user_key=user_key, prompt=prompt)
+            url = scene_image_api.store(node_key, picture)
+        except Exception as exc:
+            # A provider message can carry the key or the prompt. The class only.
+            _log.warning("controlled image error: %s", type(exc).__name__)
+            return self._send_json(quiet)
+        persistence.cache_image(node_key, url)
+        self._send_json({"url": url})
+
+    def _do_legacy_image(self, body: dict, user_key: str) -> None:
+        """The local, policy-free path: the original hosted-address transport."""
+        import os
+        import urllib.request as _urlreq
+
+        if guard.images_disabled():
+            return self._send_json({"url": None, "error": "image generation disabled"})
+
+        subject = self._image_subject(body)
+        if subject is None:
+            return
+        node, history, node_key = subject
+        cached = persistence.get_cached_image(node_key)
         if cached:
             return self._send_json({"url": cached})
 
@@ -1579,22 +1612,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json({"url": None, "images": False,
                                     "error": _IMAGE_QUIET_LINE})
 
-        # A stop on controlled dispatch holds images too, before a call is charged.
-        if controlled:
-            from consciousness import model_dispatch
-            if model_dispatch.stopped():
-                _log.info("image request while controlled dispatch is stopped")
-                return self._send_json(quiet)
-
-        ceilings = (permit.daily_calls, permit.participant_daily_calls) if permit else None
-        if not guard.consume_fal(user_key=user_key, ceilings=ceilings, participant=participant):
+        if not guard.consume_fal(user_key=user_key):
             _log.info("image request past the daily fal.ai budget")
             return self._send_json({"url": None, "images": False,
                                     "error": _IMAGE_QUIET_LINE})
 
         prompt = imageprompt.assemble_prompt(
             node.level, node.name, node.properties, history,
-            ripple_score=ripple_score,
+            ripple_score=node.ripple_score,
         )
 
         try:
@@ -1605,31 +1630,18 @@ class Handler(BaseHTTPRequestHandler):
                 "num_images": 1,
             }).encode()
             req = _urlreq.Request(
-                model_policy.IMAGE_ENDPOINT,
+                "https://fal.run/fal-ai/fast-sdxl",
                 data=req_body,
                 headers={
                     "Authorization": f"Key {fal_key}",
                     "Content-Type": "application/json",
-                    # Asks the provider to leave the prompt and picture out
-                    # of its request history (90 days by default). The
-                    # picture itself stays at the address it returns.
-                    "X-Fal-Store-IO": "0",
                 },
                 method="POST",
             )
-            # Under a policy the call is one POST to the named endpoint: no
-            # redirect is followed and no environment proxy is used.
-            send = _direct_opener().open if controlled else _urlreq.urlopen
-            with send(req, timeout=30) as resp:
-                raw = resp.read(_IMAGE_REPLY_LIMIT + 1) if controlled else resp.read()
-            if len(raw) > _IMAGE_REPLY_LIMIT and controlled:
-                raise ValueError("oversize image reply")
-            images = json.loads(raw).get("images", [])
+            with _urlreq.urlopen(req, timeout=30) as resp:
+                result = json.loads(resp.read())
+            images = result.get("images", [])
             url = images[0]["url"] if images else None
-            # Under a policy only an address the page's own image allow-list
-            # would load is stored and served to later players.
-            if controlled and not _provider_image_url(url):
-                raise ValueError("unusable image address")
         except Exception as exc:
             # A provider message can carry the key or the prompt, which can
             # quote player words. The class only. This try is the fal.ai

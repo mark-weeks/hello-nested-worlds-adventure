@@ -574,7 +574,7 @@ Hosted and declared temporary test worlds require the
 permission and durable global/per-participant USD reservations before transmission.
 This first controlled slice supports the built-in Chat Completions adapter only;
 other adapters, direct probes, live wrappers and keyless calls refuse. Images
-refuse unless the policy enables its call-bounded
+refuse unless the policy enables its
 [image route](model-policy.md#the-image-route).
 The all-off example selects no destination, price, cap or retention period.
 Existing local/fixture behavior outside controlled mode and the call-count caps

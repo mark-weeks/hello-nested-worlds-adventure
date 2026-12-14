@@ -111,12 +111,86 @@ def initialize_accounting() -> None:
 
 
 def stopped() -> bool:
-    """Whether controlled dispatch is stopped, for a caller outside the USD ledger."""
+    """Whether controlled dispatch is stopped, for a caller that must not charge a call."""
     try:
         _ensure_not_stopped()
     except ModelControlStopped:
         return True
     return False
+
+
+def execute_image(*, user_key: str, prompt: str, send=None):
+    """Reserve, send and settle one controlled picture; return its bytes.
+
+    Mirrors ``execute_prepared`` for the image route: the reservation is the
+    route's declared worst case, a provider failure leaves it in place, and
+    an anomaly or a settlement failure stops dispatch.
+    """
+    from consciousness import model_policy, openai_images
+    from persistence import model_spend
+
+    policy = _policy()
+    route = model_policy.image_route()
+    if policy is None or route is None or not isinstance(user_key, str) or not user_key:
+        raise ModelPolicyDenied()
+    _ensure_not_stopped()
+    try:
+        request = openai_images.prepare(route, prompt)
+        reserved = model_policy.reserve_image_microusd(route)
+    except model_policy.ModelPolicyError:
+        raise ModelPolicyDenied() from None
+    try:
+        reservation_id = model_spend.reserve(
+            user_key=user_key, reserved_microusd=reserved,
+            global_limit_microusd=policy.global_limit_microusd,
+            participant_limit_microusd=policy.participant_limit_microusd,
+            policy_snapshot=policy.snapshot_json,
+            task="images", adapter=route.adapter, endpoint=route.endpoint, model=route.model,
+            retention_days=policy.retention_days,
+        )
+    except model_spend.SpendLatched:
+        state = _ledger_status()
+        _signal_stop(state.get("stop_reason") or "accounting_fault")
+        raise ModelControlStopped() from None
+    except model_spend.ModelSpendDenied:
+        raise ModelPolicyDenied() from None
+    if _settlement_fault.is_set():
+        raise ModelControlStopped()
+    try:
+        picture = (send or openai_images.send)(request)
+    except Exception:
+        # A failed call may still have been billed. Keep the whole reservation
+        # as uncertain, so the money stays counted and the row is not left for
+        # the next boot to read as an interrupted process.
+        try:
+            model_spend.settle(reservation_id, actual_microusd=None, usage_json=None,
+                               resolved_model=None)
+        except Exception:
+            _settlement_fault.set()
+            _signal_stop("accounting_fault")
+            raise ModelControlStopped() from None
+        raise
+    try:
+        actual, anomaly, usage_json = model_policy.image_settlement(
+            route, picture.usage, picture.reported_model)
+        model_spend.settle(
+            reservation_id, actual_microusd=actual, usage_json=usage_json,
+            resolved_model=model_policy.safe_reported_model(picture.reported_model),
+            anomaly=anomaly,
+        )
+    except Exception:
+        _settlement_fault.set()
+        try:
+            model_spend.mark_settlement_fault(reservation_id)
+        except Exception:
+            pass  # the durable unresolved reservation is checked after restart
+        _signal_stop("accounting_fault")
+        raise ModelControlStopped() from None
+    if anomaly:
+        _settlement_fault.set()
+        _signal_stop("billing_anomaly")
+        raise ModelControlStopped()
+    return picture.data
 
 
 def _ensure_not_stopped() -> None:
@@ -185,7 +259,7 @@ def operator_status() -> dict:
     if _settlement_fault.is_set() and not reason:
         reason = "accounting_fault"
     elif ledger.get("storage_error") or (
-            policy is not None and policy.enabled_routes
+            policy is not None and (policy.enabled_routes or policy.images is not None)
             and ledger.get("ledger_state") in {"absent", "uninitialized"}):
         reason = "accounting_unavailable"
     return {"controlled": True, "policy_valid": policy is not None,

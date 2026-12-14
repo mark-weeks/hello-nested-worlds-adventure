@@ -103,42 +103,65 @@ refused. It has `schema_version: 1`, a bounded `policy_id`, `currency: "USD"`,
 
 ### The image route
 
-`images` is not a text route. The image provider returns no usage to price, so
-the route carries call ceilings instead of token prices and never enters the USD
-ledger. Enabled, it is
-exactly:
+`images` is its own shape, not a text route, but it is priced in the same USD
+ledger. It permits one transport: the image generation endpoint of the
+configured OpenAI-compatible base, which returns the picture itself and its
+token usage. Enabled, it is exactly:
 
 ```json
-{"enabled": true, "adapter": "fal_fast_sdxl",
- "endpoint": "https://fal.run/fal-ai/fast-sdxl",
+{"enabled": true, "adapter": "openai_images",
+ "endpoint": "https://api.openai.com/v1/images/generations",
+ "model": "...", "resolved_models": ["..."],
+ "size": "1024x1024", "quality": "low",
+ "max_input_tokens": 2000, "max_output_tokens": 4000, "timeout_seconds": "120",
+ "prices": {"text_input_per_million_usd": "...", "image_output_per_million_usd": "..."},
  "daily_calls": 100, "participant_daily_calls": 20,
  "data_use_note": "...", "approval_reference": "..."}
 ```
 
-The adapter and endpoint must be those exact strings: they name the one image
-transport `/image` implements. `daily_calls` and `participant_daily_calls` are
-positive integers, the second no larger than the first. They only lower the
-`NESTED_WORLDS_IMAGE_DAILY_CALLS` and `..._PER_USER` caps, never raise them, and
-count on the existing `fal_ai` counters. The per-participant ceiling is counted
-against the stable participant, so a replaced key opens no fresh allowance. What
-this guarantees is a number of calls, not an amount of money: the provider's
-price is not verified here and may depend on compute time, so the money limit is
-the one the provider account enforces (a prepaid balance). `/image` then needs a
-live participant, is held while controlled dispatch is stopped, makes one POST without following a redirect or using a proxy from
-the environment, and serves a place's cached picture without a further call.
-`NESTED_WORLDS_DISABLE_IMAGES=1` still closes the route at any time, and a
-missing `FAL_KEY` answers the quiet line. An image-only policy needs no `limits`.
-Each request sends `X-Fal-Store-IO: 0`, which asks the provider to leave the
-prompt and picture out of its request history only (90 days by default, per its
-data-retention page read on 2026-12-13); the picture stays at its address.
-Whether the synchronous endpoint honours the header is unverified: after the
-first staging picture, confirm the request is absent from the provider's
-dashboard. A reply over 1 MB, an empty reply, or an address that is not https on
-`fal.media` is refused with the quiet line and nothing is stored.
-The stored picture address is the provider's; if the provider expires the file,
-the place shows its drawn scene until its material state changes.
+The endpoint must be `NESTED_WORLDS_OPENAI_COMPATIBLE_BASE_URL` followed by
+`/images/generations`, and the call uses that base's key; startup refuses a
+mismatch. `size` is `1024x1024`, `1536x1024` or `1024x1536` and `quality` is
+`low`, `medium` or `high`: both are fixed by the policy, never chosen per
+request. `resolved_models` lists every model name the provider may report for
+`model` (the alias and any dated snapshot). Prices are decimal strings copied
+from the provider's price list. An enabled image route requires `limits` and
+`ledger_retention_days` like any text route, and shares those limits with text.
 
-Any enabled text route requires `limits` with decimal-string `global_daily_usd` and
+Each picture reserves the route's worst case before it is sent
+(`max_input_tokens` at the text-input price plus `max_output_tokens` at the
+image-output price) and settles at the usage the reply reports. A prompt longer
+in bytes than `max_input_tokens` is refused unsent. A reply with no usage keeps
+the whole reservation. A failed or unreadable reply also keeps the whole
+reservation, recorded as uncertain, because the provider may have billed it.
+Usage past either bound, image input tokens, or a model outside
+`resolved_models` is a billing anomaly: it stops controlled dispatch, text
+included, until the operator reconciles it. Set `max_output_tokens` with room
+to spare for that reason; the reservation is only held while the call is in
+flight. The provider publishes prices per token, not tokens per picture, so read
+the first pictures' usage in the ledger and tighten the bound afterwards.
+
+`daily_calls` and `participant_daily_calls` are a second bound: positive
+integers, the second no larger than the first. They only lower the
+`NESTED_WORLDS_IMAGE_DAILY_CALLS` and `..._PER_USER` caps and count on the
+existing image counters. The per-participant ceiling is counted against the
+stable participant, so a replaced key opens no fresh allowance. `/image` needs
+a live participant, is held while controlled dispatch is stopped, and makes one
+POST without retry, redirect or environment proxy.
+`NESTED_WORLDS_DISABLE_IMAGES=1` still closes the route at any time, before the
+cache is read. `FAL_KEY` plays no part under a policy.
+
+The picture is requested as JPEG and written beside the world database, in
+`scene-images/` (under `NESTED_WORLDS_DATA_DIR` where that is set). It is served
+from `/media/generated/<name>.jpg`, public like the rest of `/media/` so a page
+can load it as an ordinary image; the name is a digest that carries no player
+data and is not listed anywhere. A place's stored picture is served without a
+further call until its material state changes. The store refuses new pictures
+past 256 MiB, before a call is paid for. The files are not in the database
+backup: after a restore, or if a file is removed, the place shows its drawn
+scene and the next request makes the picture again.
+
+Any enabled route, the image route included, requires `limits` with decimal-string `global_daily_usd` and
 `participant_daily_usd` (at most six fractional places), and integer
 `ledger_retention_days` of at least two. Choose these deliberately. The global
 ceiling includes every participant and task in this database, across policy
@@ -187,7 +210,8 @@ truncation settings: the current ordinary requests are node 256, inhabitant 200,
 intention 500 and moderation 32 tokens. A policy below a request's bound denies
 that call; it does not silently rewrite it.
 
-Only the exact built-in Chat Completions adapter can dispatch in controlled mode.
+Only the exact built-in Chat Completions adapter, and the image route's one
+transport beside it, can dispatch in controlled mode.
 Anthropic, registered custom providers, wrappers, direct probes, live eval wrappers,
 keyless/background calls refuse, and image generation refuses without the
 [image route](#the-image-route). This is limited controlled

@@ -32,10 +32,11 @@ Same-schema rollback is [below](#same-schema-release-rollback). Incidents
   disposable twin's first probe, and the later gate for production and for
   any session a participant joins, are both in
   [approved live controlled text](#approved-live-controlled-text).
-- Leave `FAL_KEY` unset unless the model policy enables its
-  [image route](../development/model-policy.md#the-image-route). Without that
-  route images answer the authored quiet line with `images: false`; the drawn
-  scene and built-in node art still render.
+- Leave `FAL_KEY` unset. In controlled mode images answer the authored quiet
+  line with `images: false` unless the model policy enables its
+  [image route](../development/model-policy.md#the-image-route), which uses the
+  OpenAI-compatible base and key and never `FAL_KEY`. The drawn scene and
+  built-in node art still render.
 - Optionally, a Sentry DSN (`SENTRY_DSN`). Sentry is already a default
   dependency — setting the DSN is sufficient to activate it.
 
@@ -1067,9 +1068,10 @@ until then.
   line and up to 32 of its properties (`server/imageprompt.py:120-141`).
   fal.ai's training and data-use terms were not checked from the session
   that wrote this. Leave `FAL_KEY` unset on staging until they are checked
-  against the rule. Controlled mode refuses images even with a key unless the
-  policy's image route is enabled, which records the owner's data-use note and
-  approval; otherwise leave it unset. Every node still renders its built-in art.
+  against the rule. Controlled mode never uses `FAL_KEY`: images are refused
+  unless the policy's image route is enabled, and that route sends the same
+  prompt to the configured OpenAI-compatible base and records the owner's
+  data-use note and approval. Every node still renders its built-in art.
 - Check any other destination against this rule before it receives
   Enfolded data. That includes an `openai_compatible` base URL (ADR-035,
   Proposed) and any second provider.
