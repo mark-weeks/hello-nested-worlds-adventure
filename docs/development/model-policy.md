@@ -125,6 +125,9 @@ participant, makes one POST without following a redirect or using a proxy from
 the environment, and serves a place's cached picture without a further call.
 `NESTED_WORLDS_DISABLE_IMAGES=1` still closes the route at any time, and a
 missing `FAL_KEY` answers the quiet line. An image-only policy needs no `limits`.
+Each request sends `X-Fal-Store-IO: 0`, which asks the provider not to keep the
+prompt and picture in its request history (90 days by default, per its
+data-retention page read on 2026-12-13).
 The stored picture address is the provider's; if the provider expires the file,
 the place shows its drawn scene until its material state changes.
 

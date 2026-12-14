@@ -1579,6 +1579,9 @@ class Handler(BaseHTTPRequestHandler):
                 headers={
                     "Authorization": f"Key {fal_key}",
                     "Content-Type": "application/json",
+                    # The provider keeps no copy of the prompt or picture
+                    # in its request history (90 days by default).
+                    "X-Fal-Store-IO": "0",
                 },
                 method="POST",
             )

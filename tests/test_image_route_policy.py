@@ -121,6 +121,8 @@ def test_a_permitted_image_is_one_post_to_the_named_endpoint(http, tmp_path, mon
     assert request.full_url == "https://fal.run/fal-ai/fast-sdxl"
     assert request.get_method() == "POST"
     assert request.get_header("Authorization") == "Key fixture-image-key"
+    # urllib stores header names capitalized; the provider reads them case-blind.
+    assert request.get_header("X-fal-store-io") == "0"
     # The same place is then served from the cache without another call.
     assert http("/image", body={"node_name": place})[1] == {"url": "https://fal.media/files/1.jpg"}
     assert len(provider) == 1
