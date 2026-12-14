@@ -49,8 +49,13 @@ The implemented controlled transport is the built-in OpenAI-compatible adapter, 
 one POST without retries, redirects or environment proxies. Validate the captured
 settings and request before transmission. Bind a single-use task/credential scope
 to the ordinary runtime; direct adapters, wrappers, probes and keyless calls
-cannot acquire permission. Anthropic, custom adapters and images refuse in
-controlled mode until they have an equivalent audited boundary. Local legacy and
+cannot acquire permission. Anthropic and custom adapters refuse in
+controlled mode until they have an equivalent audited boundary. Images refuse
+unless the policy enables its image route (owner direction, 2026-12-13, for the
+staging twin): the image generation endpoint of the same configured base, one
+POST with model, size and quality fixed by the policy. The reply reports token
+usage, so a picture reserves and settles in the same USD ledger and under the
+same limits as text, with daily call ceilings as a second bound. Local legacy and
 offline fixture behavior remains available outside controlled mode.
 
 Reserve integer microdollars in a separate operational SQLite ledger immediately

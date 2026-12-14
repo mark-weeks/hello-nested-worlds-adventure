@@ -204,13 +204,18 @@ for (const route of ['/app', '/map']) {
       const room = page.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/});
       await expect(room).toContainText('Sealed · solve its puzzle to enter');
       // What a refreshed room hands the passages after a solve: the same
-      // place, with nothing changed but the served seal state.
-      await page.evaluate(() => {
-        const nav = document.querySelector('enfolded-navigation'), ctx = nav.ctx;
-        nav.context = {...ctx, node: {...ctx.node, children: ctx.node.children.map(
-          child => /^Mossbound Orchard Alcove/.test(child.name) ? {...child, sealed: false} : child)}};
-      });
-      await expect(room).toContainText('Seal open');
+      // place, with nothing changed but the served seal state. In /app a
+      // render still settling from arrival can hand the element its earlier
+      // context back, so the hand-over is repeated until the label follows
+      // it. A passage that never redraws on this change still fails.
+      await expect(async () => {
+        await page.evaluate(() => {
+          const nav = document.querySelector('enfolded-navigation'), ctx = nav.ctx;
+          nav.context = {...ctx, node: {...ctx.node, children: ctx.node.children.map(
+            child => /^Mossbound Orchard Alcove/.test(child.name) ? {...child, sealed: false} : child)}};
+        });
+        await expect(room).toContainText('Seal open', {timeout: 1000});
+      }).toPass({timeout: 10000});
     } finally {
       await server.close();
     }

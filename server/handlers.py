@@ -941,6 +941,9 @@ class Handler(BaseHTTPRequestHandler):
         if intervention_api.handle(self, path, qs) or ideas_api.handle(self, path, qs) or participant_api.handle(self, path, qs) or situation_api.handle(self, path, qs):
             return
 
+        from server import scene_image_api
+        if scene_image_api.handle(self, path):
+            return
         if path.startswith("/media/"):
             import mimetypes
             media_root = (_STATIC_DIR / "media").resolve()
@@ -1499,39 +1502,128 @@ class Handler(BaseHTTPRequestHandler):
     # ── Observe (SSE) ──
 
     def _do_image(self, body: dict, user_key: str = "") -> None:
-        import os
-        import urllib.request as _urlreq
         from consciousness import model_policy
 
-        # No controlled image adapter is available in this build. Freeze the
-        # denial independently of credentials or later kill-switch changes,
-        # before cache delivery, quota charges, or any outbound request.
+        # Under a model policy, images need the policy's own image route,
+        # frozen at startup. Without one the denial comes before cache
+        # delivery, quota charges, or any outbound request, whatever
+        # credential or switch changes later.
         if model_policy.active():
-            return self._send_json({"url": None, "images": False,
-                                    "error": _IMAGE_QUIET_LINE})
+            return self._do_controlled_image(body, user_key)
+        self._do_legacy_image(body, user_key)
 
-        if guard.images_disabled():
-            return self._send_json({"url": None, "error": "image generation disabled"})
-
+    def _image_subject(self, body: dict):
+        """The place asked for, its picture key and the prompt's inputs, or None once answered."""
         node_name = str(body.get("node_name", ""))[:128]
         try:
             seed_int = guard.world_seed(body.get("seed"))
         except ValueError as exc:
-            return self._send_error(str(exc))
+            self._send_error(str(exc))
+            return None
 
         # Node identity — level, properties, evolution — is server-derived;
         # the client cannot style-inject via forged properties.
         node = _resolve_node(seed_int, node_name)
         if node is None:
-            return self._send_error("no such place in this world", 404)
+            self._send_error("no such place in this world", 404)
+            return None
 
         history = persistence.get_node_activity_history(seed_int, node.name, limit=1000)
-        ripple_score = node.ripple_score
-
         # Media revisions follow material state, not the number of interactions.
-        sig = imageprompt.style_signature(node.level, node.properties, history, ripple_score=ripple_score)
-        node_key = f"{seed_int}:{node.name}:sensory-v1:{sig}"
-        cached         = persistence.get_cached_image(node_key)
+        sig = imageprompt.style_signature(node.level, node.properties, history,
+                                          ripple_score=node.ripple_score)
+        return node, history, f"{seed_int}:{node.name}:sensory-v1:{sig}"
+
+    def _do_controlled_image(self, body: dict, user_key: str) -> None:
+        """One picture through the policy's image route, priced in the USD ledger."""
+        from consciousness import model_dispatch, model_policy, openai_images
+        from persistence import participants
+        from server import scene_image_api
+
+        quiet = {"url": None, "images": False, "error": _IMAGE_QUIET_LINE}
+        permit = model_policy.image_route()
+        if permit is None:
+            return self._send_json(quiet)
+        # A credential alone is not a participant where the invite gate is
+        # open: resolve a live one before the cache is read or a call charged.
+        try:
+            participant = participants.identify(user_key)["id"]
+        except participants.Unauthorized:
+            return self._send_json(quiet)
+
+        subject = self._image_subject(body)
+        if subject is None:
+            return
+        node, history, node_key = subject
+        prompt = imageprompt.assemble_prompt(
+            node.level, node.name, node.properties, history,
+            ripple_score=node.ripple_score,
+        )
+        ceilings = (permit.daily_calls, permit.participant_daily_calls)
+
+        def admit() -> bool:
+            # Asked once the money is reserved, so a spend refusal uses up no call.
+            return guard.consume_image(user_key=user_key, ceilings=ceilings,
+                                       participant=participant)
+
+        # One maker per picture: a second visitor to the same uncached place
+        # waits here and is then served the first one's picture from the cache.
+        wait = min(float(permit.timeout_seconds) + 5.0, 150.0)
+        with scene_image_api.making(node_key, wait) as turn:
+            if turn is None:
+                _log.info("image request gave up waiting on the same picture")
+                return self._send_json(quiet)
+            cached = persistence.get_cached_image(node_key)
+            # A picture whose file is gone (a restored database, a cleared disk)
+            # is made again; an address from another transport is never served.
+            if scene_image_api.stored(cached):
+                return self._send_json({"url": cached})
+            # The maker this request waited on tried the provider and failed:
+            # share that answer, do not pay for the same failure again.
+            if turn.already_failed:
+                return self._send_json(quiet)
+            # Failure stays in fiction: the operator-facing reason goes to the
+            # log by its kind only, and `images: false` is the UI's quiet signal.
+            if model_dispatch.stopped():
+                _log.info("image request while controlled dispatch is stopped")
+                return self._send_json(quiet)
+            if not openai_images.ready():
+                _log.warning("image request with no provider key configured")
+                return self._send_json(quiet)
+            with scene_image_api.room() as granted:
+                if not granted:
+                    _log.warning("image request with the picture store at its limit")
+                    return self._send_json(quiet)
+                try:
+                    picture = model_dispatch.execute_image(
+                        user_key=user_key, prompt=prompt, admit=admit)
+                    url = scene_image_api.store(node_key, picture)
+                except Exception as exc:
+                    # This caller's own refusal (money, ceilings, a stop) leaves
+                    # the picture for another visitor to make; anything else
+                    # followed a provider attempt and is shared with the waiters.
+                    if not isinstance(exc, (model_dispatch.ModelPolicyDenied,
+                                            model_dispatch.ModelControlStopped)):
+                        turn.failed()
+                    # A provider message can carry the key or the prompt. The class only.
+                    _log.warning("controlled image error: %s", type(exc).__name__)
+                    return self._send_json(quiet)
+            persistence.cache_image(node_key, url)
+        self._send_json({"url": url})
+
+    def _do_legacy_image(self, body: dict, user_key: str) -> None:
+        """The local, policy-free path: the original hosted-address transport."""
+        import os
+        import urllib.request as _urlreq
+
+        if guard.images_disabled():
+            return self._send_json({"url": None, "error": "image generation disabled"})
+
+        subject = self._image_subject(body)
+        if subject is None:
+            return
+        node, history, node_key = subject
+        cached = persistence.get_cached_image(node_key)
         if cached:
             return self._send_json({"url": cached})
 
@@ -1553,7 +1645,7 @@ class Handler(BaseHTTPRequestHandler):
 
         prompt = imageprompt.assemble_prompt(
             node.level, node.name, node.properties, history,
-            ripple_score=ripple_score,
+            ripple_score=node.ripple_score,
         )
 
         try:

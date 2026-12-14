@@ -560,11 +560,11 @@ def _announced_size(headers) -> int | None:
     return size
 
 
-def _read_capped(response, announced: int | None) -> bytes:
+def _read_capped(response, announced: int | None, limit: int = MAX_RESPONSE_BYTES) -> bytes:
     """Read the body. ``read(amt)`` does not raise ``IncompleteRead``.
 
     A short body whose ``Content-Length`` named a different size is
-    malformed. A stream with no length stops at ``MAX_RESPONSE_BYTES``.
+    malformed. A stream with no length stops at ``limit``.
     """
     chunks: list[bytes] = []
     total = 0
@@ -573,7 +573,7 @@ def _read_capped(response, announced: int | None) -> bytes:
         if not chunk:
             break
         total += len(chunk)
-        if total > MAX_RESPONSE_BYTES:
+        if total > limit:
             raise MalformedProviderResponse()
         chunks.append(chunk)
     if announced is not None and total != announced:
@@ -818,8 +818,12 @@ class _Status(urllib.request.HTTPErrorProcessor):
     https_response = http_response
 
 
-def urllib_transport(request: TransportRequest) -> tuple[int, tuple[tuple[str, str], ...], bytes]:
+def urllib_transport(request: TransportRequest,
+                     max_bytes: int = MAX_RESPONSE_BYTES) -> tuple[int, tuple[tuple[str, str], ...], bytes]:
     """One POST. No retries, no redirects, no environment proxy.
+
+    ``max_bytes`` bounds the reply; only the image adapter, whose reply is
+    the picture itself, passes more than the default.
 
     A redirect would forward ``Authorization`` to a host the operator did
     not name. ``ProxyHandler({})`` is installed so ``HTTP_PROXY``,
@@ -859,9 +863,9 @@ def urllib_transport(request: TransportRequest) -> tuple[int, tuple[tuple[str, s
             if status < 200 or status >= 300:
                 raise ProviderHTTPError(status) from None
             announced = _announced_size(response.headers)
-            if announced is not None and announced > MAX_RESPONSE_BYTES:
+            if announced is not None and announced > max_bytes:
                 raise MalformedProviderResponse()
-            raw = _read_capped(response, announced)
+            raw = _read_capped(response, announced, max_bytes)
             pairs = tuple((key, value) for key, value in response.headers.items())
             return status, pairs, raw
     except ProviderHTTPError as exc:
