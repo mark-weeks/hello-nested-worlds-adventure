@@ -155,6 +155,36 @@ class TestSealGate:
         assert seal_check(seed, room) is not None
 
 
+    def test_the_served_seal_state_follows_the_gate(self):
+        """The label a client shows agrees with the check that bars the door:
+        closed at birth, open after a human solve, closed again on renewal,
+        and never opened by an agent's solve."""
+        from server.handlers import _node_to_dict
+        seed = 4303
+        room, other = _rooms_by_lock(seed, locked=True)[:2]
+        unlocked = _rooms_by_lock(seed, locked=False)[0]
+
+        def served(node):
+            return _node_to_dict(node, children=False,
+                                 opened=persistence.nodes_solved_since_rearm(seed)).get("sealed")
+
+        assert served(unlocked) is None            # only rooms born locked carry it
+        assert served(room) is True and seal_check(seed, room) is not None
+        _human_solve(seed, room)
+        assert served(room) is False and seal_check(seed, room) is None
+        assert served(other) is True               # one room's solve opens only that room
+        assert persistence.nodes_solved_since_rearm(seed, room.name) == {room.name}
+        assert persistence.nodes_solved_since_rearm(seed, other.name) == set()
+        persistence.record_mutation(seed, room.name, "PUZZLE_REARM", None,
+                                    {"trigger": "DANGER_ALERT"})
+        assert served(room) is True and seal_check(seed, room) is not None
+        persistence.record_mutation(
+            seed, other.name, "PUZZLE_SOLVED", None,
+            {"puzzle": build_puzzle(other, 0).name, "agent": "The Locksmith"},
+            actor_identity="The Locksmith")
+        assert served(other) is True and seal_check(seed, other) is not None
+
+
 class TestMoveValidation:
     def test_phantom_move_is_denied_and_leaves_no_history(self, srv):
         seed = 4310

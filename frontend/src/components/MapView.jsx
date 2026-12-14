@@ -46,7 +46,7 @@ export function mapNeighbor(node, key) {
 export function mapSealLabel(node) {
   // A Room keeps its generated lock after a solve. This locates its threshold;
   // the server decides whether this traveler can pass through it now.
-  const room = node.ancestors().find(({ data }) => data.level === "Room" && data.properties?.locked);
+  const room = node.ancestors().find(({ data }) => data.level === "Room" && (data.sealed ?? data.properties?.locked));
   if (!room) return null;
   return room === node ? "Seal threshold" : "Beyond a seal";
 }

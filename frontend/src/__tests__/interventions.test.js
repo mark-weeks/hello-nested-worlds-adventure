@@ -106,6 +106,43 @@ describe("outcome polling", () => {
     expect(c.request).toHaveBeenCalledTimes(3);
   });
 
+  it("restores the viewer's receipt after a failed poll and says when it has settled", async () => {
+    vi.useFakeTimers();
+    const receipt = "Ada attempts Kindle. Consequences are pending.";
+    const { c } = composer([
+      { participant: "p", recent: [{ id: "i1", pending: 1, lands_in: 300 }] },
+      Object.assign(new Error("The world keeps its own pace."), {status:429}),
+      { participant: "p", recent: [{ id: "i1", pending: 0, lands_in: null }] },
+    ]);
+    c.own = "i1"; c.receipt = receipt; c.message = receipt;
+    await c.load();
+    expect(c.statusText()).toBe("Ada attempts Kindle. Consequences are pending, due in about 5 minutes.");
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(c.statusText()).toBe("The world keeps its own pace.");
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(c.request).toHaveBeenCalledTimes(3);
+    expect(c.statusText()).toBe("Ada attempts Kindle. Consequences have settled.");
+  });
+
+  it("restores the viewer's receipt when a live update's read beats the retry", async () => {
+    vi.useFakeTimers();
+    const receipt = "Ada attempts Kindle. Consequences are pending.";
+    const { c } = composer([
+      { participant: "p", recent: [{ id: "i1", pending: 1, lands_in: 300 }] },
+      Object.assign(new Error("The world keeps its own pace."), {status:429}),
+      { participant: "p", recent: [{ id: "i1", pending: 0, lands_in: null }] },
+    ]);
+    c.own = "i1"; c.receipt = receipt; c.message = receipt;
+    await c.load();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(c.statusText()).toBe("The world keeps its own pace.");
+    // The notification's own background read, during the backoff.
+    await c.load(false, true);
+    expect(c.statusText()).toBe("Ada attempts Kindle. Consequences have settled.");
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(c.statusText()).toBe("Ada attempts Kindle. Consequences have settled.");
+  });
+
   it("does not poll without pending arrivals and stops once the element is gone", async () => {
     vi.useFakeTimers();
     const idle = composer([{ participant: "p", recent: [{ pending: 0 }] }, new Error("unreachable")]);
@@ -248,6 +285,23 @@ describe("receipt and observed-history recovery", () => {
     ]);
     await c.load(); await c.load(true); c.disconnectedCallback();
     expect(changed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the viewer's own status line", () => {
+  it("shows when the consequences are due and says when they have settled", () => {
+    const { c } = composer([]);
+    c.message = "Ada attempts Kindle. Consequences are pending.";
+    c.own = "i1";
+    c.data = { recent: [{ id: "i1", pending: 1, lands_in: 300 }] };
+    expect(c.statusText()).toBe("Ada attempts Kindle. Consequences are pending, due in about 5 minutes.");
+    c.data = { recent: [{ id: "i1", pending: 0, lands_in: null }] };
+    expect(c.statusText()).toBe("Ada attempts Kindle. Consequences have settled.");
+    // Someone else's attempt, or a line that is not a pending receipt, is left alone.
+    c.own = null;
+    expect(c.statusText()).toBe("Ada attempts Kindle. Consequences are pending.");
+    c.own = "i1"; c.message = "This place could not be heard. Listen again.";
+    expect(c.statusText()).toBe(c.message);
   });
 });
 

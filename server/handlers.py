@@ -328,7 +328,8 @@ def _actor_identity(user_key: str, player_name: str | None) -> str | None:
 
 
 def _node_to_dict(node: SpatialNode, activity: dict | None = None,
-                  pending: dict | None = None, *, children: bool = True) -> dict:
+                  pending: dict | None = None, *, children: bool = True,
+                  opened: set | frozenset = frozenset()) -> dict:
     from multiverse.senses import describe
     verb = verb_for_level(node.level)
     return {
@@ -343,6 +344,9 @@ def _node_to_dict(node: SpatialNode, activity: dict | None = None,
         "key": naming.node_key(node),
         "level": node.level,
         "properties": node.properties,
+        # A room born locked says whether its seal stands now. `locked` in
+        # the properties is the birth fact and does not change on a solve.
+        **({"sealed": node.name not in opened} if node.properties.get("locked") else {}),
         # Cumulative causal pressure — surfaced so clients can show how much
         # has happened here, not just what the node was generated as.
         "ripple_score": round(node.ripple_score, 3),
@@ -353,7 +357,7 @@ def _node_to_dict(node: SpatialNode, activity: dict | None = None,
         "verb": ({"name": verb.name, "tagline": verb.tagline}
                  if verb else None),
         "pending_actions": (pending or {}).get(node.name, []),
-        **({"children": [_node_to_dict(c, activity, pending) for c in node.children]}
+        **({"children": [_node_to_dict(c, activity, pending, opened=opened) for c in node.children]}
            if children else {}),
     }
 
@@ -1131,7 +1135,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_error("no such place in this world", 404)
             self._send_json({"seed": seed, "node": _node_to_dict(
                 node, persistence.count_mutations_by_node(seed, node.name),
-                persistence.pending_verb_summaries(seed, node.name), children=False)})
+                persistence.pending_verb_summaries(seed, node.name), children=False,
+                opened=persistence.nodes_solved_since_rearm(seed, node.name))})
 
         elif path == "/world":
             try:
@@ -1164,7 +1169,8 @@ class Handler(BaseHTTPRequestHandler):
                                  "ascent_line": wrap.ASCENT_LINE,
                              },
                              "world": _node_to_dict(root, activity,
-                                                    persistence.pending_verb_summaries(seed))})
+                                                    persistence.pending_verb_summaries(seed),
+                                                    opened=persistence.nodes_solved_since_rearm(seed))})
 
         elif path == "/agent":
             # A simulation, not an act: the walk runs on an unwired bus and
@@ -1996,6 +2002,12 @@ class Handler(BaseHTTPRequestHandler):
             rows = evidence(seed, node.name, epoch)
         except ValueError as exc:
             return self._send_error(str(exc))
+        if qs.get("format", [""])[0] == "json":
+            # The same observations for a client to show beside the question,
+            # so no page has to be opened with the reader's key in its address.
+            return self._send_json({"prompt": puzzle.prompt, "epoch": epoch, "conditions": [
+                {"node": row["node"], "address": row.get("address"), "properties": row["properties"]}
+                for row in rows]})
         content = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Question evidence</title>'
         content += '<main style="max-width:48em;margin:2em auto;padding:1em;font:16px/1.6 system-ui">'
         content += '<h1>Conditions when this question opened</h1><p>' + escape(puzzle.prompt) + '</p>'

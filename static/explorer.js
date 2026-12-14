@@ -250,8 +250,8 @@ function showSealNotice(room, keeper) {
   if (!selected || selected.name !== room) return;
   sealNoticeRoom = room;
   const line = document.getElementById('seal-notice');
-  line.textContent = 'This place is sealed. Solve its puzzle to enter.' +
-    (keeper ? ` Its key is written in ${displayName(keeper)}.` : '');
+  line.textContent = 'This place is sealed. Type its key in the answer box below to enter.' +
+    (keeper ? ` The key is written in ${displayName(keeper)}.` : '');
   line.hidden = false;
   setMode('puzzle');
 }
@@ -501,8 +501,8 @@ function selectNode(data, { refresh = false, announce = true } = {}) {
   const address = nodeAddress(data);
   document.getElementById('node-address').textContent = address ? `⌖ ${address}` : '';
   document.getElementById('node-description').textContent = data.senses?.description || data.properties?.aspect || '';
-  let propsHtml = Object.entries(data.properties || {}).filter(([key]) => key !== 'aspect').map(
-    ([k, v]) => `<div class="prop-row"><span class="prop-key">${escHtml(String(k))}</span><span class="prop-val">${escHtml(String(v))}</span></div>`
+  let propsHtml = Object.entries(data.properties || {}).filter(([key, value]) => key !== 'aspect' && (value === null || typeof value !== 'object')).map(
+    ([k, v]) => `<div class="prop-row"><span class="prop-key">${escHtml(String(k))}</span><span class="prop-val">${escHtml(k === 'locked' && data.sealed === false ? 'opened' : String(v))}</span></div>`
   ).join('');
   if (data.ripple_score > 0) {
     const bars = '▮'.repeat(Math.max(1, Math.round(data.ripple_score * 8)));
@@ -612,6 +612,20 @@ const refreshActNode = createNodeRefresher(async (seed, name) => {
     selectNode(selected, { refresh: true });
   }
 });
+
+// A solve may open a seal; only the gate says so. Read the room again and
+// redraw it, or the parent whose passage names it.
+async function refreshSeal(name) {
+  try {
+    const response = await fetch(withKey(`/node?seed=${worldParams.seed}&node_name=${encodeURIComponent(name)}`));
+    if (!response.ok) return;
+    const node = (await response.json()).node;
+    const cached = Object.values(nodesByAddress).find(n => n.name === name);
+    if (!node || !cached) return;
+    Object.assign(cached, node); // /node has no topology to replace.
+    if (selected && (selected === cached || selected.children?.includes(cached))) selectNode(selected, { refresh: true, announce: false });
+  } catch (_) { /* The next world read carries the seal state. */ }
+}
 
 function refreshPendingAct(name, notice) {
   // Notifications refresh shared state, never the player's own response.
@@ -1113,9 +1127,9 @@ function renderPuzzle(data) {
     <div class="puzzle-name">${escHtml(data.name)}</div>
     ${constellationHtml}
     <div class="puzzle-prompt">${escHtml(data.prompt)}</div>
-    <a href="${escHtml(withKey('/puzzle/evidence?seed=' + worldParams.seed + '&epoch=' + data.epoch + '&node_name=' + encodeURIComponent(selected.name)))}" target="_blank" rel="noopener">Conditions when this question opened ↗</a>
+    <details id="question-evidence" data-epoch="${escHtml(String(data.epoch))}"><summary>Conditions when this question opened</summary><p class="quiet">The world may have changed since. This question still uses these conditions.</p><div id="question-evidence-rows"></div></details>
     <div class="attempt-info" id="attempt-info">
-      ${remaining} attempt${remaining !== 1 ? 's' : ''} remaining
+      ${data.solved ? '' : `${remaining} attempt${remaining !== 1 ? 's' : ''} remaining`}
     </div>
     <input class="puzzle-input" id="puzzle-answer" ${closed ? 'disabled' : ''} type="text" placeholder="Your answer…" autocomplete="off">
     <button id="puzzle-submit" ${closed ? 'disabled' : ''}>Submit</button>
@@ -1125,6 +1139,28 @@ function renderPuzzle(data) {
     if (e.key === 'Enter') submitAnswer();
   });
   document.getElementById('puzzle-submit').addEventListener('click', submitAnswer);
+  // The conditions this question opened with, read when first unfolded and
+  // shown here, so no page is opened with the reader's key in its address.
+  const evidence = document.getElementById('question-evidence'), place = selected.name;
+  evidence.addEventListener('toggle', async () => {
+    const rows = document.getElementById('question-evidence-rows');
+    if (!evidence.open || evidence.dataset.read) return;
+    evidence.dataset.read = '1'; rows.textContent = 'Reading…';
+    try {
+      const response = await fetch(withKey('/puzzle/evidence?format=json&seed=' + worldParams.seed + '&epoch=' + data.epoch + '&node_name=' + encodeURIComponent(place)));
+      if (!response.ok) throw new Error('unread');
+      const found = (await response.json()).conditions || [];
+      const shown = row => `<strong>${escHtml(displayName(row.node))}</strong>` +
+        Object.entries(row.properties || {}).filter(([key, value]) => key !== 'aspect' && (value === null || typeof value !== 'object')).map(([key, value]) =>
+          `<div class="prop-row"><span class="prop-key">${escHtml(key.replace(/_/g, ' '))}</span><span class="prop-val">${escHtml(String(value))}</span></div>`).join('');
+      // This place and the one that holds it come first; the wider lineage folds away.
+      rows.innerHTML = found.slice(0, 2).map(shown).join('') + (found.length > 2
+        ? `<details><summary>Farther out (${found.length - 2} places)</summary>${found.slice(2).map(shown).join('')}</details>` : '');
+    } catch (_) {
+      delete evidence.dataset.read;
+      rows.textContent = 'These conditions could not be read. Close and open this again to retry.';
+    }
+  });
   if(document.getElementById('btn-puzzle').classList.contains('active'))document.getElementById('puzzle-answer').focus();
 }
 
@@ -1510,6 +1546,7 @@ function handleWsMsg(msg) {
       break;
     case 'puzzle_solved': {
       clearSealNotice(msg.node);
+      refreshSeal(msg.node);
       const others = (msg.contributors || []).filter(c => c !== msg.solver);
       const credit = others.length ? ` (with ${others.join(', ')})` : '';
       const by = msg.solver ? ` by ${msg.solver}${credit}` : '';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { speakTargets } from "../speakTargets.js";
+import { rememberTravelers, speakTargets } from "../speakTargets.js";
 
 describe("who can be addressed from Speak", () => {
   it("offers travelers standing here before those known only by a trace, once each", () => {
@@ -26,5 +26,26 @@ describe("who can be addressed from Speak", () => {
 
   it("offers nobody when the place holds no traveler and no trace", () => {
     expect(speakTargets([], [], undefined)).toEqual([]);
+  });
+
+  it("offers travelers met earlier after those here and those with traces, once each", () => {
+    const met = [{ name: "Sela", persona: "wanderer" }, { name: "Tessera", persona: "tender" }];
+    expect(speakTargets([{ name: "Tessera", persona: "tender" }], [], undefined, met)).toEqual([
+      { name: "Tessera", persona: "tender", here: true },
+      { name: "Sela", persona: "wanderer", here: false, met: true },
+    ]);
+  });
+
+  it("remembers each traveler seen walking, newest first, and keeps them after they leave", () => {
+    let met = rememberTravelers([], { Sela: { name: "Sela", persona: "wanderer" } });
+    expect(met.map(m => m.name)).toEqual(["Sela"]);
+    const same = rememberTravelers(met, { Sela: { name: "Sela", persona: "wanderer" } });
+    expect(same).toBe(met);
+    met = rememberTravelers(met, {});
+    expect(met.map(m => m.name)).toEqual(["Sela"]);
+    met = rememberTravelers(met, { Vex: { name: "Vex", persona: "scout" } });
+    expect(met.map(m => m.name)).toEqual(["Vex", "Sela"]);
+    const many = Object.fromEntries("ABCDEFGHIJ".split("").map(n => [n, { name: n }]));
+    expect(rememberTravelers(met, many)).toHaveLength(8);
   });
 });
