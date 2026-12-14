@@ -27,7 +27,7 @@ MAX_REPLY_BYTES = 6 * 1024 * 1024
 
 @dataclass(frozen=True)
 class Picture:
-    data: bytes = field(repr=False)
+    data: bytes | None = field(repr=False)
     usage: object = field(repr=False)
     reported_model: object = None
 
@@ -48,12 +48,18 @@ def ready() -> bool:
 def prepare(route, prompt: str) -> TransportRequest:
     """Bind the route, the prompt and the configured key into one POST.
 
-    A prompt whose UTF-8 length exceeds the route's input-token bound is
-    refused unsent: a token is never shorter than a byte, so the byte length
-    is an upper bound on the tokens the provider will count.
+    The key and the base are read in one snapshot, and the base must still be
+    the one the route's endpoint was checked against at startup: a key is never
+    sent to a destination it was not configured beside. A prompt whose UTF-8
+    length exceeds the route's input-token bound is refused unsent: a token is
+    never shorter than a byte, so the byte length bounds the tokens counted.
     """
+    from consciousness.model_policy import image_generations_url
+
     settings = _settings()
     if settings.base is None or settings.key_invalid or not settings.api_key:
+        raise ProviderNotConfigured()
+    if image_generations_url(settings.base.url) != route.endpoint:
         raise ProviderNotConfigured()
     if not isinstance(prompt, str) or not prompt or len(prompt.encode("utf-8")) > route.max_input_tokens:
         raise MalformedProviderResponse()
@@ -65,19 +71,62 @@ def prepare(route, prompt: str) -> TransportRequest:
         body=body, timeout=float(route.timeout_seconds))
 
 
-def parse(raw: bytes) -> Picture:
-    """Read one base64 JPEG and the usage beside it; anything else is malformed."""
+def complete_jpeg(data: object) -> bool:
+    """Whether ``data`` is a whole baseline or progressive JPEG, by its structure.
+
+    Walks the segments from the start marker to the scan, requires a frame
+    header on the way, and requires the end marker to close the file. It does
+    not decode the picture.
+    """
+    if not isinstance(data, bytes) or not data.startswith(_JPEG_MAGIC) or not data.endswith(b"\xff\xd9"):
+        return False
+    position, framed = 2, False
+    while position + 4 <= len(data):
+        if data[position] != 0xFF:
+            return False
+        marker = data[position + 1]
+        if marker == 0xFF:  # fill byte
+            position += 1
+            continue
+        length = int.from_bytes(data[position + 2:position + 4], "big")
+        if length < 2 or position + 2 + length > len(data):
+            return False
+        if marker == 0xDA:  # start of scan: entropy-coded data follows to the end marker
+            return framed and position + 2 + length < len(data) - 2
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            framed = True
+        position += 2 + length
+    return False
+
+
+def _picture(reply: dict) -> bytes | None:
     try:
-        reply = json.loads(raw)
         item = reply["data"][0]["b64_json"]
         if not isinstance(item, str) or not item:
-            raise ValueError
+            return None
         data = base64.b64decode(item, validate=True)
     except (ValueError, KeyError, IndexError, TypeError, binascii.Error):
+        return None
+    return data if complete_jpeg(data) else None
+
+
+def parse(raw: bytes) -> Picture:
+    """Read the picture and, independently of it, the usage and model beside it.
+
+    A reply can report what was billed and still carry no usable picture, so
+    ``data`` is None then and the caller settles on the evidence. Only a reply
+    with neither a picture nor any billing evidence is malformed outright.
+    """
+    try:
+        reply = json.loads(raw)
+    except ValueError:
         raise MalformedProviderResponse() from None
-    if not data.startswith(_JPEG_MAGIC):
+    if not isinstance(reply, dict):
         raise MalformedProviderResponse()
-    return Picture(data, reply.get("usage"), reply.get("model"))
+    data, usage, model = _picture(reply), reply.get("usage"), reply.get("model")
+    if data is None and usage is None and model is None:
+        raise MalformedProviderResponse()
+    return Picture(data, usage, model)
 
 
 def send(request: TransportRequest, transport=None) -> Picture:

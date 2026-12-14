@@ -1555,40 +1555,46 @@ class Handler(BaseHTTPRequestHandler):
         if subject is None:
             return
         node, history, node_key = subject
-        cached = persistence.get_cached_image(node_key)
-        # A picture whose file is gone (a restored database, a cleared disk)
-        # is made again; an address from another transport is never served.
-        if scene_image_api.stored(cached):
-            return self._send_json({"url": cached})
-
-        # Failure stays in fiction: the operator-facing reason goes to the
-        # log by its kind only, and `images: false` is the UI's quiet signal.
-        if model_dispatch.stopped():
-            _log.info("image request while controlled dispatch is stopped")
-            return self._send_json(quiet)
-        if not scene_image_api.has_room():
-            _log.warning("image request with the picture store at its limit")
-            return self._send_json(quiet)
-        if not openai_images.ready():
-            _log.warning("image request with no provider key configured")
-            return self._send_json(quiet)
-        ceilings = (permit.daily_calls, permit.participant_daily_calls)
-        if not guard.consume_image(user_key=user_key, ceilings=ceilings, participant=participant):
-            _log.info("image request past the daily image call ceilings")
-            return self._send_json(quiet)
-
         prompt = imageprompt.assemble_prompt(
             node.level, node.name, node.properties, history,
             ripple_score=node.ripple_score,
         )
-        try:
-            picture = model_dispatch.execute_image(user_key=user_key, prompt=prompt)
-            url = scene_image_api.store(node_key, picture)
-        except Exception as exc:
-            # A provider message can carry the key or the prompt. The class only.
-            _log.warning("controlled image error: %s", type(exc).__name__)
-            return self._send_json(quiet)
-        persistence.cache_image(node_key, url)
+        ceilings = (permit.daily_calls, permit.participant_daily_calls)
+
+        def admit() -> bool:
+            # Asked once the money is reserved, so a spend refusal uses up no call.
+            return guard.consume_image(user_key=user_key, ceilings=ceilings,
+                                       participant=participant)
+
+        # One maker per picture: a second visitor to the same uncached place
+        # waits here and is then served the first one's picture from the cache.
+        with scene_image_api.making(node_key):
+            cached = persistence.get_cached_image(node_key)
+            # A picture whose file is gone (a restored database, a cleared disk)
+            # is made again; an address from another transport is never served.
+            if scene_image_api.stored(cached):
+                return self._send_json({"url": cached})
+            # Failure stays in fiction: the operator-facing reason goes to the
+            # log by its kind only, and `images: false` is the UI's quiet signal.
+            if model_dispatch.stopped():
+                _log.info("image request while controlled dispatch is stopped")
+                return self._send_json(quiet)
+            if not openai_images.ready():
+                _log.warning("image request with no provider key configured")
+                return self._send_json(quiet)
+            with scene_image_api.room() as granted:
+                if not granted:
+                    _log.warning("image request with the picture store at its limit")
+                    return self._send_json(quiet)
+                try:
+                    picture = model_dispatch.execute_image(
+                        user_key=user_key, prompt=prompt, admit=admit)
+                    url = scene_image_api.store(node_key, picture)
+                except Exception as exc:
+                    # A provider message can carry the key or the prompt. The class only.
+                    _log.warning("controlled image error: %s", type(exc).__name__)
+                    return self._send_json(quiet)
+            persistence.cache_image(node_key, url)
         self._send_json({"url": url})
 
     def _do_legacy_image(self, body: dict, user_key: str) -> None:

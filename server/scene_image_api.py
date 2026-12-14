@@ -8,10 +8,12 @@ so a page can load it as an ordinary image.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import os
 from pathlib import Path
 import re
+import threading
 
 import persistence
 
@@ -33,24 +35,76 @@ def stored(url: object) -> bool:
     return bool(_NAME.fullmatch(name)) and (_root() / name).is_file()
 
 
-def has_room(size: int = MAX_PICTURE_BYTES) -> bool:
-    """Whether the store can take another picture without passing its limit.
+_lock = threading.Lock()
+_held_bytes = 0
+_making: dict[str, threading.Lock] = {}
+_waiting: dict[str, int] = {}
 
-    Checked before a picture is paid for, so a full disk refuses the call
-    instead of discarding its result.
-    """
-    root = _root()
+
+def _used() -> int:
+    total = 0
     try:
-        used = sum(entry.stat().st_size for entry in os.scandir(root) if entry.is_file())
+        entries = list(os.scandir(_root()))
     except FileNotFoundError:
-        used = 0
-    return used + size <= STORE_LIMIT_BYTES
+        return 0
+    for entry in entries:
+        try:
+            if entry.is_file():
+                total += entry.stat().st_size
+        except FileNotFoundError:
+            continue  # renamed or removed while the folder was read
+    return total
+
+
+def has_room(size: int = MAX_PICTURE_BYTES) -> bool:
+    """Whether the store, with the pictures now being made, can take another."""
+    with _lock:
+        return _used() + _held_bytes + size <= STORE_LIMIT_BYTES
+
+
+@contextmanager
+def room(size: int = MAX_PICTURE_BYTES):
+    """Hold space for one picture while it is paid for and written.
+
+    Yields False when the store, counting every picture in flight, has no
+    room: the caller then refuses before a call is paid for. The hold is
+    given back whether the picture was written or the call failed.
+    """
+    global _held_bytes
+    with _lock:
+        granted = _used() + _held_bytes + size <= STORE_LIMIT_BYTES
+        if granted:
+            _held_bytes += size
+    try:
+        yield granted
+    finally:
+        if granted:
+            with _lock:
+                _held_bytes -= size
+
+
+@contextmanager
+def making(node_key: str):
+    """One maker at a time for a picture key; later callers wait, then recheck the cache."""
+    with _lock:
+        gate = _making.setdefault(node_key, threading.Lock())
+        _waiting[node_key] = _waiting.get(node_key, 0) + 1
+    try:
+        with gate:
+            yield
+    finally:
+        with _lock:
+            _waiting[node_key] -= 1
+            if not _waiting[node_key]:
+                del _waiting[node_key]
+                del _making[node_key]
 
 
 def store(node_key: str, data: bytes) -> str:
     """Write one picture atomically and return the address it is served at."""
-    if not isinstance(data, bytes) or not 0 < len(data) <= MAX_PICTURE_BYTES:
-        raise ValueError("picture size")
+    from consciousness.openai_images import complete_jpeg
+    if not isinstance(data, bytes) or len(data) > MAX_PICTURE_BYTES or not complete_jpeg(data):
+        raise ValueError("picture")
     name = hashlib.sha256(node_key.encode("utf-8") + b"\0" + data).hexdigest()[:40] + ".jpg"
     root = _root()
     root.mkdir(parents=True, exist_ok=True)

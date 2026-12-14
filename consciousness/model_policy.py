@@ -482,30 +482,63 @@ def reserve_image_microusd(route: ImageRoute) -> int:
                          + route.max_output_tokens * route.prices["image_output_per_million_usd"])
 
 
+def _token_count(value: object) -> bool:
+    return type(value) is int and 0 <= value <= _MAX_INTEGER
+
+
+def _usage_consistent(usage: dict, counts: dict) -> bool:
+    """Whether the totals and breakdowns a reply supplies agree with the priced counts."""
+    if counts["output_tokens"] < 1:
+        return False  # a picture is never free of output
+    total = usage.get("total_tokens")
+    if total is not None and (not _token_count(total) or total != sum(counts.values())):
+        return False
+    for key, field_name in (("input_tokens_details", "input_tokens"),
+                            ("output_tokens_details", "output_tokens")):
+        details = usage.get(key)
+        if details is None:
+            continue
+        if not isinstance(details, dict):
+            return False
+        parts = [details.get(part) for part in ("text_tokens", "image_tokens")]
+        known = [part for part in parts if part is not None]
+        if not all(_token_count(part) for part in known):
+            return False
+        if any(part > counts[field_name] for part in known):
+            return False
+        if len(known) == 2 and sum(known) != counts[field_name]:
+            return False
+        # The route sends text only: input counted as an image was never sent.
+        if key == "input_tokens_details" and details.get("image_tokens") not in (0, None):
+            return False
+    return True
+
+
 def image_settlement(route: ImageRoute, usage: object,
                      reported_model: object) -> tuple[int | None, bool, str | None]:
     """``(actual microUSD, anomaly, usage JSON)`` for one picture.
 
-    Missing or malformed usage prices nothing, so the full reservation stays.
-    Usage past a declared bound, input that is not text, or a model the route
-    does not name is an anomaly: it is charged at no less than the reservation
-    and stops dispatch for the operator to read.
+    Missing usage prices nothing, so the full reservation stays. Malformed or
+    self-contradicting usage also keeps the full reservation and is an
+    anomaly: a reservation is only reduced on evidence that agrees with
+    itself. Usage past a declared bound or a model the route does not name is
+    an anomaly charged at no less than the reservation. An anomaly stops
+    dispatch for the operator to read.
     """
     anomaly = reported_model not in route.resolved_models
-    if not isinstance(usage, dict):
+    if usage is None:
         return None, anomaly, None
+    if not isinstance(usage, dict):
+        return None, True, None
     counts = {key: usage.get(key) for key in ("input_tokens", "output_tokens")}
-    for value in counts.values():
-        if type(value) is not int or not 0 <= value <= _MAX_INTEGER:
-            return None, True, None
-    details = usage.get("input_tokens_details")
-    image_input = details.get("image_tokens") if isinstance(details, dict) else 0
-    if image_input not in (0, None):
-        anomaly = True
+    if not all(_token_count(value) for value in counts.values()):
+        return None, True, None
+    encoded = json.dumps(counts, sort_keys=True, separators=(",", ":"))
+    if not _usage_consistent(usage, counts):
+        return None, True, encoded
     if (counts["input_tokens"] > route.max_input_tokens
             or counts["output_tokens"] > route.max_output_tokens):
         anomaly = True
-    encoded = json.dumps(counts, sort_keys=True, separators=(",", ":"))
     with localcontext() as context:
         context.prec = 64
         cost = (counts["input_tokens"] * route.prices["text_input_per_million_usd"]

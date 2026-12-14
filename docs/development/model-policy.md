@@ -132,10 +132,14 @@ Each picture reserves the route's worst case before it is sent
 (`max_input_tokens` at the text-input price plus `max_output_tokens` at the
 image-output price) and settles at the usage the reply reports. A prompt longer
 in bytes than `max_input_tokens` is refused unsent. A reply with no usage keeps
-the whole reservation. A failed or unreadable reply also keeps the whole
-reservation, recorded as uncertain, because the provider may have billed it.
-Usage past either bound, image input tokens, or a model outside
-`resolved_models` is a billing anomaly: it stops controlled dispatch, text
+the whole reservation. A failed reply, or one whose picture is missing,
+truncated or not a JPEG, also keeps the whole reservation, recorded as
+uncertain, because the provider may have billed it. Usage and model are read
+whether or not the picture can be. A reservation is reduced only on usage that
+agrees with itself: a `total_tokens` that is not the sum of input and output, a
+breakdown larger than its total, or zero output tokens releases nothing.
+Such a contradiction, usage past either bound, image input tokens, or a model
+outside `resolved_models` is a billing anomaly: it stops controlled dispatch, text
 included, until the operator reconciles it. Set `max_output_tokens` with room
 to spare for that reason; the reservation is only held while the call is in
 flight. The provider publishes prices per token, not tokens per picture, so read
@@ -145,7 +149,11 @@ the first pictures' usage in the ledger and tighten the bound afterwards.
 integers, the second no larger than the first. They only lower the
 `NESTED_WORLDS_IMAGE_DAILY_CALLS` and `..._PER_USER` caps and count on the
 existing image counters. The per-participant ceiling is counted against the
-stable participant, so a replaced key opens no fresh allowance. `/image` needs
+stable participant, so a replaced key opens no fresh allowance. A call is counted only
+after its money is reserved, so a spend refusal uses up no call; a call the
+ceilings then refuse settles its reservation at zero, because nothing was sent.
+Two visitors to the same uncached place share one call and one picture.
+`/image` needs
 a live participant, is held while controlled dispatch is stopped, and makes one
 POST without retry, redirect or environment proxy.
 `NESTED_WORLDS_DISABLE_IMAGES=1` still closes the route at any time, before the

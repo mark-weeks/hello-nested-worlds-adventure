@@ -119,14 +119,17 @@ def stopped() -> bool:
     return False
 
 
-def execute_image(*, user_key: str, prompt: str, send=None):
+def execute_image(*, user_key: str, prompt: str, send=None, admit=None):
     """Reserve, send and settle one controlled picture; return its bytes.
 
-    Mirrors ``execute_prepared`` for the image route: the reservation is the
-    route's declared worst case, a provider failure leaves it in place, and
-    an anomaly or a settlement failure stops dispatch.
+    Mirrors ``execute_prepared`` for the image route. ``admit`` is asked once
+    the money is reserved and before anything is sent, so a spend refusal never
+    uses up a call allowance; a refusal there settles the reservation at zero,
+    because nothing left this process. After a send, a reservation is reduced
+    only on usage that agrees with itself and comes with a usable picture.
     """
     from consciousness import model_policy, openai_images
+    from consciousness.openai_compat_provider import MalformedProviderResponse
     from persistence import model_spend
 
     policy = _policy()
@@ -154,42 +157,52 @@ def execute_image(*, user_key: str, prompt: str, send=None):
         raise ModelControlStopped() from None
     except model_spend.ModelSpendDenied:
         raise ModelPolicyDenied() from None
-    if _settlement_fault.is_set():
-        raise ModelControlStopped()
+
+    def settle(actual, usage_json=None, model=None, anomaly=False):
+        try:
+            model_spend.settle(reservation_id, actual_microusd=actual, usage_json=usage_json,
+                               resolved_model=model, anomaly=anomaly)
+        except Exception:
+            _settlement_fault.set()
+            try:
+                model_spend.mark_settlement_fault(reservation_id)
+            except Exception:
+                pass  # the durable unresolved reservation is checked after restart
+            _signal_stop("accounting_fault")
+            raise ModelControlStopped() from None
+
+    try:
+        admitted = not _settlement_fault.is_set() and (admit is None or bool(admit()))
+    except Exception:
+        admitted = False
+    if not admitted:
+        settle(0)  # nothing was sent, so nothing can have been billed
+        if _settlement_fault.is_set():
+            raise ModelControlStopped()
+        raise ModelPolicyDenied()
     try:
         picture = (send or openai_images.send)(request)
     except Exception:
-        # A failed call may still have been billed. Keep the whole reservation
-        # as uncertain, so the money stays counted and the row is not left for
-        # the next boot to read as an interrupted process.
-        try:
-            model_spend.settle(reservation_id, actual_microusd=None, usage_json=None,
-                               resolved_model=None)
-        except Exception:
-            _settlement_fault.set()
-            _signal_stop("accounting_fault")
-            raise ModelControlStopped() from None
+        # A failed call with no billing evidence may still have been billed.
+        # Keep the whole reservation as uncertain, so the money stays counted
+        # and the row is not left for the next boot to read as a crash.
+        settle(None)
         raise
     try:
         actual, anomaly, usage_json = model_policy.image_settlement(
             route, picture.usage, picture.reported_model)
-        model_spend.settle(
-            reservation_id, actual_microusd=actual, usage_json=usage_json,
-            resolved_model=model_policy.safe_reported_model(picture.reported_model),
-            anomaly=anomaly,
-        )
+        reported = model_policy.safe_reported_model(picture.reported_model)
     except Exception:
-        _settlement_fault.set()
-        try:
-            model_spend.mark_settlement_fault(reservation_id)
-        except Exception:
-            pass  # the durable unresolved reservation is checked after restart
-        _signal_stop("accounting_fault")
-        raise ModelControlStopped() from None
+        actual, anomaly, usage_json, reported = None, True, None, None
+    if picture.data is None and not anomaly:
+        actual = None  # billed or not, no picture came: release nothing
+    settle(actual, usage_json, reported, anomaly)
     if anomaly:
         _settlement_fault.set()
         _signal_stop("billing_anomaly")
         raise ModelControlStopped()
+    if picture.data is None:
+        raise MalformedProviderResponse()
     return picture.data
 
 

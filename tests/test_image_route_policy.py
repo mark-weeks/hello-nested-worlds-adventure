@@ -32,7 +32,25 @@ _RESERVED = 40_000
 _USAGE = {"input_tokens": 120, "output_tokens": 700, "total_tokens": 820,
           "input_tokens_details": {"text_tokens": 120, "image_tokens": 0}}
 _PRICED = 120 * 5 + 700 * 30
-_JPEG = b"\xff\xd8\xff\xe0" + b"fixture-picture"
+# A real 16x16 JPEG (a browser screenshot of a flat colour), so the structure check sees a whole file.
+_JPEG = base64.b64decode(
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEA"
+    "AAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRi"
+    "WFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAA"
+    "ADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABi"
+    "mQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKn"
+    "AAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMA"
+    "LgAgADIAMAAxADb/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62r"
+    "Z4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk"
+    "pKSkpKSkpKSkpKT/wAARCAAQABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAA"
+    "AAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAA//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AIADhf/Z"
+)
+
+
+def _jpeg(mark: int = 0) -> bytes:
+    """The fixture picture with a comment segment, so two pictures differ and both stay whole."""
+    return _JPEG[:2] + b"\xff\xfe\x00\x03" + bytes([mark]) + _JPEG[2:]
 _QUIET = {"url": None, "images": False, "error": server.handlers._IMAGE_QUIET_LINE}
 
 
@@ -78,7 +96,7 @@ def provider(monkeypatch):
         if isinstance(answer, Exception):
             raise answer
         # Each picture differs, as a provider's would.
-        return 200, (), answer if answer is not None else _reply(_JPEG + bytes([len(sent)]))
+        return 200, (), answer if answer is not None else _reply(_jpeg(len(sent)))
 
     transport.reply = None
     monkeypatch.setattr(openai_images, "urllib_transport", transport)
@@ -207,7 +225,7 @@ def test_a_permitted_image_is_one_priced_post_and_a_stored_picture(http, tmp_pat
     assert len(sent["prompt"]) > 40
     # The picture is on this server's disk and the call is settled at its usage.
     assert scene_image_api.stored(url)
-    assert (tmp_path / "scene-images" / url.rsplit("/", 1)[1]).read_bytes().startswith(_JPEG)
+    assert (tmp_path / "scene-images" / url.rsplit("/", 1)[1]).read_bytes() == _jpeg(1)
     assert _ledger() == [("settled", _PRICED, '{"input_tokens":120,"output_tokens":700}')]
     # The same place is then served from the cache without another call.
     assert http("/image", body={"node_name": place})[1] == {"url": url}
@@ -240,7 +258,7 @@ def test_a_stored_picture_is_served_and_no_other_name_is(http, tmp_path, monkeyp
 
     reply = _Reply()
     assert scene_image_api.handle(reply, url) is True
-    assert reply.status == 200 and reply.wfile.getvalue().startswith(_JPEG)
+    assert reply.status == 200 and reply.wfile.getvalue() == _jpeg(1)
     assert reply.headers["Content-Type"] == "image/jpeg" and reply.headers["secured"] == "yes"
     assert "immutable" in reply.headers["Cache-Control"]
     name = url.rsplit("/", 1)[1]
@@ -416,6 +434,7 @@ def test_a_dispatch_stop_holds_images_and_charges_nothing(http, tmp_path, monkey
     b'{"data": [{"b64_json": ""}]}',
     b'{"data": [{"b64_json": "!!!not-base64!!!"}]}',
     json.dumps({"data": [{"b64_json": base64.b64encode(b"\x89PNG not a jpeg").decode()}]}).encode(),
+    json.dumps({"data": [{"b64_json": base64.b64encode(_JPEG[:3]).decode()}]}).encode(),
     ProviderHTTPError(500),
     TimeoutError(),
 ])
@@ -447,6 +466,15 @@ def test_a_reply_without_usage_keeps_the_whole_reservation_and_the_picture(http,
     ({**_USAGE, "input_tokens_details": {"text_tokens": 100, "image_tokens": 20}}, _MODEL),
     ({**_USAGE, "output_tokens": -1}, _MODEL),
     ({**_USAGE, "output_tokens": 700.5}, _MODEL),
+    # Totals and breakdowns that contradict the priced counts release nothing.
+    ({"input_tokens": 120, "output_tokens": 0, "total_tokens": 820,
+      "output_tokens_details": {"image_tokens": 700}}, _MODEL),
+    ({**_USAGE, "total_tokens": 3500}, _MODEL),
+    ({**_USAGE, "total_tokens": "820"}, _MODEL),
+    ({**_USAGE, "input_tokens_details": {"text_tokens": 500, "image_tokens": 0}}, _MODEL),
+    ({**_USAGE, "output_tokens_details": {"image_tokens": 600, "text_tokens": 50}}, _MODEL),
+    ({**_USAGE, "output_tokens_details": "700"}, _MODEL),
+    ("120 in, 700 out", _MODEL),
     (_USAGE, "another-image-model"),
     (_USAGE, None),
 ])
@@ -466,11 +494,163 @@ def test_usage_or_a_model_outside_the_route_stops_dispatch(http, accounts, tmp_p
     assert len(provider.sent) == 1
 
 
+def test_usage_reported_beside_an_unreadable_picture_is_still_honoured(http, tmp_path, monkeypatch,
+                                                                      provider):
+    _activate(tmp_path, monkeypatch, _document({**_ROUTE, "participant_daily_calls": 2}))
+    first, second = _places()[:2]
+    # Consistent usage, no picture: nothing is released and nothing is stored.
+    provider.reply = _reply(picture=b"")
+    assert http("/image", body={"node_name": first})[1] == _QUIET
+    assert _ledger() == [("uncertain", _RESERVED, '{"input_tokens":120,"output_tokens":700}')]
+    assert model_dispatch.operator_status()["stopped"] is False
+    # An overrun reported beside an empty picture is charged and stops dispatch.
+    provider.reply = _reply(picture=b"", usage={"input_tokens": 120, "output_tokens": 2000})
+    assert http("/image", body={"node_name": second})[1] == _QUIET
+    assert _ledger()[1][:2] == ("anomaly", 120 * 5 + 2000 * 30)
+    assert model_dispatch.operator_status()["stopped"] is True
+    assert not any((tmp_path / "scene-images").glob("*.jpg"))
+
+
+def test_a_truncated_picture_leaves_the_cache_empty_so_the_scene_can_recover(http, tmp_path,
+                                                                             monkeypatch, provider):
+    _activate(tmp_path, monkeypatch, _document({**_ROUTE, "participant_daily_calls": 2}))
+    place = _places()[0]
+    provider.reply = _reply(picture=_JPEG[:3])
+    assert http("/image", body={"node_name": place})[1] == _QUIET
+    provider.reply = None
+    assert http("/image", body={"node_name": place})[1]["url"]
+
+
+def test_a_key_is_never_sent_to_a_base_other_than_the_one_checked(http, tmp_path, monkeypatch,
+                                                                  provider):
+    _activate(tmp_path, monkeypatch, _document({**_ROUTE, "participant_daily_calls": 2}))
+    first, second = _places()[:2]
+    monkeypatch.setenv(BASE_URL_ENV, "https://other.fixture.invalid/v1")
+    monkeypatch.setenv(API_KEY_ENV, "key-for-the-other-base")
+    assert http("/image", body={"node_name": first})[1] == _QUIET
+    assert provider.sent == [] and _ledger() == []
+    # A new key beside the same base is an ordinary rotation.
+    monkeypatch.setenv(BASE_URL_ENV, "https://api.fixture.invalid/v1")
+    assert http("/image", body={"node_name": second})[1]["url"]
+    assert dict(provider.sent[0][0].headers)["Authorization"] == "Bearer key-for-the-other-base"
+
+
+def test_a_spend_refusal_uses_up_no_call_another_player_needs(http, accounts, tmp_path,
+                                                              monkeypatch, provider):
+    # Two calls a day; one reservation is $0.04 and a player may spend $0.05.
+    _activate(tmp_path, monkeypatch,
+              _document({**_ROUTE, "participant_daily_calls": 2}, limits=("1.00", "0.05")))
+    first, second = _places()[:2]
+    assert http("/image", body={"node_name": first})[1]["url"]
+    # The same player cannot reserve a second picture: refused on money alone.
+    assert http("/image", body={"node_name": second})[1] == _QUIET
+    assert len(provider.sent) == 1
+    # The day's second call is still there for someone else.
+    assert http("/image", accounts[1], body={"node_name": second})[1]["url"]
+    assert len(provider.sent) == 2
+
+
+def test_a_call_refused_by_the_ceilings_leaves_no_money_counted(http, tmp_path, monkeypatch,
+                                                                provider):
+    _activate(tmp_path, monkeypatch)
+    first, second = _places()[:2]
+    assert http("/image", body={"node_name": first})[1]["url"]
+    assert http("/image", body={"node_name": second})[1] == _QUIET
+    assert _ledger() == [("settled", _PRICED, '{"input_tokens":120,"output_tokens":700}'),
+                         ("settled", 0, None)]
+
+
+def test_two_visitors_to_one_uncached_place_share_one_picture(http, accounts, tmp_path,
+                                                              monkeypatch, provider):
+    import threading
+    _activate(tmp_path, monkeypatch)
+    place = _places()[0]
+    entered, release = threading.Event(), threading.Event()
+    inner = openai_images.urllib_transport
+
+    def slow(request, max_bytes=None):
+        entered.set()
+        assert release.wait(10)
+        return inner(request, max_bytes)
+
+    monkeypatch.setattr(openai_images, "urllib_transport", slow)
+    answers = {}
+
+    def visit(key):
+        answers[key] = http("/image", key, body={"node_name": place})[1]
+
+    one = threading.Thread(target=visit, args=(accounts[0],))
+    one.start()
+    assert entered.wait(10)
+    two = threading.Thread(target=visit, args=(accounts[1],))
+    two.start()
+    two.join(0.5)  # the second visitor is waiting on the first, not paying
+    assert two.is_alive() and len(provider.sent) == 0
+    release.set()
+    one.join(10)
+    two.join(10)
+    assert answers[accounts[0]] == answers[accounts[1]] and answers[accounts[0]]["url"]
+    assert len(provider.sent) == 1 and len(_ledger()) == 1
+    assert len(list((tmp_path / "scene-images").glob("*.jpg"))) == 1
+    assert scene_image_api._making == {} and scene_image_api._waiting == {}
+
+
+def test_pictures_in_flight_hold_their_room_in_the_store(tmp_path, monkeypatch):
+    size = scene_image_api.MAX_PICTURE_BYTES
+    monkeypatch.setattr(scene_image_api, "STORE_LIMIT_BYTES", 2 * size - 1)
+    with scene_image_api.room() as first:
+        with scene_image_api.room() as second:
+            assert (first, second) == (True, False)
+        assert scene_image_api.has_room() is False
+    # Given back after a write or a failure alike.
+    assert scene_image_api.has_room() is True
+    with pytest.raises(RuntimeError):
+        with scene_image_api.room():
+            raise RuntimeError
+    assert scene_image_api._held_bytes == 0
+
+
+def test_a_file_that_vanishes_while_the_store_is_measured_does_not_zero_the_count(tmp_path,
+                                                                                 monkeypatch):
+    import os
+    root = tmp_path / "scene-images"
+    root.mkdir()
+    (root / "kept.jpg").write_bytes(b"x" * 1000)
+
+    class _Gone:
+        def is_file(self):
+            return True
+
+        def stat(self):
+            raise FileNotFoundError
+
+    real = os.scandir
+    monkeypatch.setattr(scene_image_api.os, "scandir", lambda path: [_Gone(), *real(path)])
+    assert scene_image_api._used() == 1000
+    monkeypatch.setattr(scene_image_api, "STORE_LIMIT_BYTES", scene_image_api.MAX_PICTURE_BYTES + 999)
+    assert scene_image_api.has_room() is False
+
+
 def test_the_reply_parser_reads_only_one_base64_jpeg():
     picture = openai_images.parse(_reply())
     assert picture.data == _JPEG and picture.reported_model == _MODEL
     assert picture.usage["output_tokens"] == 700
-    assert "fixture-picture" not in repr(picture)
+    assert "data" not in repr(picture)
+    # Billing evidence is read whether or not the picture can be.
+    broken = openai_images.parse(_reply(picture=_JPEG[:3]))
+    assert broken.data is None and broken.usage["output_tokens"] == 700
+    with pytest.raises(Exception):
+        openai_images.parse(b'{"data": []}')
+
+
+@pytest.mark.parametrize("data", [
+    _JPEG[:3], _JPEG[:-2], _JPEG[:200], _JPEG + b"\x00", b"\xff\xd8\xff\xd9",
+    b"\xff\xd8\xff\xda\x00\x02\x00\xff\xd9", b"", "text", None,
+], ids=["prefix", "no-end", "cut", "trailing", "empty-file", "scan-without-frame", "none-bytes",
+        "text", "none"])
+def test_a_picture_that_is_not_a_whole_jpeg_is_refused(data):
+    assert openai_images.complete_jpeg(data) is False
+    assert openai_images.complete_jpeg(_JPEG) and openai_images.complete_jpeg(_jpeg(7))
 
 
 def test_the_startup_line_names_an_image_only_policy_as_configured(tmp_path):
