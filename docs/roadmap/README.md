@@ -79,10 +79,12 @@ rehearsal without naming the harm it prevents at the project's scale.
   image generation is merged (#209) and off on the twin. Later deploys go
   through the Deploy staging workflow.
 - **Agent play tests, no human testers yet.** Claude, Codex and Grok Bot each
-  played the twin on 13 December, in two rounds. Their findings are fixed in
+  played the twin on 13 December, in two rounds. The two rounds led to fixes in
   #206, #207, #208 and #211. The round 2 reports found nothing that stops
-  play; two-player checks, a first-ever arrival and sound by ear were not
-  tested. The owner invites human testers after these fixes.
+  play. Some observations are left open, listed in the #211 entry of the
+  [changelog](../CHANGELOG.md) (a doubled intention row and the map's clipped
+  left edge at 1024 pixels among them); two-player checks, a first-ever
+  arrival and sound by ear were not tested. The owner invites human testers after these fixes.
 - **Dates.** The watch sessions of 8, 10 and 11 December and the 14 December
   read-out in O8 did not happen (L6). The owner sets new session dates; the
   read-out follows the last session, and the cohort start is set there. The
@@ -110,8 +112,10 @@ rehearsal without naming the harm it prevents at the project's scale.
     redactions, and `main.py speak` prints a reply only once it is recorded
     (#203); hosted play and speak say why they stop while moderation is off
     (#201); `main.py speak` into the hosted world needs a checked `--name`
-    and screens its line before recording (#197, #200); every shared line on a
-    hosted world is classified before it is published (C1, #196).
+    and screens its line before recording (#197, #200); on a hosted world every
+    shared line on Speak, agent voice, Ideas and a published profile is
+    classified before it is published, while chat, puzzle text, CLI speech and
+    registration names keep the local screen first (C1, #196).
   - *Providers and models:* a model policy can permit generated scene images
     through an OpenAI-compatible image endpoint, priced in the same dollar
     ledger and stored on the server, off by default (#209); an authenticated
