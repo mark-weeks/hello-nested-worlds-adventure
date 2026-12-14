@@ -10,6 +10,15 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+// The viewer's own status line carries the receipt's words, with the pending
+// tail kept current: its due time while it travels, or that it has settled.
+const shown = flavor => {
+  const tail = 'Consequences are pending.';
+  if (!flavor.endsWith(tail)) return flavor;
+  const head = flavor.slice(0, -tail.length).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`^${head}Consequences (are pending(, due [^.]+)?|have settled)\\.$`);
+};
+
 test.use({ viewport: { width: 1440, height: 1100 },extraHTTPHeaders:{"X-Beta-Key":"nw_"+"a".repeat(32)} });
 
 const python = process.env.ENFOLDED_PYTHON || "python";
@@ -281,13 +290,14 @@ for(const order of ['HTTP first','socket first']) {
         await expect(page.getByText(receipt.flavor,{exact:true})).toHaveCount(1);
         await expect.poll(()=>reads).toBe(1);releaseHttp();
       }
-      await expect(act.getByRole('status')).toHaveText(receipt.flavor);
+      await expect(act.getByRole('status')).toHaveText(shown(receipt.flavor));
       if(order==='HTTP first'){
         await expect.poll(()=>typeof releaseSocket).toBe('function');releaseSocket();
       }
       // Both the event feed and the player's own receipt have rendered: the
       // two asynchronous delivery paths have completed, with one node read.
-      await expect(page.getByText(receipt.flavor,{exact:true})).toHaveCount(2);
+      await expect(page.getByText(receipt.flavor,{exact:true})).toHaveCount(1);
+      await expect(act.getByRole('status')).toHaveText(shown(receipt.flavor));
       expect(reads).toBe(1);
     }finally {
       releaseHttp();await page.unrouteAll({behavior:'wait'}).catch(()=>{});
@@ -313,7 +323,7 @@ for(const route of ['/map','/app']) {
       // Bea has a control focused when Ada acts: the first record must still
       // appear, without taking her focus.
       const beaKindle=b.getByRole('button',{name:'Kindle',exact:true});await beaKindle.focus();
-      const own=await kindle(ada,a);await expect(a.getByRole('status')).toHaveText(own.flavor);
+      const own=await kindle(ada,a);await expect(a.getByRole('status')).toHaveText(shown(own.flavor));
       await expect(b.getByRole('status')).toHaveText('');
       // The other player's pending work is visible on demand, not a forced route,
       // while it is still pending: the row is shown before any consequence lands.
@@ -325,13 +335,13 @@ for(const route of ['/map','/app']) {
       await expect(adaRow.getByRole('button',{name:/^Observed/})).toHaveCount(0);
       expect((await(await request.get(server.url+'/node?node_name='+encodeURIComponent(galaxy.name))).json()).node.properties.star_density).toBe(418);
       const other=await kindle(bea,b);expect(other.id).not.toBe(own.id);
-      await expect(a.getByRole('status')).toHaveText(own.flavor);await expect(b.getByRole('status')).toHaveText(other.flavor);
+      await expect(a.getByRole('status')).toHaveText(shown(own.flavor));await expect(b.getByRole('status')).toHaveText(shown(other.flavor));
       await expect.poll(async()=> (await(await request.get(server.url+'/node?node_name='+encodeURIComponent(galaxy.name))).json()).node.properties.star_density,{timeout:25000}).toBe(459);
       for(const page of pages) {
         if(route==='/map')await expect(page.locator('#node-props')).toContainText('459');
         else {await page.getByText('Conditions here',{exact:true}).click();await expect(page.getByText('459',{exact:true}).first()).toBeVisible();}
       }
-      await expect(a.getByRole('status')).toHaveText(own.flavor);await expect(b.getByRole('status')).toHaveText(other.flavor);
+      await expect(a.getByRole('status')).toHaveText(shown(own.flavor));await expect(b.getByRole('status')).toHaveText(shown(other.flavor));
       expect(reads.every(r=>r.world===0 && r.node>=2 && r.node<8),JSON.stringify(reads)).toBe(true);
     }finally {for(const ctx of contexts)await ctx.close();await kill(server);await rm(directory,{recursive:true,force:true});}
   });

@@ -8,7 +8,7 @@
   class Navigation extends HTMLElement {
     constructor(){super();this.attachShadow({mode:'open'});this.trail=[];}
     set context(ctx){
-      const signature=JSON.stringify([ctx.seed,ctx.node.name,ctx.parent?.name,ctx.node.children?.map(n=>[n.name,n.level,n.properties?.locked,conditions(n)]),ctx.wrap,ctx.status,!!ctx.deepen,ctx.view,ctx.href]);
+      const signature=JSON.stringify([ctx.seed,ctx.node.name,ctx.parent?.name,ctx.node.children?.map(n=>[n.name,n.level,n.properties?.locked,n.sealed,conditions(n)]),ctx.wrap,ctx.status,!!ctx.deepen,ctx.view,ctx.href]);
       // Roster notices and refreshed callbacks must not replace a button between
       // pointerdown and click, or take focus from a player reading its label.
       if(signature===this.signature){this.ctx=ctx;return;}
@@ -49,7 +49,8 @@
         for(const child of node.children){
           const b=button('',child.name,()=>this.ctx.jump(child.name,child.address));
           b.append(el('small',child.level+' ↘'),el('strong',text(child.name)));
-          if(child.properties?.locked)b.append(el('small','Sealed · solve its puzzle to enter'));
+          if(child.sealed ?? child.properties?.locked)b.append(el('small','Sealed · solve its puzzle to enter'));
+          else if(child.properties?.locked)b.append(el('small','Seal open'));
           const cues=conditions(child);
           if(cues.length)b.append(el('small',cues.join(' · ')));
           children.append(b);

@@ -271,6 +271,7 @@ test("the original explorer says how to return without a key, opens from the inv
     await expect(page.locator("#node-description")).toHaveText(INVITE);
     await expect(page.locator("body")).not.toContainText(/forbidden/i);
     // No place can be chosen on an empty map, so asking to speak keeps the line.
+    await page.locator("#message").fill("Who keeps this place?");
     await page.locator("#btn-do-speak").click();
     await expect(page.locator("#status")).toHaveText(INVITE);
 
@@ -281,6 +282,7 @@ test("the original explorer says how to return without a key, opens from the inv
 
     await page.route(url => ["/speak", "/agent/voice"].includes(url.pathname),
       route => route.abort("failed"));
+    await page.locator("#message").fill("Who keeps this place?");
     await page.locator("#btn-do-speak").click();
     await expect(page.locator("#speak-response")).toHaveText(SPEAK_UNREACHED);
     await expect(page.locator("#status")).toHaveText(SPEAK_UNREACHED);
@@ -320,7 +322,8 @@ test("the original explorer keeps its line for a world it cannot draw, and for a
       await page.goto(server.url + "/map");
       await expect(page.locator("#status")).toHaveText(UNREACHED);
       await expect(page.locator("#node-description")).toHaveText(UNREACHED);
-      await page.locator("#btn-do-speak").click();
+      await page.locator("#message").fill("Who keeps this place?");
+    await page.locator("#btn-do-speak").click();
       await expect(page.locator("#status")).toHaveText(UNREACHED);
       await page.unroute(worldRead);
     }
@@ -333,6 +336,7 @@ test("the original explorer keeps its line for a world it cannot draw, and for a
     await page.click("#btn-advanced");
     await page.locator("#gen-btn").click();
     await expect(page.locator("#status")).toHaveText(REFUSED);
+    await page.locator("#message").fill("Who keeps this place?");
     await page.locator("#btn-do-speak").click();
     await expect(page.locator("#status")).toHaveText(REFUSED);
     expect(errors).toEqual([]);
@@ -406,7 +410,8 @@ test("the original explorer answers a refused or failed speech with authored lin
     for (const [line, bar] of [
       [REFUSED, REFUSED], [SPEAK_UNREACHED, SPEAK_UNREACHED], [PACE, "Ready"], [QUIET, "Ready"],
     ]) {
-      await page.locator("#btn-do-speak").click();
+      await page.locator("#message").fill("Who keeps this place?");
+    await page.locator("#btn-do-speak").click();
       await expect(box).toHaveText(line);
       await expect(status).toHaveText(bar);
     }

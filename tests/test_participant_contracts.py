@@ -173,6 +173,13 @@ def test_question_evidence_preserves_original_conditions_and_escapes_html(http):
     assert 'Conditions when this question opened' in html
     assert headers['Cache-Control'] == 'no-store'
     assert http('/puzzle/evidence?node_name=' + quote(root.name) + '&epoch=100')[0] == 404
+    # The same observations as data, for a client to show beside the question.
+    status, data, _headers = http('/puzzle/evidence?format=json&node_name=' + quote(root.name) + '&epoch=0')
+    assert status == 200 and data['epoch'] == 0 and data['prompt']
+    shown = {row['node']: row['properties'] for row in data['conditions']}
+    assert shown[root.name]['evidence_test'] == '<script>first()</script>'
+    assert 'later conditions' not in str(data)
+    assert http('/puzzle/evidence?format=json&node_name=' + quote(root.name) + '&epoch=100')[0] == 404
 
 
 def test_new_routes_enforce_canonical_world_before_any_parallel_history(http):
