@@ -291,3 +291,11 @@ def test_a_subdomain_address_on_the_provider_host_is_served(http, tmp_path, monk
 
     monkeypatch.setattr(server.handlers, "_direct_opener", _Opener)
     assert http("/image", body={"node_name": _places()[0]})[1] == {"url": "https://v3.fal.media/files/a.jpg"}
+
+
+def test_the_startup_line_names_an_image_only_policy_as_configured(tmp_path):
+    import server
+    image_only = model_policy.check_file(_write(tmp_path, _document()))
+    assert server._policy_banner(image_only) == "image route configured, text routes disabled"
+    closed = model_policy.check_file(_write(tmp_path, _document({"enabled": False})))
+    assert server._policy_banner(closed) == "all external routes disabled"

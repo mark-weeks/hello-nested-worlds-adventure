@@ -203,6 +203,15 @@ def _start_community_retention(*, interval_seconds: float = 60.0,
     return stopped, worker
 
 
+def _policy_banner(policy) -> str:
+    """What the startup line says of a policy. A paid image route counts as configured."""
+    if policy.enabled_routes:
+        return "configured"
+    if policy.images is not None:
+        return "image route configured, text routes disabled"
+    return "all external routes disabled"
+
+
 def run(host: str = "127.0.0.1", port: int = 8080) -> None:
     # Schema and configuration before any migration. A release that ships
     # the next migration and a bad seed or model id must exit with the
@@ -318,8 +327,7 @@ def run(host: str = "127.0.0.1", port: int = 8080) -> None:
         for line in model_banner():
             print(line)
     else:
-        status = "configured" if policy.enabled_routes else "all external routes disabled"
-        print(f"Model policy             →  {status}")
+        print(f"Model policy             →  {_policy_banner(policy)}")
     print(f"Multiplayer WebSocket   →  ws://localhost:{port}/ws")
     enabled = [name for name, configured in (("chat", community.chat_retention_mode is not None),
                                             ("reports", community.report_days is not None)) if configured]
