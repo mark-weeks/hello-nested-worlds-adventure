@@ -124,7 +124,8 @@ The endpoint must be `NESTED_WORLDS_OPENAI_COMPATIBLE_BASE_URL` followed by
 mismatch. `size` is `1024x1024`, `1536x1024` or `1024x1536` and `quality` is
 `low`, `medium` or `high`: both are fixed by the policy, never chosen per
 request. `resolved_models` lists every model name the provider may report for
-`model` (the alias and any dated snapshot). Prices are decimal strings copied
+`model` (the alias and any dated snapshot); a reply that names no model is
+priced as the one requested. Prices are decimal strings copied
 from the provider's price list. An enabled image route requires `limits` and
 `ledger_retention_days` like any text route, and shares those limits with text.
 
@@ -167,7 +168,15 @@ data and is not listed anywhere. A place's stored picture is served without a
 further call until its material state changes. The store refuses new pictures
 past 256 MiB, before a call is paid for. The files are not in the database
 backup: after a restore, or if a file is removed, the place shows its drawn
-scene and the next request makes the picture again.
+scene and the next request makes the picture again. Nothing prunes the store:
+a place gets a new file each time its material state changes. When the log
+says the picture store is at its limit, delete files in `scene-images/` (oldest
+first, and any `.part` leftovers); every picture still wanted is made again on
+its next request, at cost.
+
+Treat the first picture after enabling the route as the check of what no test
+here can show: that the provider accepts the request, what usage it reports
+(read the `images` row in the ledger), and which model name it returns.
 
 Any enabled route, the image route included, requires `limits` with decimal-string `global_daily_usd` and
 `participant_daily_usd` (at most six fractional places), and integer

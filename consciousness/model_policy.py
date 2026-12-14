@@ -521,11 +521,13 @@ def image_settlement(route: ImageRoute, usage: object,
     Missing usage prices nothing, so the full reservation stays. Malformed or
     self-contradicting usage also keeps the full reservation and is an
     anomaly: a reservation is only reduced on evidence that agrees with
-    itself. Usage past a declared bound or a model the route does not name is
-    an anomaly charged at no less than the reservation. An anomaly stops
+    itself. Usage past a declared bound, or a reported model the route does not
+    name, is an anomaly charged at no less than the reservation. An anomaly stops
     dispatch for the operator to read.
     """
-    anomaly = reported_model not in route.resolved_models
+    # The provider documents the reply's model as optional. A reply that names
+    # none is priced as the model requested; one that names another is not.
+    anomaly = reported_model is not None and reported_model not in route.resolved_models
     if usage is None:
         return None, anomaly, None
     if not isinstance(usage, dict):

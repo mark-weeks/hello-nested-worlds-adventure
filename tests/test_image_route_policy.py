@@ -476,7 +476,7 @@ def test_a_reply_without_usage_keeps_the_whole_reservation_and_the_picture(http,
     ({**_USAGE, "output_tokens_details": "700"}, _MODEL),
     ("120 in, 700 out", _MODEL),
     (_USAGE, "another-image-model"),
-    (_USAGE, None),
+    (_USAGE, 7),
 ])
 def test_usage_or_a_model_outside_the_route_stops_dispatch(http, accounts, tmp_path, monkeypatch,
                                                            provider, usage, model):
@@ -492,6 +492,17 @@ def test_usage_or_a_model_outside_the_route_stops_dispatch(http, accounts, tmp_p
     provider.reply = None
     assert http("/image", accounts[1], body={"node_name": second})[1] == _QUIET
     assert len(provider.sent) == 1
+
+
+def test_a_reply_that_names_no_model_is_priced_as_the_model_requested(http, tmp_path, monkeypatch,
+                                                                      provider):
+    _activate(tmp_path, monkeypatch)
+    reply = json.loads(_reply())
+    del reply["model"]
+    provider.reply = json.dumps(reply).encode()
+    assert http("/image", body={"node_name": _places()[0]})[1]["url"]
+    assert _ledger() == [("settled", _PRICED, '{"input_tokens":120,"output_tokens":700}')]
+    assert model_dispatch.operator_status()["stopped"] is False
 
 
 def test_usage_reported_beside_an_unreadable_picture_is_still_honoured(http, tmp_path, monkeypatch,
