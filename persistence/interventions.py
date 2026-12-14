@@ -301,11 +301,11 @@ def recent(seed, name, participant=None):
         # viewer's own come before other travelers', newest first.
         rows = conn.execute('''SELECT id,node_name,performer,plan,source_event_id,pending FROM (
                 SELECT i.id,i.node_name,i.performer,i.plan,i.source_event_id,i.rowid AS position,
-                    (i.participant_id IS ?) AS mine,
+                    (? IS NOT NULL AND i.participant_id = ?) AS mine,
                     (SELECT COUNT(*) FROM intervention_work w WHERE w.intervention_id=i.id AND w.status='pending') AS pending
                 FROM interventions i WHERE i.world_seed=? AND (i.node_name=? OR i.participant_id=? OR
                 EXISTS(SELECT 1 FROM intervention_work w WHERE w.intervention_id=i.id AND w.node_name=? AND w.status='completed')))
-            ORDER BY (pending>0) DESC, mine DESC, position DESC LIMIT 8''', (participant, seed, name, participant, name)).fetchall()
+            ORDER BY (pending>0) DESC, mine DESC, position DESC LIMIT 8''', (participant, participant, seed, name, participant, name)).fetchall()
         result = []
         now = _now()
         for ident, origin, performer, plan, event, pending in rows:

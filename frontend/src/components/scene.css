@@ -13,6 +13,7 @@
 .world-panel .prop { display:flex;justify-content:space-between;gap:16px;padding:6px 0;font-size:.875rem; }
 .world-panel .prop > :last-child { text-align:right;overflow-wrap:anywhere;max-width:62%; }
 .world-panel .feed { max-height:18rem;overflow:auto; }
+.world-panel .chat-log { overflow-wrap:anywhere;min-width:0; }
 .world-panel .feed p { margin:12px 0; }
 .world-panel .traveler { display:flex;justify-content:space-between;gap:12px;width:100%;margin:8px 0; }
 .world-panel .traveler span { overflow-wrap:anywhere; }

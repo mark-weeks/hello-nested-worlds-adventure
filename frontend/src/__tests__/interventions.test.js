@@ -106,6 +106,24 @@ describe("outcome polling", () => {
     expect(c.request).toHaveBeenCalledTimes(3);
   });
 
+  it("restores the viewer's receipt after a failed poll and says when it has settled", async () => {
+    vi.useFakeTimers();
+    const receipt = "Ada attempts Kindle. Consequences are pending.";
+    const { c } = composer([
+      { participant: "p", recent: [{ id: "i1", pending: 1, lands_in: 300 }] },
+      Object.assign(new Error("The world keeps its own pace."), {status:429}),
+      { participant: "p", recent: [{ id: "i1", pending: 0, lands_in: null }] },
+    ]);
+    c.own = "i1"; c.receipt = receipt; c.message = receipt;
+    await c.load();
+    expect(c.statusText()).toBe("Ada attempts Kindle. Consequences are pending, due in about 5 minutes.");
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(c.statusText()).toBe("The world keeps its own pace.");
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(c.request).toHaveBeenCalledTimes(3);
+    expect(c.statusText()).toBe("Ada attempts Kindle. Consequences have settled.");
+  });
+
   it("does not poll without pending arrivals and stops once the element is gone", async () => {
     vi.useFakeTimers();
     const idle = composer([{ participant: "p", recent: [{ pending: 0 }] }, new Error("unreachable")]);

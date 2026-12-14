@@ -196,6 +196,26 @@ for (const route of ['/app', '/map']) {
 }
 
 for (const route of ['/app', '/map']) {
+  test(`${route}: a passage redraws when only its seal state changes`, async ({page}) => {
+    const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
+    const server = await serveUX();
+    try {
+      await enterUX(page, server, route, samples[0].before.name);
+      const room = page.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/});
+      await expect(room).toContainText('Sealed · solve its puzzle to enter');
+      // What a refreshed room hands the passages after a solve: the same
+      // place, with nothing changed but the served seal state.
+      await page.evaluate(() => {
+        const nav = document.querySelector('enfolded-navigation'), ctx = nav.ctx;
+        nav.context = {...ctx, node: {...ctx.node, children: ctx.node.children.map(
+          child => /^Mossbound Orchard Alcove/.test(child.name) ? {...child, sealed: false} : child)}};
+      });
+      await expect(room).toContainText('Seal open');
+    } finally {
+      await server.close();
+    }
+  });
+
   test(`${route}: a lock shows the conditions it opened with beside the question, with no keyed link`, async ({page}) => {
     const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
     const keeper = samples[0].before.name;

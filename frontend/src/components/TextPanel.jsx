@@ -5,12 +5,12 @@ import Wayback from "./Wayback.jsx";
 import { causalFeedLine, displayName, nodeAddress } from "../names.js";
 import { restoreChatInput } from "../chatDraft.js";
 
-export default function TextPanel({ node, players, blocks = [], participantId, onBlock, blockBusy, blockStatus, onReport, community, agents = {}, connected, events, seed, depth, playerName, onChat, chatRestore, onJump, onSolved, onNodeChanged, onEnsurePosition, soundOn, onToggleSound, onWaybackListen, scoreVolume, onScoreVolume, sealed = null, speakTo = null, onSpeakWith, met = [] }) {
+export default function TextPanel({ node, players, blocks = [], participantId, onBlock, blockBusy, blockStatus, onReport, community, agents = {}, connected, events, seed, depth, playerName, onChat, chatRestore, onJump, onSolved, onNodeChanged, onEnsurePosition, soundOn, onToggleSound, onWaybackListen, scoreVolume, onScoreVolume, sealed = null, speakTo = null, onSpeakWith, met = [], chatLines: recentChat = [] }) {
   const [chatInput, setChatInput] = useState("");
   const [chronicleOpen, setChronicleOpen] = useState(false);
   const [waybackOpen, setWaybackOpen] = useState(false);
   const agentsHere = Object.entries(agents).filter(([, a]) => a.node === node.name).map(([name, a]) => ({ name, persona: a.persona }));
-  const chatLines = events.filter(ev=>ev.type==='chat' || ev.chatReply).slice(0,5).reverse();
+  const chatLines = [...recentChat].reverse();
   const chatAccessibility = globalThis.EnfoldedReporting.chatAccessibility(community);
   // A held or declined line comes back only into an empty input.
   useEffect(() => chatRestore?.attach(

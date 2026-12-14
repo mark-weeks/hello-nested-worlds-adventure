@@ -127,6 +127,8 @@ export default function App() {
     try { const saved = JSON.parse(localStorage.getItem("nw_met_travelers")); return Array.isArray(saved) ? saved.filter(m => typeof m?.name === "string").slice(0, 8) : []; }
     catch { return []; }
   });
+  // Hidden until the viewer's blocks are known, so a blocked traveler never shows.
+  const [blocksKnown, setBlocksKnown] = useState(false);
   useEffect(() => {
     setMet(prior => {
       const next = rememberTravelers(prior, agents);
@@ -159,8 +161,13 @@ export default function App() {
   // A feed row keeps one identity for its lifetime: its controls must not
   // become another traveler's when a newer event arrives above it.
   const eventIds = useRef(0);
+  // The last chat lines and replies, kept apart from the capped feed so
+  // unrelated events cannot push them out from beside the chat box.
+  const [chatLines, setChatLines] = useState([]);
   const pushEvent = useCallback((evt) => {
-    setEvents(ev => [{ ...evt, id: ++eventIds.current }, ...ev].slice(0, MAX_EVENTS));
+    const row = { ...evt, id: ++eventIds.current };
+    setEvents(ev => [row, ...ev].slice(0, MAX_EVENTS));
+    if (evt.type === "chat" || evt.chatReply) setChatLines(lines => [row, ...lines].slice(0, 5));
   }, []);
 
   function applyBlocks(list) {
@@ -170,6 +177,16 @@ export default function App() {
     setPlayers(roster => roster.filter(p => !blockIds.current.has(p.participant_id)));
     setAgents(roster => Object.fromEntries(Object.entries(roster).filter(([, a]) => !blockIds.current.has(a.participant_id))));
     setEvents(feed => globalThis.EnfoldedClient.withoutBlockedLiveEvents(feed, list));
+    setChatLines(lines => globalThis.EnfoldedClient.withoutBlockedLiveEvents(lines, list));
+    // Handles are minted per server process, so a remembered traveler is
+    // matched to a block by name; a blocked one is forgotten.
+    setBlocksKnown(true);
+    setMet(prior => {
+      const next = prior.filter(m => !list.some(b => b.name === m.name));
+      if (next.length === prior.length) return prior;
+      try { localStorage.setItem("nw_met_travelers", JSON.stringify(next)); } catch { /* memory only */ }
+      return next;
+    });
     setTransients(effects => globalThis.EnfoldedClient.withoutBlockedLiveEvents(effects, list));
   }
 
@@ -348,6 +365,11 @@ export default function App() {
       // the current navigation path, including when a response arrives late.
       const cached = findNodeByName(worldRootRef.current, name);
       if (cached) Object.assign(cached, node);
+      // The gate's own answer, not a broadcast, says the seal has opened.
+      if (node.sealed === false) setSealNotice(notice => notice?.room === name ? { ...notice, opened: true } : notice);
+      // A room refreshed from its parent (a seal opening) redraws its passage.
+      setNodeStack(stack => stack.at(-1)?.children?.some(c => c.name === name)
+        ? [...stack.slice(0, -1), { ...stack.at(-1), children: stack.at(-1).children.map(c => c.name === name ? { ...c, ...node } : c) }] : stack);
       refreshed.current.set(name, { order: ++refreshSerial.current, node });
       setNodeStack(stack => stack.at(-1)?.name === name
         ? [...stack.slice(0, -1), { ...stack.at(-1), ...node }] : stack);
@@ -375,6 +397,12 @@ export default function App() {
       const previousViewer = liveViewerId.current;
       const viewer = msg.participant_id || null;
       setEvents(feed => globalThis.EnfoldedClient.liveEventsAfterWelcome(feed, previousViewer, viewer));
+      setChatLines(lines => globalThis.EnfoldedClient.liveEventsAfterWelcome(lines, previousViewer, viewer));
+      // Another viewer in this tab does not inherit the travelers the last one met.
+      if (previousViewer && viewer && previousViewer !== viewer) {
+        setMet([]);
+        try { localStorage.removeItem("nw_met_travelers"); } catch { /* memory only */ }
+      }
       setTransients(effects => globalThis.EnfoldedClient.liveEventsAfterWelcome(effects, previousViewer, viewer));
       liveViewerId.current = viewer;
       mySessionId.current = msg.session_id;
@@ -471,7 +499,9 @@ export default function App() {
                   text: msg.entangled_with
                     ? `⇄ ${displayName(msg.node)} resolves — entangled with ${displayName(msg.entangled_with)}`
                     : `Puzzle solved: ${msg.puzzle} @ ${displayName(msg.node)}${by}` });
-      setSealNotice(notice => notice?.room === msg.node ? { ...notice, opened: true } : notice);
+      // Only the gate says a seal opened: an agent's or an entangled
+      // resolution opens no door, so the served state is read again.
+      if (msg.node !== currentNodeName) refreshCurrentNode(msg.node);
       if (msg.node === currentNodeName) {
         pushTransient({ kind: "solve", duration: 2000 });
         refreshCurrentNode();
@@ -873,7 +903,8 @@ export default function App() {
         sealed={sealNotice?.room === currentNode.name ? sealNotice : null}
         speakTo={speakTo?.node === currentNode.name ? speakTo : null}
         onSpeakWith={speakWith}
-        met={met.filter(m => !agents[m.name] && !blocks.some(b => b.id === m.participant_id))}
+        met={blocksKnown ? met.filter(m => !agents[m.name] && !blocks.some(b => b.name === m.name)) : []}
+        chatLines={chatLines}
       />
     </main>
   );

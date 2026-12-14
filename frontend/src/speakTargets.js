@@ -22,7 +22,7 @@ export function speakTargets(agentsHere, traces, requested, met = []) {
 export function rememberTravelers(met, agents) {
   const walking = Object.values(agents || {}).filter(a => a?.name);
   if (!walking.every(a => met.some(m => m.name === a.name && m.persona === (a.persona || ""))) ) {
-    const fresh = walking.map(a => ({ name: a.name, persona: a.persona || "", participant_id: a.participant_id || null }));
+    const fresh = walking.map(a => ({ name: a.name, persona: a.persona || "" }));
     return [...fresh, ...met.filter(m => !fresh.some(f => f.name === m.name))].slice(0, 8);
   }
   return met;

@@ -20,7 +20,7 @@ class InterventionComposer extends HTMLElement {
     const revised = this.revision !== value.node.senses?.revision;
     this.ctx = value;
     if (changed) {
-      this.generation++; this.busy=false; this.data = null; this.submission = null; this.pending = null; this.own = null; this.message = ''; this.steps = []; this.compose = false; this.intention = ''; this.intentionOpen = false; this.restored = false;
+      this.generation++; this.busy=false; this.data = null; this.submission = null; this.pending = null; this.own = null; this.receipt = ''; this.message = ''; this.steps = []; this.compose = false; this.intention = ''; this.intentionOpen = false; this.restored = false;
       this.render(); this.load();
     } else if (revised) this.load();
     this.renderPending();
@@ -79,7 +79,8 @@ class InterventionComposer extends HTMLElement {
       const observed = recent => JSON.stringify((recent || []).map(r=>[r.event_id,(r.arrivals || []).map(a=>a.event_id)]));
       const priorObserved = observed(this.data?.recent);
       this.data = data;
-      if (fromPoll && this.message && this.message === this.pollError) this.message = '';
+      // A failed poll may have covered the viewer's receipt; a good read restores it.
+      if (fromPoll && this.message && this.message === this.pollError) this.message = this.own ? this.receipt : '';
       this.storageKey = `nw_arrangement:${data.participant}:${this.ctx.seed}:${this.ctx.node.name}`;
       if (!this.restored) {
         this.restored = true;
@@ -155,7 +156,7 @@ class InterventionComposer extends HTMLElement {
       if(generation!==this.generation) return;
       this.pending=null; this.submission=null; this.message=result.flavor || result.response;
       if(result.accepted) {
-        this.own=result.phase==='pending' ? result.id : null;
+        this.own=result.phase==='pending' ? result.id : null; this.receipt=this.own ? this.message : '';
         this.steps=[]; this.compose=false; this.intention='';
         ctx.changed?.(result); await this.load();
       } else { this.intentionOpen=true; this.message=InterventionComposer.withOffers(this.message,this.data?.choices); }

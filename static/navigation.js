@@ -8,7 +8,7 @@
   class Navigation extends HTMLElement {
     constructor(){super();this.attachShadow({mode:'open'});this.trail=[];}
     set context(ctx){
-      const signature=JSON.stringify([ctx.seed,ctx.node.name,ctx.parent?.name,ctx.node.children?.map(n=>[n.name,n.level,n.properties?.locked,conditions(n)]),ctx.wrap,ctx.status,!!ctx.deepen,ctx.view,ctx.href]);
+      const signature=JSON.stringify([ctx.seed,ctx.node.name,ctx.parent?.name,ctx.node.children?.map(n=>[n.name,n.level,n.properties?.locked,n.sealed,conditions(n)]),ctx.wrap,ctx.status,!!ctx.deepen,ctx.view,ctx.href]);
       // Roster notices and refreshed callbacks must not replace a button between
       // pointerdown and click, or take focus from a player reading its label.
       if(signature===this.signature){this.ctx=ctx;return;}

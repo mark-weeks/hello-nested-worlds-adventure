@@ -613,6 +613,20 @@ const refreshActNode = createNodeRefresher(async (seed, name) => {
   }
 });
 
+// A solve may open a seal; only the gate says so. Read the room again and
+// redraw it, or the parent whose passage names it.
+async function refreshSeal(name) {
+  try {
+    const response = await fetch(withKey(`/node?seed=${worldParams.seed}&node_name=${encodeURIComponent(name)}`));
+    if (!response.ok) return;
+    const node = (await response.json()).node;
+    const cached = Object.values(nodesByAddress).find(n => n.name === name);
+    if (!node || !cached) return;
+    Object.assign(cached, node); // /node has no topology to replace.
+    if (selected && (selected === cached || selected.children?.includes(cached))) selectNode(selected, { refresh: true, announce: false });
+  } catch (_) { /* The next world read carries the seal state. */ }
+}
+
 function refreshPendingAct(name, notice) {
   // Notifications refresh shared state, never the player's own response.
   return refreshActNode(worldParams.seed, name, notice)
@@ -1532,6 +1546,7 @@ function handleWsMsg(msg) {
       break;
     case 'puzzle_solved': {
       clearSealNotice(msg.node);
+      refreshSeal(msg.node);
       const others = (msg.contributors || []).filter(c => c !== msg.solver);
       const credit = others.length ? ` (with ${others.join(', ')})` : '';
       const by = msg.solver ? ` by ${msg.solver}${credit}` : '';
