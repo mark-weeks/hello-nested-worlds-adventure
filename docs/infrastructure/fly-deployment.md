@@ -55,7 +55,7 @@ SQLite store on the persistent volume, for the server and for operator
 sessions alike (see [Operator sessions and the database](#operator-sessions-and-the-database)).
 
 ```dockerfile
-# --- Stage 1: build the React + PixiJS frontend ---
+# --- Stage 1: build the React frontend (served at / and /app) ---
 FROM node:20-slim AS frontend
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./frontend/

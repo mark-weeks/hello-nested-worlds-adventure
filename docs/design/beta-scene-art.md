@@ -35,6 +35,13 @@ Inspected at local implementation `df4fe5c`:
   requests `/image` on arrival and sensory revision, with a local canvas scene
   available while imagery is unavailable. Late responses cannot replace the next
   place's scene. The local review server currently disables paid image calls.
+- Since #209 a hosted world generates pictures only through the model policy's
+  `images` route (an OpenAI-compatible image endpoint, off by default, stored
+  as files beside the database); see
+  [the image route](../development/model-policy.md#the-image-route). When no
+  painted background is available the scene draws each scale's own form (#207).
+  The rest of this list describes the older path, which a local world without
+  a policy still uses.
 - `/image` resolves canonical node state, checks its cache, then synchronously
   calls `fal-ai/fast-sdxl` with a structured text prompt when configured and within
   its call budget. It stores a provider URL in SQLite. Its current cache key is a

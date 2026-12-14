@@ -1,5 +1,0 @@
-Section: Fixed
-
-- **The browser test of a passage redrawing on a seal change no longer fails by a race in `/app`** (`frontend/e2e/map-seal.spec.js`). Seen in CI on #209, which changes no client file: `/app: a passage redraws when only its seal state changes` failed in one of two runs on the same commit, the label staying "Sealed · solve its puzzle to enter" for the whole wait. Read from the test: it handed the passages element a new context once from the page, and a React render still settling from arrival could hand the element its earlier context back afterwards. The hand-over is now repeated until the label follows it (`toPass`, ten seconds), so a late render cannot undo it; a passage that never redraws on this change still fails. No product code changes.
-  **Verified:** the test run 20 times in each client (40 runs) passed locally, where the cause could not be made to appear on demand; `./scripts/check.sh` result is recorded in the pull request. Not verified: that the race is the only cause, since the failing CI run kept no trace of the render order.
-  **Irreversibility check:** none — a test file only.

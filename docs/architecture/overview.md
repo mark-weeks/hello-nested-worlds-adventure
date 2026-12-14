@@ -1,6 +1,7 @@
 # Architecture Overview
 
-*Refreshed against `main` at #109 (2026-10-03). The system map is unchanged;
+*Refreshed against `main` at #109 (2026-10-03); the server sub-API list was
+brought up to #211 on 2026-12-14. The system map is unchanged;
 the component notes name the modules that exist today. The README's
 "Current State" matrix carries the measured claims; this page says where the
 code lives.*
@@ -108,7 +109,7 @@ SQLite-backed store, WAL mode, 31 additive migrations (`persistence/migrations/`
 ### `server/` — API Layer
 Threaded `http.server` with REST + WebSocket (HTTP/1.1 handshake), security headers (CSP, X-Frame-Options, …), POST/frame size caps. `/speak`, `/image`, `/agent/voice`, `/wayback`, `/node` and every write route resolve node identity server-side against the canonical world; every path sits behind `server.guard.world_seed` (ADR-007).
 - **`handlers.py`** — HTTP dispatch and endpoint orchestration (the routing extraction into the sub-API pattern below is a standing commitment)
-- **Sub-APIs:** `intervention_api.py` (`/interventions`, `/interventions/commit`), `participant_api.py` (`/me`, `/profile`, `/profile/save`, `/profile/home`, `/journal/data`, `/journal/note`), `situation_api.py` (`/situation`, `/situation/discover`, `/situation/choose`, `/situation/follow-up` — legacy continuity: `/situation/choose` refuses new choices while retaining existing receipts, #109), `ideas_api.py` (`/ideas/list`, `/ideas/detail`, `/ideas/search`, `/ideas/submit`, `/ideas/vote`, `/ideas/withdraw`), `idea_promotion.py` (operator publication with durable intent)
+- **Sub-APIs:** `intervention_api.py` (`/interventions`, `/interventions/commit`), `participant_api.py` (`/me`, `/profile`, `/profile/save`, `/profile/home`, `/journal/data`, `/journal/note`), `situation_api.py` (`/situation`, `/situation/discover`, `/situation/choose`, `/situation/follow-up` — legacy continuity: `/situation/choose` refuses new choices while retaining existing receipts, #109), `ideas_api.py` (`/ideas/list`, `/ideas/detail`, `/ideas/search`, `/ideas/submit`, `/ideas/vote`, `/ideas/withdraw`), `idea_promotion.py` (operator publication with durable intent), `community_api.py` (`/community`, `/reports`: the community policy as served and private reports, ADR-040), `scene_image_api.py` (generated scene pictures under the model policy's `images` route, stored as files and served at `/media/generated/`, #209)
 - **Temporary-world participation:** `participation.py` serves public `/participation` notice metadata and active-credential acknowledgements. With explicit `NESTED_WORLDS_TEST_WORLD=1`, HTTP dispatch and the WebSocket credential sweep require acceptance of the current complete notice. The shared browser entry gate handles both clients, including deployments that restart existing sockets. The mode is disabled by default and selects no production retention policy.
 - **`guard.py`** — the invite gate, canonical-seed boundary, rate limiters, cost caps, kill switches; **`moderation.py`** — the two-tier input screen; shared text fails closed when it cannot be judged (ADR-004 §2); **`observability.py`** — JSON access log and Sentry
 - **`heartbeat.py`** — the world runs unattended: a daemon loop sends the roster on paced traversals (FSM-driven, zero API spend) and a pump drains the four durable queues (staged causal hops, matured verbs, situation consequences, expressive work)
