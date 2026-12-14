@@ -56,6 +56,29 @@ class Route:
 
 
 @dataclass(frozen=True)
+class ImageRoute:
+    """Permission for the one controlled image transport.
+
+    The provider reports token usage for a picture, so each call reserves
+    and settles in the same USD ledger as the text routes. The two daily
+    call ceilings are a second bound; they only lower the operator's image
+    caps. Size, quality and model are fixed here, not chosen per request.
+    """
+    adapter: str
+    endpoint: str = field(repr=False)
+    model: str
+    resolved_models: tuple[str, ...]
+    size: str
+    quality: str
+    max_input_tokens: int
+    max_output_tokens: int
+    timeout_seconds: Decimal
+    prices: Mapping[str, Decimal]
+    daily_calls: int
+    participant_daily_calls: int
+
+
+@dataclass(frozen=True)
 class Policy:
     policy_id: str
     routes: Mapping[str, Route]
@@ -63,6 +86,7 @@ class Policy:
     participant_limit_microusd: int = 0
     retention_days: int = 0
     snapshot_json: str = field(default="", repr=False)
+    images: ImageRoute | None = None
 
     @property
     def enabled_routes(self) -> tuple[str, ...]:
@@ -164,7 +188,7 @@ def _dollars(value: object) -> int:
     return int(scaled)
 
 
-def _endpoint(value: object) -> str:
+def _endpoint(value: object, suffix: str = "/chat/completions") -> str:
     if (not isinstance(value, str) or not value.isascii() or len(value) > 2000
             or any(ord(c) <= 32 or ord(c) == 127 for c in value) or "\\" in value):
         raise ModelPolicyError()
@@ -174,7 +198,7 @@ def _endpoint(value: object) -> str:
         if (parsed.scheme != "https" or not parsed.hostname
                 or parsed.username is not None or parsed.password is not None
                 or parsed.query or parsed.fragment or "?" in value or "#" in value
-                or port == 0 or not parsed.path.endswith("/chat/completions")
+                or port == 0 or not parsed.path.endswith(suffix)
                 or not re.fullmatch(r"/[A-Za-z0-9/._~-]+", parsed.path)
                 or any(part in {".", ".."} for part in parsed.path.split("/"))):
             raise ModelPolicyError()
@@ -190,6 +214,52 @@ def _unique_pairs(pairs):
             raise ModelPolicyError()
         result[key] = value
     return result
+
+
+# The only controlled image transport this build implements: the image
+# generation endpoint of the configured OpenAI-compatible base. A policy names
+# the adapter exactly; the endpoint is matched to the configured base at startup.
+IMAGE_ADAPTER = "openai_images"
+IMAGE_ENDPOINT_SUFFIX = "/images/generations"
+IMAGE_SIZES = ("1024x1024", "1536x1024", "1024x1536")
+IMAGE_QUALITIES = ("low", "medium", "high")
+_IMAGE_PRICE_KEYS = frozenset({"text_input_per_million_usd", "image_output_per_million_usd"})
+_MAX_IMAGE_CALLS = 100_000
+
+
+def _image_route(data: object) -> ImageRoute | None:
+    if isinstance(data, dict) and set(data) == {"enabled"} and data["enabled"] is False:
+        return None
+    data = _keys(data, {"enabled", "adapter", "endpoint", "model", "resolved_models",
+                        "size", "quality", "max_input_tokens", "max_output_tokens",
+                        "timeout_seconds", "prices", "daily_calls",
+                        "participant_daily_calls", "data_use_note", "approval_reference"})
+    if (data["enabled"] is not True or data["adapter"] != IMAGE_ADAPTER
+            or data["size"] not in IMAGE_SIZES or data["quality"] not in IMAGE_QUALITIES):
+        raise ModelPolicyError()
+    model = _model_id(data["model"])
+    resolved = data["resolved_models"]
+    if not isinstance(resolved, list) or not resolved or len(resolved) > 32:
+        raise ModelPolicyError()
+    resolved = tuple(_model_id(x) for x in resolved)
+    if len(resolved) != len(set(resolved)):
+        raise ModelPolicyError()
+    daily = _integer(data["daily_calls"])
+    participant = _integer(data["participant_daily_calls"])
+    if daily > _MAX_IMAGE_CALLS or participant > daily:
+        raise ModelPolicyError()
+    for key in ("data_use_note", "approval_reference"):
+        _reference(data[key])
+    raw_prices = _keys(data["prices"], _IMAGE_PRICE_KEYS)
+    prices = MappingProxyType({key: _decimal(raw_prices[key], positive=True)
+                               for key in _IMAGE_PRICE_KEYS})
+    route = ImageRoute(IMAGE_ADAPTER, _endpoint(data["endpoint"], IMAGE_ENDPOINT_SUFFIX),
+                       model, resolved, data["size"], data["quality"],
+                       _integer(data["max_input_tokens"]), _integer(data["max_output_tokens"]),
+                       _decimal(data["timeout_seconds"], positive=True), prices, daily, participant)
+    if route.timeout_seconds > Decimal("3600") or reserve_image_microusd(route) < 1:
+        raise ModelPolicyError()
+    return route
 
 
 def _route(task: str, data: object) -> Route | None:
@@ -256,13 +326,14 @@ def check_file(path: str | Path) -> Policy:
             raise ModelPolicyError()
         route_data = _keys(data["routes"], set(_TASKS))
         routes = {}
-        for task in _TASKS:
+        for task in runtime.TASKS:
             route = _route(task, route_data[task])
             if route is not None:
                 routes[task] = route
+        images = _image_route(route_data["images"])
         limits = (0, 0)
         retention = 0
-        if routes or "limits" in data:
+        if routes or images is not None or "limits" in data:
             values = _keys(data.get("limits"), {"global_daily_usd", "participant_daily_usd"})
             limits = (_dollars(values["global_daily_usd"]), _dollars(values["participant_daily_usd"]))
             retention = _integer(data.get("ledger_retention_days"), minimum=2)
@@ -274,7 +345,7 @@ def check_file(path: str | Path) -> Policy:
         if len(snapshot) > MAX_POLICY_JSON_CHARS:
             raise ModelPolicyError()
         return Policy(_identifier(data["policy_id"]), MappingProxyType(routes), *limits,
-                      retention, snapshot)
+                      retention, snapshot, images)
     except ModelPolicyError:
         raise
     except (OSError, UnicodeError, ValueError, TypeError, RecursionError, OverflowError):
@@ -283,14 +354,21 @@ def check_file(path: str | Path) -> Policy:
 
 def validate_configuration(policy: Policy) -> None:
     """Match all enabled tasks against effective adapter/model/options offline."""
-    if not policy.enabled_routes:
+    if not policy.enabled_routes and policy.images is None:
         return
     from consciousness.openai_compat_provider import (
         OpenAICompatibleProvider, _call_timeout, _settings, chat_completions_url,
     )
     try:
         settings = _settings()
-        if settings.base is None or settings.max_tokens_param is None or settings.reasoning_invalid:
+        if settings.base is None or settings.key_invalid:
+            raise ModelPolicyError()
+        if (policy.images is not None
+                and policy.images.endpoint != image_generations_url(settings.base.url)):
+            raise ModelPolicyError()
+        if not policy.enabled_routes:
+            return
+        if settings.max_tokens_param is None or settings.reasoning_invalid:
             raise ModelPolicyError()
         options = {"max_tokens_param": settings.max_tokens_param,
                    "structured_outputs": settings.structured_outputs,
@@ -338,6 +416,18 @@ def current() -> Policy | None:
     return initialize()
 
 
+def image_route() -> ImageRoute | None:
+    """The frozen image permission, or None. The kill switch only denies."""
+    try:
+        policy = current()
+    except ModelPolicyError:
+        return None
+    if (policy is None or policy.images is None
+            or os.getenv("NESTED_WORLDS_DISABLE_IMAGES", "").strip() == "1"):
+        return None
+    return policy.images
+
+
 def route_for(task: str, model: str, max_output_tokens: int) -> Route:
     try:
         policy = current()
@@ -378,6 +468,87 @@ def _microusd(value: Decimal) -> int:
     if not 0 <= result <= _MAX_INTEGER:
         raise ModelPolicyError()
     return result
+
+
+def image_generations_url(base: str) -> str:
+    return base.rstrip("/") + IMAGE_ENDPOINT_SUFFIX
+
+
+def reserve_image_microusd(route: ImageRoute) -> int:
+    """The most one picture can cost under the route's declared token bounds."""
+    with localcontext() as context:
+        context.prec = 64
+        return _microusd(route.max_input_tokens * route.prices["text_input_per_million_usd"]
+                         + route.max_output_tokens * route.prices["image_output_per_million_usd"])
+
+
+def _token_count(value: object) -> bool:
+    return type(value) is int and 0 <= value <= _MAX_INTEGER
+
+
+def _usage_consistent(usage: dict, counts: dict) -> bool:
+    """Whether the totals and breakdowns a reply supplies agree with the priced counts."""
+    if counts["output_tokens"] < 1:
+        return False  # a picture is never free of output
+    total = usage.get("total_tokens")
+    if total is not None and (not _token_count(total) or total != sum(counts.values())):
+        return False
+    for key, field_name in (("input_tokens_details", "input_tokens"),
+                            ("output_tokens_details", "output_tokens")):
+        details = usage.get(key)
+        if details is None:
+            continue
+        if not isinstance(details, dict):
+            return False
+        parts = [details.get(part) for part in ("text_tokens", "image_tokens")]
+        known = [part for part in parts if part is not None]
+        if not all(_token_count(part) for part in known):
+            return False
+        if any(part > counts[field_name] for part in known):
+            return False
+        if len(known) == 2 and sum(known) != counts[field_name]:
+            return False
+        # The route sends text only: input counted as an image was never sent.
+        if key == "input_tokens_details" and details.get("image_tokens") not in (0, None):
+            return False
+    return True
+
+
+def image_settlement(route: ImageRoute, usage: object,
+                     reported_model: object) -> tuple[int | None, bool, str | None]:
+    """``(actual microUSD, anomaly, usage JSON)`` for one picture.
+
+    Missing usage prices nothing, so the full reservation stays. Malformed or
+    self-contradicting usage also keeps the full reservation and is an
+    anomaly: a reservation is only reduced on evidence that agrees with
+    itself. Usage past a declared bound, or a reported model the route does not
+    name, is an anomaly charged at no less than the reservation. An anomaly stops
+    dispatch for the operator to read.
+    """
+    # The provider documents the reply's model as optional. A reply that names
+    # none is priced as the model requested; one that names another is not.
+    anomaly = reported_model not in (None, "") and reported_model not in route.resolved_models
+    if usage is None:
+        return None, anomaly, None
+    if not isinstance(usage, dict):
+        return None, True, None
+    counts = {key: usage.get(key) for key in ("input_tokens", "output_tokens")}
+    if not all(_token_count(value) for value in counts.values()):
+        return None, True, None
+    encoded = json.dumps(counts, sort_keys=True, separators=(",", ":"))
+    if not _usage_consistent(usage, counts):
+        return None, True, encoded
+    if (counts["input_tokens"] > route.max_input_tokens
+            or counts["output_tokens"] > route.max_output_tokens):
+        anomaly = True
+    with localcontext() as context:
+        context.prec = 64
+        cost = (counts["input_tokens"] * route.prices["text_input_per_million_usd"]
+                + counts["output_tokens"] * route.prices["image_output_per_million_usd"])
+    try:
+        return _microusd(cost), anomaly, encoded
+    except ModelPolicyError:
+        return None, True, encoded
 
 
 def reserve_microusd(route: Route, max_output_tokens: int) -> int:
@@ -460,6 +631,14 @@ def reservations(policy: Policy) -> list[dict]:
             "participant_reservations": policy.participant_limit_microusd // amount,
             "global_reservations": policy.global_limit_microusd // amount,
         })
+    if policy.images is not None:
+        amount = reserve_image_microusd(policy.images)
+        rows.append({
+            "task": "images",
+            "full_context_reservation_microusd": amount,
+            "participant_reservations": policy.participant_limit_microusd // amount,
+            "global_reservations": policy.global_limit_microusd // amount,
+        })
     return rows
 
 
@@ -471,4 +650,8 @@ def summary(policy: Policy) -> dict:
             "participant_limit_microusd": policy.participant_limit_microusd,
             "ledger_retention_days": policy.retention_days,
             "reservations": reservations(policy),
+            "images": ({"daily_calls": policy.images.daily_calls,
+                        "participant_daily_calls": policy.images.participant_daily_calls,
+                        "size": policy.images.size, "quality": policy.images.quality}
+                       if policy.images is not None else None),
             "verification": "Configuration valid; remote availability and terms not verified."}

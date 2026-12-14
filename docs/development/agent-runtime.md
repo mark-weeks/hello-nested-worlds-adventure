@@ -573,7 +573,9 @@ Hosted and declared temporary test worlds require the
 [controlled model policy](model-policy.md). It adds exact destination/model/options
 permission and durable global/per-participant USD reservations before transmission.
 This first controlled slice supports the built-in Chat Completions adapter only;
-other adapters, direct probes, live wrappers, keyless calls and images refuse.
+other adapters, direct probes, live wrappers and keyless calls refuse. Images
+refuse unless the policy enables its
+[image route](model-policy.md#the-image-route).
 The all-off example selects no destination, price, cap or retention period.
 Existing local/fixture behavior outside controlled mode and the call-count caps
 remain. A valid policy is not provider evaluation or live activation approval.
@@ -598,8 +600,8 @@ when all routes are disabled. Their plain forms make no provider calls; a later
 approved live rehearsal uses authenticated gameplay endpoints with reservations.
 `NESTED_WORLDS_DISABLE_AI` still controls voice and intention, not moderation;
 moderation must have its own approved policy route and remains subject to its
-existing disable switch. Controlled images return authored silence with
-`images: false` and do not reach the image provider.
+existing disable switch. Controlled images without an enabled image route return
+authored silence with `images: false` and do not reach the image provider.
 
 CLI policy output belongs to that command process's frozen environment and file;
 it is not an IPC read of a running server's earlier snapshot. Match it to the
