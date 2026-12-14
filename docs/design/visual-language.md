@@ -226,6 +226,7 @@ into a theme, and pending work never supplies a visual signal.
 
 | Observed input | Interface expression | Non-color evidence |
 |---|---|---|
+| Scale, identity and structural properties (star density, planet count, bonds, exits, shape) | The drawn scene's form when no painted background is shown: each scale's own composition, laid out per place, in the resolved light and shadow only | Scale name and Conditions |
 | Material light/shadow and current air/weather | Related canvas, reading surfaces and accents; current weather takes priority over an inherited atmospheric aspect | Evolving description and Conditions |
 | Waterways / overgrown / terraced terrain | Blue / green / ochre contributions mixed into the local material color | Named terrain, never a node category |
 | Branched molecular geometry | A restrained green contribution to existing light | Named geometry |

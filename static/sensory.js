@@ -1,4 +1,5 @@
 import './interface.js';
+import { drawScaleForm, mulberry32, nodeArtParams } from './nodeart.js';
 
 export const ART_SOURCE = Object.freeze({
   drawn: 'Scene drawn from this place’s conditions.',
@@ -11,7 +12,7 @@ export const ART_SOURCE = Object.freeze({
 // Motion runs on a frame counter, never the wall clock: the same served node
 // draws the same frame N everywhere, so screenshots follow the served state.
 const FRAMES_PER_SECOND = 60;
-export function startSensory(canvas, node, {transients = () => [], imageUrl, onArtSource} = {}) {
+export function startSensory(canvas, node, {transients = () => [], imageUrl, onArtSource, seed = 0} = {}) {
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     onArtSource?.('');
@@ -22,6 +23,38 @@ export function startSensory(canvas, node, {transients = () => [], imageUrl, onA
   let stopped = false, raf, image, loaded = false, frame = 0;
   const seen = new WeakMap();  // transient -> the frame it first appeared on
   const url = imageUrl || s.plate;
+  // The drawn scene's subject: this scale's own form, shaped by the place's
+  // identity and structural properties. Its colour comes only from the light
+  // and shadow the place's material and air resolved to above, so identity
+  // shapes structure and never colour. Lightness runs from shadow to light.
+  const form = nodeArtParams(seed, node);
+  const channels = hex => /^#[\da-f]{6}$/i.test(hex || '') ? hex.slice(1).match(/../g).map(n => parseInt(n, 16)) : null;
+  const lit = channels(s.light) || [197, 208, 213], dark = channels(s.shadow) || [9, 26, 32];
+  const tone = (_hue, _saturation, lightness, alpha = 1) => {
+    const k = Math.min(1, Math.max(0, lightness / 80));
+    return `rgba(${lit.map((v, i) => Math.round(dark[i] + (v - dark[i]) * k)).join(',')},${alpha})`;
+  };
+  // The form is authored at sigil size; scaling the context keeps its
+  // strokes and points in proportion on a full scene. A fresh stream per
+  // painting draws the same form every time.
+  function paintForm(target, w, h) {
+    const unit = Math.max(1, Math.min(w, h) / 240);
+    target.save(); target.scale(unit, unit);
+    drawScaleForm(target, w / unit, h / unit, form, mulberry32(form.prng), tone);
+    target.restore();
+  }
+  // The form does not move, so it is painted once per canvas size and copied
+  // each frame. Where no second canvas can be made it is painted directly.
+  let layer = null, layerSize = '';
+  function formLayer(w, h) {
+    if (layerSize === `${w}x${h}`) return layer;
+    layerSize = `${w}x${h}`; layer = null;
+    const spare = globalThis.document?.createElement?.('canvas'), into = spare?.getContext?.('2d');
+    if (!into) return null;
+    spare.width = w; spare.height = h;
+    paintForm(into, w, h);
+    return layer = spare;
+  }
   function resize() {
     const box = canvas.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 1.5);
     canvas.width = Math.max(1, Math.round(box.width * dpr));
@@ -43,20 +76,23 @@ export function startSensory(canvas, node, {transients = () => [], imageUrl, onA
       if(s.lighting==='bright') { ctx.fillStyle=s.light+'24';ctx.fillRect(0,0,w,h); }
       if(s.lighting==='dim') { ctx.fillStyle='#03080c60';ctx.fillRect(0,0,w,h); }
     } else {
-      // Stratified material fields, not a generic planetary sketch. Geometry and
-      // material choose the silhouette; stable phase gives each depth continuity.
+      // The material's grain lies behind, faint: helical and filament matter
+      // twists, other matter lies in strata.
       ctx.strokeStyle = s.light || '#beccbe';
       const helix = s.texture === 'helical' || s.texture === 'filament';
-      for (let band = 0; band < 36; band++) {
-        ctx.globalAlpha = .04 + band / 260; ctx.lineWidth = 1 + band / 20;
+      for (let band = 0; band < 18; band++) {
+        ctx.globalAlpha = .025 + band / 420; ctx.lineWidth = 1 + band / 10;
         ctx.beginPath();
         for (let x = 0; x <= w; x += 8) {
-          const bend = helix ? Math.sin(x / w * 8 + band * .32) * h * .23 : Math.sin(x / w * 4 + band * .19) * h * .13;
-          const y = h * .15 + band * h / 46 + bend;
+          const bend = helix ? Math.sin(x / w * 8 + band * .64) * h * .23 : Math.sin(x / w * 4 + band * .38) * h * .13;
+          const y = h * .15 + band * h / 23 + bend;
           x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
         }
         ctx.stroke();
       }
+      const layer = formLayer(w, h);
+      if (layer) { ctx.globalAlpha = .9; ctx.drawImage(layer, 0, 0); }
+      else { ctx.globalAlpha = .9; paintForm(ctx, w, h); }
     }
     ctx.globalCompositeOperation = 'screen';
     const glow = ctx.createRadialGradient(w * .5, h * .45, 0, w * .5, h * .45, w * .55);

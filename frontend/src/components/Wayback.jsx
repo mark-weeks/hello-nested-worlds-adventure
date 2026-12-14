@@ -138,6 +138,7 @@ export default function Wayback({ seed, node, onClose, onListen }) {
       return;
     }
     return startSensory(canvas, waybackNode(node, snapshot.node), {
+      seed,
       onArtSource: text => { credit.textContent = text; },
     });
   }, [node, seed, snapshot]);

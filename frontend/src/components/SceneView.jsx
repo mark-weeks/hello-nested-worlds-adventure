@@ -85,11 +85,11 @@ function SceneArt({node, seed, visible, transients}) {
     }
     setUnavailable(false);
     return startSensory(canvas.current, node, {
-      imageUrl: plated ? null : image,
+      imageUrl: plated ? null : image, seed,
       transients: () => liveTransients.current,
       onArtSource: text => { credit.textContent = text; },
     });
-  }, [node, plated, image, visible]);
+  }, [node, seed, plated, image, visible]);
   return visible && <figure className="scene-figure">
     <div className="scene-art">
       <canvas ref={canvas} className="living-canvas" role="img" aria-labelledby="node-name" aria-describedby="node-description scene-art-source" />
