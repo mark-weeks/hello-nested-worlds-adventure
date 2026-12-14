@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { conditionRows, uniqueTravelers } from "../panelRows.js";
+
+describe("conditions a place shows", () => {
+  const room = (properties, sealed) => ({ properties, sealed });
+  it("tells a lock as the state of its seal and leaves out the generated puzzle flag", () => {
+    expect(conditionRows(room({ aspect: "a hall", has_puzzle: false, locked: true, lighting: "dim" }, true)))
+      .toEqual([["seal", "sealed"], ["lighting", "dim"]]);
+    expect(conditionRows(room({ locked: true, has_puzzle: true }, false))).toEqual([["seal", "open"]]);
+    expect(conditionRows(room({ locked: false }))).toEqual([["seal", "none"]]);
+  });
+  it("keeps plain values and hides objects", () => {
+    expect(conditionRows(room({ danger_level: 3, resonance: { energy: 1 }, air: null })))
+      .toEqual([["danger level", "3"], ["air", "null"]]);
+  });
+});
+
+describe("the travelers list", () => {
+  it("lists one row for a traveler connected twice, preferring the one that has arrived", () => {
+    const rows = uniqueTravelers([
+      { session_id: "s1", participant_id: "p1", name: "Grok-test", node: null },
+      { session_id: "s2", participant_id: "p1", name: "Grok-test", node: "Mire-112" },
+      { session_id: "s3", participant_id: "p2", name: "Codex-test", node: "Fen-113" },
+    ]);
+    expect(rows.map(r => r.session_id)).toEqual(["s2", "s3"]);
+  });
+  it("keeps travelers without a participant id apart", () => {
+    expect(uniqueTravelers([{ session_id: "a", name: "Guest" }, { session_id: "b", name: "Guest" }])).toHaveLength(2);
+  });
+});

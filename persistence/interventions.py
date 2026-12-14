@@ -133,6 +133,11 @@ def accept_attempt(seed, participant, name, request_id, payload, steps, *, perfo
                    model_provider=None, resolved_model=None):
     node = lineage(seed, name)[0]
     plan = interventions_v3.attempt(steps, node.level, naming.node_key(node))
+    # That an attempt began as written words is kept beside its plan; the
+    # words themselves are not. Settlement reads only the plan's steps, level
+    # and token, so this key changes no outcome.
+    if isinstance(payload.get('intention'), str):
+        plan['by_intention'] = True
     def apply():
         authorize()
         ident, now = secrets.token_hex(16), _now()
@@ -293,22 +298,39 @@ def advance(seed=None, *, now=None):
     return count
 
 
+_RECENT, _OWN_RECENT = 8, 5
+
+
 def recent(seed, name, participant=None):
     db.init_db()
     with db._connection() as conn:
-        # Unsettled commitments come first so the composer keeps polling for them
-        # even when eight newer, settled records exist. After those, the
-        # viewer's own come before other travelers', newest first.
-        rows = conn.execute('''SELECT id,node_name,performer,plan,source_event_id,pending FROM (
+        # Which eight: every record with work still pending comes first, the
+        # viewer's and other travelers' alike, because the composer polls for
+        # outcomes only while a listed record is pending. Settled records fill
+        # the rest: up to _OWN_RECENT of the viewer's while others' are waiting
+        # for a row, and whatever is left over goes back to the viewer's.
+        # How they are shown: the viewer's own first, so another traveler's
+        # pending action never sits between two of theirs; pending leads
+        # within each group; then newest first.
+        rows = conn.execute('''SELECT id,node_name,performer,plan,source_event_id,pending,mine FROM (
+            SELECT *, ROW_NUMBER() OVER (PARTITION BY mine, pending>0 ORDER BY position DESC) AS place FROM (
                 SELECT i.id,i.node_name,i.performer,i.plan,i.source_event_id,i.rowid AS position,
                     (? IS NOT NULL AND i.participant_id = ?) AS mine,
                     (SELECT COUNT(*) FROM intervention_work w WHERE w.intervention_id=i.id AND w.status='pending') AS pending
                 FROM interventions i WHERE i.world_seed=? AND (i.node_name=? OR i.participant_id=? OR
                 EXISTS(SELECT 1 FROM intervention_work w WHERE w.intervention_id=i.id AND w.node_name=? AND w.status='completed')))
-            ORDER BY (pending>0) DESC, mine DESC, position DESC LIMIT 8''', (participant, participant, seed, name, participant, name)).fetchall()
+            ) WHERE place<=? ORDER BY mine DESC, (pending>0) DESC, position DESC''',
+            (participant, participant, seed, name, participant, name, _RECENT)).fetchall()
+        waiting = [r for r in rows if r[5]][:_RECENT]
+        room = _RECENT - len(waiting)
+        own, others = [r for r in rows if r[6] and not r[5]], [r for r in rows if not r[6] and not r[5]]
+        keep = min(len(own), max(min(room, _OWN_RECENT), room - len(others)))
+        chosen = {r[0] for r in (*waiting, *own[:keep], *others[:room - keep])}
+        rows = [r for r in rows if r[0] in chosen]
         result = []
         now = _now()
-        for ident, origin, performer, plan, event, pending in rows:
+        for ident, origin, performer, plan, event, pending, mine in rows:
+            plan = json.loads(plan)
             # When the last queued consequence is due, so a waiting player
             # reads a time rather than an open-ended "pending". A due time is
             # an estimate: work that is retried lands later than this.
@@ -322,7 +344,8 @@ def recent(seed, name, participant=None):
                 observed = json.loads(data)
                 arrivals.append({'node': n, 'status': 'completed', 'event_id': e,
                                  'flavor': observed.get('flavor', ''), 'materialized': observed.get('materialized')})
-            result.append({'id': ident, 'origin': origin, 'performer': performer, 'summary': json.loads(plan)['summary'],
+            result.append({'id': ident, 'origin': origin, 'performer': performer, 'summary': plan['summary'],
+                           'mine': bool(mine), 'by_intention': bool(plan.get('by_intention')),
                            'event_id': event, 'phase': 'pending' if pending else 'observed',
                            'pending': pending, 'lands_in': lands_in, 'arrivals': arrivals})
         return result

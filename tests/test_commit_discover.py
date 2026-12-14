@@ -112,6 +112,9 @@ def test_direct_attempts_accept_current_state_and_noops_have_observed_history(ht
     assert ada.index(second['id']) < ada.index(third['id'])   # hers first, though older
     assert bea.index(third['id']) < bea.index(second['id'])
     assert {r['id']: r['phase'] for r in work.recent(382, name)}[first['id']] == 'pending'
+    # Another traveler's unsettled attempt never sits above the viewer's own settled one.
+    ada_all = [r['id'] for r in http('/interventions?node='+name.replace(' ', '%20'))[1]['recent']]
+    assert ada_all.index(second['id']) < ada_all.index(first['id'])
     # A waiting player is told when the queued hop is due; a settled attempt has no time.
     listed = {r['id']: r for r in work.recent(382, name)}
     assert 0 < listed[first['id']]['lands_in'] <= work.HOP_SECONDS
@@ -451,3 +454,62 @@ def test_shared_receipt_lookup_preserves_a_stored_null_response(owner):
     assert calls == [1]
     with pytest.raises(ValueError, match='different action'):
         intents.lookup(owner, 382, 'nullable-receipt', 'nullable-001', {'value':2})
+
+
+def test_an_attempt_written_as_an_intention_is_marked_and_its_words_are_not_kept(http, accounts):
+    name = NODES['instrument']
+    arrive(http, name)
+    arrive(http, name, accounts[1])
+    sentence = 'engrave'
+    status, written, _ = http('/interventions/commit', body={
+        'node': name, 'intention': sentence, 'version': 3, 'request_id': 'ada-writes-engrave'})
+    assert status == 200 and written['accepted']
+    pressed = commit(http, name, ['engrave'], 'ada-presses-engrave')
+    def listed(*key):
+        return {r['id']: r for r in http('/interventions?node='+name.replace(' ', '%20'), *key)[1]['recent']}
+    own, theirs = listed(), listed(accounts[1])
+    # Author and bystander both learn that it was written; a pressed button carries no mark.
+    assert own[written['id']]['by_intention'] and own[written['id']]['mine']
+    assert theirs[written['id']]['by_intention'] and not theirs[written['id']]['mine']
+    assert not own[pressed['id']]['by_intention']
+    # Nobody is served the sentence, and the stored plan holds the mark alone.
+    assert all('intention' not in r for r in (*own.values(), *theirs.values()))
+    with db._connection() as conn:
+        plan = json.loads(conn.execute('SELECT plan FROM interventions WHERE id=?', (written['id'],)).fetchone()[0])
+    assert plan['by_intention'] is True and 'intention' not in plan
+    # The mark changes nothing about the outcome: both attempts did the same thing.
+    assert own[written['id']]['summary'] == own[pressed['id']]['summary']
+
+
+def test_a_busy_traveler_still_sees_what_others_set_in_motion_here(http, accounts):
+    name = NODES['instrument']
+    arrive(http, name)
+    arrive(http, name, accounts[1])
+    theirs = commit(http, name, ['engrave'], 'bea-engraves-once', accounts[1])
+    mine = [commit(http, name, ['engrave'], f'ada-engraves-{n}')['id'] for n in range(17)]
+    listed = http('/interventions?node='+name.replace(' ', '%20'))[1]['recent']
+    ids = [r['id'] for r in listed]
+    # Her own newest come first, capped while another traveler's record waits for a row.
+    assert len(listed) <= 8 and theirs['id'] in ids
+    own = [r['id'] for r in listed if r['mine']]
+    assert own and len(own) <= 7 and set(own) <= set(mine) and ids[:len(own)] == own
+    # With nobody else here, all eight rows are hers.
+    alone = work.recent(382, name, None)
+    assert len(alone) == 8
+
+
+def test_another_travelers_pending_action_is_listed_after_eight_settled_of_the_viewers_own(http, accounts):
+    name = NODES['instrument']
+    arrive(http, name)
+    arrive(http, name, accounts[1])
+    # Bea's first engraving changes the surface and queues an outward hop: it stays pending.
+    theirs = commit(http, name, ['engrave'], 'bea-engraves-first', accounts[1])
+    assert theirs['phase'] == 'pending'
+    mine = [commit(http, name, ['engrave'], f'ada-settled-{n}') for n in range(8)]
+    assert all(m['phase'] == 'observed' for m in mine)
+    listed = http('/interventions?node='+name.replace(' ', '%20'))[1]['recent']
+    ids = [r['id'] for r in listed]
+    # Included, so the composer keeps polling for its outcome ...
+    assert theirs['id'] in ids and sum(r['pending'] for r in listed) >= 1 and len(listed) == 8
+    # ... and shown after every one of the viewer's own.
+    assert all(r['mine'] for r in listed[:ids.index(theirs['id'])]) and ids.index(theirs['id']) == 7

@@ -901,7 +901,7 @@ def _make_enfold(node: SpatialNode, rng: random.Random,
         forms.append((
             "The Fold Ordinal",
             f"Of all the {child_word} its holder keeps, which one is "
-            f"{node.name}? Speak its number.",
+            f"{node.name}? Give its number.",
             ordinal,
             [("Position in the fold is written where everything else is."
               if suffixed else
@@ -955,7 +955,7 @@ def _make_lock(node: SpatialNode, rng: random.Random,
         name=f"The Sealed {node.level}",
         kind=PuzzleKind.LOCK,
         prompt=(f"{node.name} is sealed. The lock listens for a truth about "
-                f"the {parent.level.lower()} that holds it: speak its "
+                f"the {parent.level.lower()} that holds it: name its "
                 f"{key_label}, and the way opens."),
         answer=answer,
         hints=hints,

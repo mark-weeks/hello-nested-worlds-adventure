@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "../../../static/intents.js";
 import "../../../static/clientlogic.js";
 import { betaKey, withKey } from "../auth.js";
@@ -15,7 +15,7 @@ const { hearSpeech } = globalThis.EnfoldedClient;
 // (/puzzle + /puzzle/attempt). Kept in its own component so TextPanel stays
 // small; mirrors the request shapes the D3 explorer already uses.
 
-export default function Interact({ node, seed, depth, playerName, onSolved, onNodeChanged, onJump, onEnsurePosition, sealed = null, speakTo = null, agentsHere = [], met = [] }) {
+export default function Interact({ node, seed, depth, playerName, onSolved, onNodeChanged, onJump, onEnsurePosition, sealed = null, answered = 0, speakTo = null, agentsHere = [], met = [] }) {
   const [tab, setTab] = useState("speak");
   // A refused entry is answered where the player is looking: the puzzle that
   // opens the seal comes forward, under a line that says so.
@@ -56,7 +56,7 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
       {tab === "speak" &&
         <Speak key={`sp-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} met={met} initialTarget={speakTo?.name} />}
       {tab === "puzzle" &&
-        <Puzzle key={`pz-${nodeKey}`} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} />}
+        <Puzzle key={`pz-${nodeKey}`} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} answered={answered} />}
       {tab === "act" && verb &&
         <Interventions key={`act-${nodeKey}`} node={node} seed={seed} onJump={onJump} onNodeChanged={notice => onNodeChanged?.(node.name, notice)} onEnsurePosition={onEnsurePosition} />}
     </section>
@@ -80,7 +80,7 @@ function Evidence({ seed, node, epoch }) {
   const place = row => (
     <div key={row.node}>
       <strong>{displayName(row.node)}</strong>
-      {Object.entries(row.properties || {}).filter(([k, v]) => k !== "aspect" && (v === null || typeof v !== "object")).map(([k, v]) =>
+      {Object.entries(row.properties || {}).filter(([k, v]) => k !== "aspect" && k !== "has_puzzle" && (v === null || typeof v !== "object")).map(([k, v]) =>
         <div className="prop" key={k}><span>{k.replaceAll("_", " ")}</span><span>{String(v)}</span></div>)}
     </div>
   );
@@ -102,6 +102,9 @@ function Evidence({ seed, node, epoch }) {
 function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarget }) {
   const [message, setMessage] = useState("");
   const [response, setResponse] = useState(null);
+  const [said, setSaid] = useState("");
+  // The exchange now awaited; a change of addressee ends it.
+  const exchange = useRef(null);
   const loading = response?.kind === "loading";
   // Who can be addressed here: the place itself, plus any agents whose
   // traces are in this node's history — the presences you found evidence of.
@@ -128,14 +131,17 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
   function chooseTarget(nextTarget) {
     if (nextTarget === target) return;
     setTarget(nextTarget);
-    setResponse(null);
+    setResponse(null); setSaid(""); exchange.current = null;
   }
 
   const send = useCallback(async () => {
     const text = message.trim();
     if (!text || loading) return;
     const waiting = { kind: "loading", line: "…" };
-    setResponse(waiting);
+    setResponse(waiting); exchange.current = waiting;
+    // The line has left the box: what was said stays above the reply, and
+    // the box is free for the next line with the keyboard still in it.
+    setSaid(text); setMessage("");
     const addressingAgent = target !== "node";
     // Never rejects: a failed request resolves to an authored line.
     const heard = await hearSpeech(url => fetch(url, {
@@ -156,6 +162,9 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
     }), withKey(addressingAgent ? "/agent/voice" : "/speak"), !!betaKey());
     // A target change ends the exchange, even if the player later switches back.
     setResponse(current => current === waiting ? heard : current);
+    // A line that drew no reply goes back into an empty box, to be sent again.
+    // Not after the addressee changed: the line was meant for someone else.
+    if (heard.kind !== "reply" && exchange.current === waiting) setMessage(current => current || text);
   }, [message, node, seed, playerName, loading, target]);
 
   return (
@@ -180,7 +189,7 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
         </div>
       )}
       <textarea
-        aria-label="Message to this place"
+        aria-label={target === "node" ? "Message to this place" : `Message to ${target}`}
         style={s.textarea}
         maxLength={1024}
         value={message}
@@ -188,9 +197,12 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
         onKeyDown={e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); }}
         placeholder="Ask something, for example: describe yourself."
       />
-      <button style={s.btn} onClick={send} disabled={loading}>
+      {/* Never disabled while waiting: a disabled button drops keyboard focus to the page. */}
+      <button style={s.btn} onClick={send} aria-disabled={loading}>
         {loading ? "…" : (target === "node" ? "Speak to node" : `Speak to ${target}`)}
       </button>
+      {/* What was sent stays readable above its reply, outside the announced reply itself. */}
+      {response && said && <p id="speak-said" className="quiet" style={{margin: 0}}>You: {said}</p>}
       <div role="status" style={response && !loading && response.kind !== "reply" ? s.respError : s.resp}>
         {response?.disclosure && <p className="metadata">{response.disclosure}</p>}
         {response && <span>{response.line || "(no response)"}</span>}
@@ -201,7 +213,7 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
 
 // ── Puzzle (GET /puzzle, POST /puzzle/attempt) ──────────────────────────────
 
-function Puzzle({ node, seed, depth, playerName, onSolved }) {
+function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0 }) {
   const nodeName = node?.name;
   const [puzzle, setPuzzle] = useState(null);
   const [status, setStatus] = useState("");
@@ -211,12 +223,17 @@ function Puzzle({ node, seed, depth, playerName, onSolved }) {
   const [busy, setBusy] = useState(false);
   const [retryable, setRetryable] = useState(false);
 
+  // Only the newest read of the question may write what is shown: an older
+  // one answering late, with a result or an error, is ignored.
+  const reads = useRef(0);
   const find = useCallback(async () => {
+    const read = ++reads.current;
     setStatus("Searching…"); setResult(null); setPuzzle(null); setRetryable(false);
     try {
       const url = `/puzzle?seed=${seed}&depth=${depth}&node_name=${encodeURIComponent(nodeName)}`;
       const r = await fetch(withKey(url));
       const data = await r.json();
+      if (read !== reads.current) return;
       if (!r.ok || data.error) { setStatus(data.error || "The question could not be reached. Try again."); setRetryable(true); return; }
       if (!data.found) { setStatus("No puzzle at this node."); return; }
       setPuzzle(data);
@@ -230,7 +247,7 @@ function Puzzle({ node, seed, depth, playerName, onSolved }) {
         persisted: true,
       } : null);
       setStatus("");
-    } catch (e) { setStatus("The question could not be reached. Try again."); setRetryable(true); }
+    } catch (e) { if (read === reads.current) { setStatus("The question could not be reached. Try again."); setRetryable(true); } }
   }, [nodeName, seed, depth]);
 
   // The Puzzle tab is itself the player's request to see the puzzle. Because
@@ -238,10 +255,24 @@ function Puzzle({ node, seed, depth, playerName, onSolved }) {
   // removes the redundant "Find puzzle here" gate.
   useEffect(() => { find(); }, [find]);
 
+  // Someone else answered while this question was open: read it again, so it
+  // is not left looking answerable. The player's own correct answer already
+  // shows its outcome. Whether a seal opened is the gate's to say, not this.
+  // A notice that arrives while the player's own attempt is in flight is
+  // owed a read when that attempt ends, unless the attempt itself was right.
+  const state = useRef({});
+  state.current = { busy, solved: !!(result && result.correct) };
+  const owed = useRef(false);
+  useEffect(() => {
+    if (!answered || state.current.solved) return;
+    if (state.current.busy) owed.current = true; else find();
+  }, [answered, find]);
+
   const submit = useCallback(async () => {
     const a = answer.trim();
     if (!a || busy || (result && (result.correct || result.result === "FAILED"))) return;
     setBusy(true);
+    let right = false;
     try {
       const r = await fetch(withKey("/puzzle/attempt"), {
         method: "POST",
@@ -255,6 +286,7 @@ function Puzzle({ node, seed, depth, playerName, onSolved }) {
       if (!r.ok || data.error) { setStatus(data.error || "The question has changed. Reopen it."); return; }
       setStatus("");
       setResult(data);
+      right = !!data.correct;
       setAttempt(data.attempt ?? attempt + 1);
       // If this node was sealed, the solve IS the key: tell App to walk
       // through the now-open door off the HTTP response itself — the same
@@ -266,8 +298,10 @@ function Puzzle({ node, seed, depth, playerName, onSolved }) {
       setStatus("The question could not be reached. Try again.");
     } finally {
       setBusy(false);
+      // Someone else answered while this attempt was on its way.
+      if (owed.current) { owed.current = false; if (!right) find(); }
     }
-  }, [answer, busy, result, seed, depth, node, playerName, attempt, onSolved, puzzle]);
+  }, [answer, busy, result, seed, depth, node, playerName, attempt, onSolved, puzzle, find]);
 
   if (!puzzle) {
     return (
@@ -279,7 +313,8 @@ function Puzzle({ node, seed, depth, playerName, onSolved }) {
   }
 
   const done = result && (result.correct || result.result === "FAILED");
-  const remaining = puzzle.max_attempts - attempt;
+  const solved = !!(result && result.correct);
+  const remaining = Math.max(0, puzzle.max_attempts - attempt);
   return (
     <div style={s.panel}>
       <div style={s.pKind}>
@@ -290,19 +325,25 @@ function Puzzle({ node, seed, depth, playerName, onSolved }) {
         </span>
       </div>
       <div style={s.pName}>{puzzle.name}</div>
-      <div style={s.pPrompt}>{puzzle.prompt}</div>
+      {/* A solved question is shown as what was asked, not as a standing claim. */}
+      {solved && <div id="puzzle-solved-line" style={s.correct}>{node.sealed === false ? "This seal is open. " : ""}This question is answered. It asked:</div>}
+      <div style={solved ? s.pAsked : s.pPrompt}>{puzzle.prompt}</div>
       <Evidence key={`${node.name}-${puzzle.epoch}`} seed={seed} node={node} epoch={puzzle.epoch} />
       {status && <div role="status">{status} <button onClick={find}>Reopen question</button></div>}
+      {/* An answered question offers no box to type in. */}
       <input
         aria-label="Puzzle answer"
+        aria-describedby={done ? undefined : "puzzle-attempts"}
         style={s.input}
         value={answer}
         maxLength={128}
         disabled={done}
+        hidden={solved}
         placeholder="Your answer…"
         onChange={e => setAnswer(e.target.value)}
         onKeyDown={e => { if (e.key === "Enter") submit(); }}
       />
+      {!done && <div id="puzzle-attempts" style={s.attempts}>{remaining} of {puzzle.max_attempts} attempt{puzzle.max_attempts !== 1 ? "s" : ""} left.</div>}
       {!done && <button style={s.btn} onClick={submit} disabled={busy}>Submit</button>}
       {result && result.correct && (
         <div style={s.correct}>
@@ -344,6 +385,7 @@ const s = {
   pDiff: { marginLeft:8, color:"var(--accent)" },
   pName: { font:"1.25rem/1.3 Georgia,serif" },
   pPrompt: { lineHeight:1.6 },
+  pAsked: { lineHeight:1.6, color:"var(--muted)" },
   attempts: { fontSize:".875rem", color:"var(--muted)" },
   input: { width:"100%" },
   correct: { color:"var(--text)" },

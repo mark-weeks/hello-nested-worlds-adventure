@@ -32,7 +32,9 @@ describe('the line beside the chat box', () => {
   });
 
   it('keeps the server terms to disclose under the line, only where chat is collected', () => {
-    expect(chatTerms(metadata())).toBe('Fixture chat notice. To ask for deletion, contact Fixture operator.');
+    expect(chatTerms(metadata())).toBe('Fixture chat notice. Where to ask for deletion: Fixture operator.');
+    // The contact is free text, such as a place in the game; it is not read as an address.
+    expect(chatTerms({...metadata(), contact: 'Share an idea, on the Ideas board.'})).toBe('Fixture chat notice. Where to ask for deletion: Share an idea, on the Ideas board.');
     expect(chatTerms({...metadata(), contact: ''})).toBe('Fixture chat notice.');
     expect(chatTerms(normalizeMetadata(null))).toBe('');
     expect(chatTerms(null)).toBe('');

@@ -32,7 +32,7 @@ for (const entry of ['/', '/map']) {
       const panel = page.getByRole('region', {name: 'Interact here'});
       const response = panel.getByRole('status');
       const disclosure = response.getByText('AI-generated reply', {exact: true});
-      const message = panel.getByLabel('Message to this place');
+      const message = panel.getByLabel(/^Message to /);
 
       await message.fill('What do you remember?');
       await panel.getByRole('button', {name: /^Speak to node$/i}).click();
@@ -88,3 +88,45 @@ for (const entry of ['/', '/map']) {
     }
   });
 }
+
+test('/ a late failed reply does not put its line back for a different addressee', async ({page}) => {
+  const server = await serveUX();
+  let fail;
+  const failed = new Promise(resolve => { fail = resolve; });
+  try {
+    await page.route(url => url.pathname === '/history' && url.searchParams.get('node_name') === orchard,
+      route => route.fulfill({json: {mutations: [{type: 'AGENT_VISIT', data: {agent: 'Tessera', persona: 'tender'}}]}}));
+    await page.route(url => url.pathname === '/speak', route => route.fulfill({json: {response: placeLine, ai: true}}));
+    await page.route(agentEndpoint, async route => { await failed; await route.fulfill({status: 503, json: {error: 'unavailable'}}); });
+    await enterUX(page, server, '/', orchard);
+    const panel = page.getByRole('region', {name: 'Interact here'});
+    const response = panel.getByRole('status');
+    const box = panel.getByLabel(/^Message to /);
+    await panel.getByRole('button', {name: 'Tessera · tender'}).click();
+    await expect(box).toHaveAccessibleName('Message to Tessera');
+    await box.fill('A question for the traveler only.');
+    const [pending] = await Promise.all([
+      page.waitForRequest(request => agentEndpoint(new URL(request.url()))),
+      panel.getByRole('button', {name: 'Speak to Tessera'}).click(),
+    ]);
+    // The sent line leaves the box and stays readable above the reply.
+    await expect(box).toHaveValue('');
+    await expect(panel.locator('#speak-said')).toHaveText('You: A question for the traveler only.');
+    await panel.getByRole('button', {name: 'the place', exact: true}).click();
+    await expect(box).toHaveAccessibleName('Message to this place');
+    await box.fill('What do you remember?');
+    await panel.getByRole('button', {name: /^Speak to node$/i}).click();
+    await expect(response.getByText(placeLine, {exact: true})).toBeVisible();
+    await expect(box).toHaveValue('');
+    fail();
+    const late = await pending.response();
+    if (late) await late.finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(box).toHaveValue('');
+    await expect(response.getByText(placeLine, {exact: true})).toBeVisible();
+  } finally {
+    fail();
+    await page.unrouteAll({behavior: 'wait'}).catch(() => {});
+    await server.close();
+  }
+});

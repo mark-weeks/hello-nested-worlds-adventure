@@ -83,6 +83,9 @@ test('a map jump under a seal opens the room’s puzzle and a late refusal leave
     await expect(page.locator('#seal-notice')).toHaveText(
       `This place is sealed. Type its key in the answer box below to enter. The key is written in ${displayName(denial.keeper)}. ${displayName(denial.node)} lies beyond the seal.`);
     await expect(page.getByRole('region', {name: 'Interact here'}).getByText(denial.prompt, {exact: true})).toBeVisible();
+    // Refused at the seal, the player reads that they are outside, not the room's interior.
+    await expect(page.locator('#node-level')).toHaveText('Room · sealed · you are outside');
+    await expect(page.locator('#node-description')).toHaveText('You stand at its threshold. What is inside stays out of reach until the seal opens.');
     const saved = await page.request.get(server.url + '/position', {headers: {'X-Beta-Key': key}});
     expect((await saved.json()).position.node).toBe(keeper);
     expect(await page.evaluate(() => window.sealFrameCount)).toBe(1);
@@ -124,12 +127,57 @@ test('the explorer answers a refused entry with the seal line and the room’s p
       'This place is sealed. Type its key in the answer box below to enter. The key is written in Emberlit Orchard Terraces.');
     await expect(page.locator('#btn-puzzle')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#panel-puzzle')).toBeVisible();
+    // Refused at the seal, the explorer too says the player is outside, and
+    // its conditions tell the lock as a seal without the generated puzzle flag.
+    await expect(page.locator('#node-level')).toHaveText('Room · sealed · you are outside');
+    await expect(page.locator('#node-description')).toHaveText('You stand at its threshold. What is inside stays out of reach until the seal opens.');
+    const conditions = page.locator('#node-props');
+    await expect(conditions.locator('.prop-row', {hasText: /^seal/})).toHaveText('sealsealed');
+    await expect(conditions).not.toContainText(/has.puzzle|locked/);
     // Walking away retires the line with the room it belonged to.
     await page.locator('enfolded-navigation').getByRole('button', {name: /Emberlit Orchard Terraces/}).first().click();
     await expect(page.locator('#node-name')).toHaveText('Emberlit Orchard Terraces');
     await expect(page.locator('#seal-notice')).toBeHidden();
+    await expect(page.locator('#node-level')).toHaveText('Region');
+    await expect(page.locator('#node-description')).not.toContainText('threshold');
   } finally { await server.close(); }
 });
+
+for (const route of ['/app', '/map']) {
+  test(`${route}: a question answered from another session stops looking answerable`, async ({page, browser}) => {
+    const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
+    const keeper = samples[0].before.name;
+    const server = await serveUX();
+    const other = await browser.newContext();
+    try {
+      await enterUX(page, server, route, keeper);
+      await page.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/}).click();
+      const answerBox = route === '/app' ? page.getByRole('textbox', {name: 'Puzzle answer', exact: true}) : page.locator('#puzzle-answer');
+      await expect(answerBox).toBeEnabled();
+      await expect(page.locator('#puzzle-solved-line')).toHaveCount(0);
+
+      // The same lock is opened from a second session, in the explorer.
+      const second = await other.newPage();
+      await enterUX(second, server, '/map', keeper);
+      const held = await (await second.request.get(server.url + '/world?depth=8', {headers: {'X-Beta-Key': key}})).json();
+      const find = node => node.name === keeper ? node : (node.children || []).map(find).find(Boolean);
+      await second.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/}).click();
+      const prompt = await second.locator('#puzzle-content .puzzle-prompt').textContent();
+      const asked = /name its (.+), and the way opens/.exec(prompt)[1].replaceAll(' ', '_');
+      await second.locator('#puzzle-answer').fill(String(find(held.world).properties[asked]));
+      await second.getByRole('button', {name: 'Submit', exact: true}).click();
+      // In the solving session the count leaves with the answer box, before any reload.
+      await expect(second.locator('#puzzle-result')).toHaveText('Correct.');
+      await expect(second.locator('#attempt-info')).toHaveText('');
+      await expect(second.locator('#puzzle-solved-line')).toHaveText('This question is answered. It asked:');
+      await expect(second.locator('#puzzle-answer')).toBeHidden();
+
+      // The first session reads its open question again and offers no box.
+      await expect(page.locator('#puzzle-solved-line')).toContainText('This question is answered. It asked:');
+      await expect(answerBox).toBeHidden();
+    } finally { await other.close(); await server.close(); }
+  });
+}
 
 test('an explorer jump beneath a seal lands on the sealing room and its puzzle, with one refusal', async ({page}) => {
   const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
@@ -238,5 +286,80 @@ for (const route of ['/app', '/map']) {
     } finally {
       await server.close();
     }
+  });
+}
+
+// Opens the Mossbound lock from a second session, in the explorer.
+async function solveElsewhere(context, server, keeper) {
+  const second = await context.newPage();
+  await enterUX(second, server, '/map', keeper);
+  const held = await (await second.request.get(server.url + '/world?depth=8', {headers: {'X-Beta-Key': key}})).json();
+  const find = node => node.name === keeper ? node : (node.children || []).map(find).find(Boolean);
+  await second.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/}).click();
+  const prompt = await second.locator('#puzzle-content .puzzle-prompt').textContent();
+  const asked = /name its (.+), and the way opens/.exec(prompt)[1].replaceAll(' ', '_');
+  await second.locator('#puzzle-answer').fill(String(find(held.world).properties[asked]));
+  await second.getByRole('button', {name: 'Submit', exact: true}).click();
+  await expect(second.locator('#puzzle-result')).toHaveText('Correct.');
+}
+
+for (const route of ['/app', '/map']) {
+  // What each client shows once it has received the solve notice for the room.
+  const noticed = page => route === '/app'
+    ? expect(page.locator('#seal-notice')).toHaveText('The seal has opened. You are inside.')
+    : expect(page.locator('#seal-notice')).toBeHidden();
+  const box = page => route === '/app' ? page.getByRole('textbox', {name: 'Puzzle answer', exact: true}) : page.locator('#puzzle-answer');
+
+  test(`${route}: a wrong guess answered after someone else's solve does not leave the question open`, async ({page, browser}) => {
+    const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
+    const keeper = samples[0].before.name;
+    const server = await serveUX();
+    const other = await browser.newContext();
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    try {
+      // The server processes the guess; its finished response waits in the browser.
+      await page.route(url => url.pathname === '/puzzle/attempt', async route => {
+        const response = await route.fetch(); await held; await route.fulfill({response});
+      });
+      await enterUX(page, server, route, keeper);
+      await page.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/}).click();
+      await box(page).fill('not the answer');
+      const guessed = page.waitForRequest(request => new URL(request.url()).pathname === '/puzzle/attempt');
+      await page.getByRole('button', {name: 'Submit', exact: true}).click();
+      await guessed;
+      await solveElsewhere(other, server, keeper);
+      await noticed(page);
+      release();
+      await expect(page.locator('#puzzle-solved-line')).toContainText('This question is answered. It asked:');
+      await expect(box(page)).toBeHidden();
+    } finally { release(); await page.unrouteAll({behavior: 'wait'}).catch(() => {}); await other.close(); await server.close(); }
+  });
+
+  test(`${route}: an older read of the question arriving late does not undo the answered view`, async ({page, browser}) => {
+    const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
+    const keeper = samples[0].before.name;
+    const server = await serveUX();
+    const other = await browser.newContext();
+    let release, first = true;
+    const held = new Promise(resolve => { release = resolve; });
+    try {
+      // The first, unsolved read is answered by the server and then held back.
+      await page.route(url => url.pathname === '/puzzle', async route => {
+        if (!first) return route.continue();
+        first = false;
+        const response = await route.fetch(); await held; await route.fulfill({response});
+      });
+      await enterUX(page, server, route, keeper);
+      const asked = page.waitForRequest(request => new URL(request.url()).pathname === '/puzzle');
+      await page.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/}).click();
+      await asked;
+      await solveElsewhere(other, server, keeper);
+      await expect(page.locator('#puzzle-solved-line')).toContainText('This question is answered. It asked:');
+      release();
+      await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 300)));
+      await expect(page.locator('#puzzle-solved-line')).toContainText('This question is answered. It asked:');
+      await expect(box(page)).toBeHidden();
+    } finally { release(); await page.unrouteAll({behavior: 'wait'}).catch(() => {}); await other.close(); await server.close(); }
   });
 }

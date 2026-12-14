@@ -138,6 +138,9 @@ export default function App() {
   }, [agents]);
   // The sealed room the server last refused us at, with where its key is written.
   const [sealNotice, setSealNotice] = useState(null);
+  // The last place whose question was announced as answered, so an open
+  // Puzzle panel there reads its question again.
+  const [answered, setAnswered] = useState({ node: null, count: 0 });
   const [transients, setTransients] = useState([]);
   const [loading, setLoading]     = useState(true);
   // Why the world did not open, while it has not: { kind, line } from the
@@ -146,7 +149,11 @@ export default function App() {
   const [playerName, setPlayerName] = useState(() => localStorage.getItem(NAME_KEY) || urlName() || "");
   const [introSeen, setIntroSeen] = useState(() => !!localStorage.getItem(INTRO_SEEN));
   const [soundOn, setSoundOn] = useState(false);
-  const [scoreVolume, setScoreVolume] = useState(.55);
+  // The chosen volume is kept with the browser, like the pause choice.
+  const [scoreVolume, setScoreVolume] = useState(() => {
+    try { const saved = localStorage.getItem("nw_score_volume"); const v = saved === null ? NaN : Number(saved); return v >= 0 && v <= 1 ? v : .55; } catch { return .55; }
+  });
+  useEffect(() => { try { localStorage.setItem("nw_score_volume", String(scoreVolume)); } catch { /* memory only */ } }, [scoreVolume]);
   // Sound is the intended default. Browsers still require a user gesture
   // before WebAudio can start; the first gesture activates this preference.
   // Only an explicit mute opts out, and that choice survives reloads.
@@ -495,6 +502,7 @@ export default function App() {
         ? ` (with ${msg.contributors.filter(c => c !== msg.solver).join(", ")})`
         : "";
       const by = msg.solver ? ` by ${msg.solver}${credit}` : "";
+      setAnswered(prior => ({ node: msg.node, count: prior.count + 1 }));
       pushEvent({ type: "puzzle",
                   text: msg.entangled_with
                     ? `⇄ ${displayName(msg.node)} resolves — entangled with ${displayName(msg.entangled_with)}`
@@ -901,6 +909,7 @@ export default function App() {
         scoreVolume={scoreVolume} onScoreVolume={setScoreVolume}
         onWaybackListen={previewWaybackSound}
         sealed={sealNotice?.room === currentNode.name ? sealNotice : null}
+        answered={answered.node === currentNode.name ? answered.count : 0}
         speakTo={speakTo?.node === currentNode.name ? speakTo : null}
         onSpeakWith={speakWith}
         met={blocksKnown ? met.filter(m => !agents[m.name] && !blocks.some(b => b.name === m.name)) : []}
