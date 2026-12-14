@@ -251,6 +251,23 @@ describe("receipt and observed-history recovery", () => {
   });
 });
 
+describe("the viewer's own status line", () => {
+  it("shows when the consequences are due and says when they have settled", () => {
+    const { c } = composer([]);
+    c.message = "Ada attempts Kindle. Consequences are pending.";
+    c.own = "i1";
+    c.data = { recent: [{ id: "i1", pending: 1, lands_in: 300 }] };
+    expect(c.statusText()).toBe("Ada attempts Kindle. Consequences are pending, due in about 5 minutes.");
+    c.data = { recent: [{ id: "i1", pending: 0, lands_in: null }] };
+    expect(c.statusText()).toBe("Ada attempts Kindle. Consequences have settled.");
+    // Someone else's attempt, or a line that is not a pending receipt, is left alone.
+    c.own = null;
+    expect(c.statusText()).toBe("Ada attempts Kindle. Consequences are pending.");
+    c.own = "i1"; c.message = "This place could not be heard. Listen again.";
+    expect(c.statusText()).toBe(c.message);
+  });
+});
+
 describe("another player's accepted action", () => {
   // Node has no window: give the module the global event target hosts use.
   const target = new EventTarget();

@@ -59,7 +59,9 @@
   }
   // The full terms to disclose under the line, or '' when the line is all there is.
   function chatTerms(metadata) {
-    return collectsChat(metadata) ? metadata.chat.notice : '';
+    if (!collectsChat(metadata)) return '';
+    // Where to ask is said once, with the terms that promise deletion on request.
+    return metadata.chat.notice + (metadata.contact ? ` To ask for deletion, contact ${metadata.contact}.` : '');
   }
 
   function chatAccessibility(metadata) {

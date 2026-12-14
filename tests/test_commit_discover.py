@@ -98,8 +98,19 @@ def test_direct_attempts_accept_current_state_and_noops_have_observed_history(ht
     assert f"Engrave: {physics._OBSERVED['engrave']['surface']}" in first['flavor'] and 'surface is' not in first['flavor']
     # An instant settlement that still queues outward hops reports the queue,
     # agreeing with what recent() says about the same attempt.
-    assert first['phase'] == 'pending' and first['pending_steps'] == 1 and first['flavor'].endswith(' Consequences are pending.')
-    assert second['phase'] == 'observed' and 'Consequences are pending' not in second['flavor']
+    assert first['phase'] == 'pending' and first['pending_steps'] == 1 and first['flavor'].endswith(' Its wider consequences are still travelling.')
+    # One message never says both that the action settles and that it is pending.
+    assert 'The attempted action settles.' in first['flavor'] and 'pending' not in first['flavor']
+    assert second['phase'] == 'observed' and 'pending' not in second['flavor'] and 'travelling' not in second['flavor']
+    # Each viewer's own attempt is listed before the other traveler's.
+    def mine(key):
+        listed = http('/interventions?node='+name.replace(' ', '%20'), key)[1]['recent']
+        return [r['id'] for r in listed if not r['pending']]
+    third = commit(http, name, ['engrave'], 'bea-engraves-again', accounts[1])
+    assert third['phase'] == 'observed'
+    ada, bea = mine(accounts[0]), mine(accounts[1])
+    assert ada.index(second['id']) < ada.index(third['id'])   # hers first, though older
+    assert bea.index(third['id']) < bea.index(second['id'])
     assert {r['id']: r['phase'] for r in work.recent(382, name)}[first['id']] == 'pending'
     # A waiting player is told when the queued hop is due; a settled attempt has no time.
     listed = {r['id']: r for r in work.recent(382, name)}

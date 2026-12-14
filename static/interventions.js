@@ -20,7 +20,7 @@ class InterventionComposer extends HTMLElement {
     const revised = this.revision !== value.node.senses?.revision;
     this.ctx = value;
     if (changed) {
-      this.generation++; this.busy=false; this.data = null; this.submission = null; this.pending = null; this.message = ''; this.steps = []; this.compose = false; this.intention = ''; this.intentionOpen = false; this.restored = false;
+      this.generation++; this.busy=false; this.data = null; this.submission = null; this.pending = null; this.own = null; this.message = ''; this.steps = []; this.compose = false; this.intention = ''; this.intentionOpen = false; this.restored = false;
       this.render(); this.load();
     } else if (revised) this.load();
     this.renderPending();
@@ -155,6 +155,7 @@ class InterventionComposer extends HTMLElement {
       if(generation!==this.generation) return;
       this.pending=null; this.submission=null; this.message=result.flavor || result.response;
       if(result.accepted) {
+        this.own=result.phase==='pending' ? result.id : null;
         this.steps=[]; this.compose=false; this.intention='';
         ctx.changed?.(result); await this.load();
       } else { this.intentionOpen=true; this.message=InterventionComposer.withOffers(this.message,this.data?.choices); }
@@ -189,6 +190,14 @@ class InterventionComposer extends HTMLElement {
     if(!this.data?.recent?.length || this.shadowRoot.querySelector('.recent')) return;
     this.shadowRoot.querySelector('section')?.append(this.historyElement());
   }
+  // The viewer's own last attempt, kept current where they are looking: the
+  // due time while its consequences travel, and a plain word once they land.
+  statusText() {
+    const tail=/(Consequences are pending|Its wider consequences are still travelling)\.$/;
+    const mine=this.own && this.data?.recent?.find(r=>r.id===this.own);
+    if(!mine || !tail.test(this.message)) return this.message;
+    return this.message.replace(tail,(_all,words)=>mine.pending ? `${words}${InterventionComposer.due(mine.lands_in)}.` : words.startsWith('Its') ? 'All its consequences have settled.' : 'Consequences have settled.');
+  }
   // When a queued consequence is due, in words a waiting player can plan around.
   static due(seconds) {
     if(seconds == null) return '';
@@ -213,6 +222,8 @@ class InterventionComposer extends HTMLElement {
     arrivals(item); return item;
   }
   renderRecent() {
+    const line=this.shadowRoot.querySelector('.status'), text=this.statusText();
+    if(line && line.textContent!==text) line.textContent=text;
     const root=this.shadowRoot.querySelector('.recent'); if(!root) return;
     const active=this.shadowRoot.activeElement, focusKey=root.contains?.(active) ? active.getAttribute('data-focus-key') : null;
     const recent=this.data?.recent || [], shown=3;
@@ -285,7 +296,7 @@ class InterventionComposer extends HTMLElement {
       const recover=el('button','Recover earlier attempt',{className:'primary',disabled:this.busy});
       recover.onclick=()=>this.commit();section.append(recover);
     }
-    const status=el('p',this.message,{className:'status',tabIndex:-1});status.setAttribute('role','status');status.setAttribute('aria-live','polite');section.append(status);
+    const status=el('p',this.statusText(),{className:'status',tabIndex:-1});status.setAttribute('role','status');status.setAttribute('aria-live','polite');section.append(status);
     if(this.data.recent?.length) { section.append(this.historyElement()); this.renderRecent(); }
   }
 }

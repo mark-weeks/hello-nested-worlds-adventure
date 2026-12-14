@@ -1109,6 +1109,30 @@ def count_rearms_by_node(world_seed: int, node_name: str | None = None) -> dict[
 
 
 @_with_db
+def nodes_solved_since_rearm(world_seed: int, node_name: str | None = None) -> set[str]:
+    """Nodes whose current puzzle a human has solved.
+
+    A node has one puzzle per epoch and a PUZZLE_REARM opens the next, so a
+    human PUZZLE_SOLVED later than the node's last rearm is a solve of the
+    current puzzle. One read for a whole world, for labelling many rooms at
+    once; entry itself is still decided by ``puzzles.gates.seal_check``.
+    Agent solves (payload carries "agent") never count.
+    """
+    selected = "" if node_name is None else " AND node_name = ?"
+    params = (world_seed,) if node_name is None else (world_seed, node_name)
+    with _connection() as conn:
+        rows = conn.execute(
+            f"""SELECT node_name,
+                       MAX(CASE WHEN mutation_type = 'PUZZLE_REARM' THEN id END),
+                       MAX(CASE WHEN mutation_type = 'PUZZLE_SOLVED'
+                                 AND json_extract(data, '$.agent') IS NULL THEN id END)
+                FROM world_mutations
+                WHERE world_seed = ? AND mutation_type IN ('PUZZLE_REARM', 'PUZZLE_SOLVED'){selected}
+                GROUP BY node_name""", params).fetchall()
+    return {name for name, rearm, solved in rows if solved is not None and solved > (rearm or 0)}
+
+
+@_with_db
 def get_puzzle_attempt_state(world_seed: int, node_name: str,
                              puzzle_name: str) -> dict[str, Any]:
     """Rehydrate the pooled co-op attempt state from the attempt log.

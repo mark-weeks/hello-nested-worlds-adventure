@@ -15,11 +15,11 @@ const { hearSpeech } = globalThis.EnfoldedClient;
 // (/puzzle + /puzzle/attempt). Kept in its own component so TextPanel stays
 // small; mirrors the request shapes the D3 explorer already uses.
 
-export default function Interact({ node, seed, depth, playerName, onSolved, onNodeChanged, onJump, onEnsurePosition, sealed = null, speakTo = null, agentsHere = [] }) {
+export default function Interact({ node, seed, depth, playerName, onSolved, onNodeChanged, onJump, onEnsurePosition, sealed = null, speakTo = null, agentsHere = [], met = [] }) {
   const [tab, setTab] = useState("speak");
   // A refused entry is answered where the player is looking: the puzzle that
   // opens the seal comes forward, under a line that says so.
-  useEffect(() => { if (sealed) setTab("puzzle"); }, [sealed]);
+  useEffect(() => { if (sealed && !sealed.opened) setTab("puzzle"); }, [sealed]);
   // Choosing to speak with a traveler opens Speak with them addressed.
   // Focus follows to the panel, also when the place had to be loaded first.
   useEffect(() => {
@@ -35,7 +35,7 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
   return (
     <section id="interactions" aria-label="Interact here" tabIndex={-1} style={s.wrap}>
       {sealed && <p id="seal-notice" role="status" style={s.seal}>
-        This place is sealed. Solve its puzzle to enter.{sealed.keeper ? ` Its key is written in ${displayName(sealed.keeper)}.` : ""}
+        {sealed.opened ? "The seal has opened. You are inside." : <>This place is sealed. Type its key in the answer box below to enter.{sealed.keeper ? ` The key is written in ${displayName(sealed.keeper)}.` : ""}{sealed.beyond ? ` ${displayName(sealed.beyond)} lies beyond the seal.` : ""}</>}
       </p>}
       <div className="interface-tabs" role="group" aria-label="Interaction mode">
         <button
@@ -54,7 +54,7 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
         )}
       </div>
       {tab === "speak" &&
-        <Speak key={`sp-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} initialTarget={speakTo?.name} />}
+        <Speak key={`sp-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} met={met} initialTarget={speakTo?.name} />}
       {tab === "puzzle" &&
         <Puzzle key={`pz-${nodeKey}`} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} />}
       {tab === "act" && verb &&
@@ -63,10 +63,44 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
   );
 }
 
+// The conditions a question was asked about, shown beside it. A question
+// keeps the conditions it opened with, so what the place shows now can
+// differ; the answer is read from these.
+function Evidence({ seed, node, epoch }) {
+  const [state, setState] = useState(null);   // null | "loading" | "failed" | rows
+  const read = useCallback(async (event) => {
+    if (!event.currentTarget.open || Array.isArray(state) || state === "loading") return;
+    setState("loading");
+    try {
+      const r = await fetch(withKey(`/puzzle/evidence?format=json&seed=${seed}&epoch=${epoch}&node_name=${encodeURIComponent(node.name)}`));
+      if (!r.ok) throw new Error("unread");
+      setState((await r.json()).conditions || []);
+    } catch { setState("failed"); }
+  }, [seed, node.name, epoch, state]);
+  const place = row => (
+    <div key={row.node}>
+      <strong>{displayName(row.node)}</strong>
+      {Object.entries(row.properties || {}).filter(([k, v]) => k !== "aspect" && (v === null || typeof v !== "object")).map(([k, v]) =>
+        <div className="prop" key={k}><span>{k.replaceAll("_", " ")}</span><span>{String(v)}</span></div>)}
+    </div>
+  );
+  return (
+    <details id="question-evidence" onToggle={read} style={{fontSize: ".875rem"}}>
+      <summary>Conditions when this question opened</summary>
+      <p className="quiet">The world may have changed since. This question still uses these conditions.</p>
+      {state === "loading" && <p className="quiet" role="status">Reading…</p>}
+      {state === "failed" && <p className="quiet" role="status">These conditions could not be read. Close and open this again to retry.</p>}
+      {/* This place and the one that holds it come first; the wider lineage folds away. */}
+      {Array.isArray(state) && state.slice(0, 2).map(place)}
+      {Array.isArray(state) && state.length > 2 && <details><summary>Farther out ({state.length - 2} places)</summary>{state.slice(2).map(place)}</details>}
+    </details>
+  );
+}
+
 // ── Speak to node (POST /speak) ─────────────────────────────────────────────
 
-function Speak({ node, seed, playerName, agentsHere = [], initialTarget }) {
-  const [message, setMessage] = useState("Describe yourself to a traveler who has just arrived.");
+function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarget }) {
+  const [message, setMessage] = useState("");
   const [response, setResponse] = useState(null);
   const loading = response?.kind === "loading";
   // Who can be addressed here: the place itself, plus any agents whose
@@ -75,7 +109,7 @@ function Speak({ node, seed, playerName, agentsHere = [], initialTarget }) {
   const [traces, setTraces] = useState([]);
   // The traveler being addressed stays offered after they walk on, so the
   // player can see who the line goes to and switch back without losing it.
-  const presences = speakTargets(agentsHere, traces, target !== "node" ? target : undefined);
+  const presences = speakTargets(agentsHere, traces, target !== "node" ? target : undefined, met);
 
   useEffect(() => {
     fetch(withKey(`/history?seed=${seed ?? 0}&node_name=${encodeURIComponent(node.name)}`))
@@ -139,7 +173,7 @@ function Speak({ node, seed, playerName, agentsHere = [], initialTarget }) {
               key={p.name}
               style={target === p.name ? s.targetActive : s.target}
               aria-pressed={target === p.name}
-              title={p.here ? "walking here now" : p.persona ? `a ${p.persona} whose traces are here` : "traces found here"}
+              title={p.here ? "walking here now" : p.met ? "met on your travels" : p.persona ? `a ${p.persona} whose traces are here` : "traces found here"}
               onClick={() => chooseTarget(p.name)}
             >{p.name}{p.persona ? ` · ${p.persona}` : ""}</button>
           ))}
@@ -152,7 +186,7 @@ function Speak({ node, seed, playerName, agentsHere = [], initialTarget }) {
         value={message}
         onChange={e => setMessage(e.target.value)}
         onKeyDown={e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); }}
-        placeholder="What do you want to say?"
+        placeholder="Ask something, for example: describe yourself."
       />
       <button style={s.btn} onClick={send} disabled={loading}>
         {loading ? "…" : (target === "node" ? "Speak to node" : `Speak to ${target}`)}
@@ -257,7 +291,7 @@ function Puzzle({ node, seed, depth, playerName, onSolved }) {
       </div>
       <div style={s.pName}>{puzzle.name}</div>
       <div style={s.pPrompt}>{puzzle.prompt}</div>
-      <a style={{color: "var(--link)", fontSize: ".875rem"}} href={withKey(`/puzzle/evidence?seed=${seed}&epoch=${puzzle.epoch}&node_name=${encodeURIComponent(node.name)}`)} target="_blank" rel="noopener">Conditions when this question opened ↗</a>
+      <Evidence key={`${node.name}-${puzzle.epoch}`} seed={seed} node={node} epoch={puzzle.epoch} />
       {status && <div role="status">{status} <button onClick={find}>Reopen question</button></div>}
       <input
         aria-label="Puzzle answer"

@@ -156,7 +156,11 @@ def accept_attempt(seed, participant, name, request_id, payload, steps, *, perfo
         if observed:
             flavor += ' ' + observed['flavor']
         if pending:
-            flavor += ' Consequences are pending.'
+            # A local effect that has already settled and hops still on
+            # their way are two things; say so, without "settles" and
+            # "pending" in one breath.
+            flavor += (' Its wider consequences are still travelling.' if observed
+                       else ' Consequences are pending.')
         return {'id': ident, 'accepted': True, 'phase': 'pending' if pending else 'observed',
                 'event_id': source, 'node': name, 'changed': observed['changed'] if observed else {},
                 'flavor': flavor, 'observed': observed, 'pending_steps': pending}
@@ -293,13 +297,15 @@ def recent(seed, name, participant=None):
     db.init_db()
     with db._connection() as conn:
         # Unsettled commitments come first so the composer keeps polling for them
-        # even when eight newer, settled records exist.
+        # even when eight newer, settled records exist. After those, the
+        # viewer's own come before other travelers', newest first.
         rows = conn.execute('''SELECT id,node_name,performer,plan,source_event_id,pending FROM (
                 SELECT i.id,i.node_name,i.performer,i.plan,i.source_event_id,i.rowid AS position,
+                    (i.participant_id IS ?) AS mine,
                     (SELECT COUNT(*) FROM intervention_work w WHERE w.intervention_id=i.id AND w.status='pending') AS pending
                 FROM interventions i WHERE i.world_seed=? AND (i.node_name=? OR i.participant_id=? OR
                 EXISTS(SELECT 1 FROM intervention_work w WHERE w.intervention_id=i.id AND w.node_name=? AND w.status='completed')))
-            ORDER BY (pending>0) DESC, position DESC LIMIT 8''', (seed, name, participant, name)).fetchall()
+            ORDER BY (pending>0) DESC, mine DESC, position DESC LIMIT 8''', (participant, seed, name, participant, name)).fetchall()
         result = []
         now = _now()
         for ident, origin, performer, plan, event, pending in rows:

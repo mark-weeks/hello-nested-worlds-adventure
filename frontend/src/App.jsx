@@ -11,6 +11,7 @@ import { firstWrapCrossing, wrapAffordance } from "./wrap.js";
 import { displayName, nodeAddress } from "./names.js";
 import { createNodeRefresher } from "./nodeRefresh.js";
 import { createChatDraft, createChatRestore } from "./chatDraft.js";
+import { rememberTravelers } from "./speakTargets.js";
 import { arrivalScreen, openWorld, WORLD_UNREACHED_LINE } from "./arrival.js";
 import { NodeAmbience } from "../../static/score.js";
 
@@ -121,6 +122,18 @@ export default function App() {
   // unmounts the panel. Each choice is a new request, so choosing the same
   // traveler twice opens Speak again.
   const [speakTo, setSpeakTo] = useState(null);
+  // Travelers seen walking stay addressable after their walk ends.
+  const [met, setMet] = useState(() => {
+    try { const saved = JSON.parse(localStorage.getItem("nw_met_travelers")); return Array.isArray(saved) ? saved.filter(m => typeof m?.name === "string").slice(0, 8) : []; }
+    catch { return []; }
+  });
+  useEffect(() => {
+    setMet(prior => {
+      const next = rememberTravelers(prior, agents);
+      if (next !== prior) { try { localStorage.setItem("nw_met_travelers", JSON.stringify(next)); } catch { /* memory only */ } }
+      return next;
+    });
+  }, [agents]);
   // The sealed room the server last refused us at, with where its key is written.
   const [sealNotice, setSealNotice] = useState(null);
   const [transients, setTransients] = useState([]);
@@ -407,7 +420,7 @@ export default function App() {
             setNodeStack(nodeStack.slice(0, threshold + 1));
           }
         }
-        setSealNotice({ room, keeper: msg.keeper || "" });
+        setSealNotice({ room, keeper: msg.keeper || "", beyond: msg.node !== room ? msg.node : "" });
         pushEvent({ type: "system",
                     text: `▦ ${displayName(room)} is sealed — its key is written in ${displayName(msg.keeper) || "the scale above"}` });
         if (msg.prompt) pushEvent({ type: "system", text: msg.prompt });
@@ -438,7 +451,7 @@ export default function App() {
     },
     // Moderation hold or decline restores only the sender's own draft.
     onChatDeclined: (msg) => {
-      pushEvent({ type: "system", text: `✕ ${msg.text}` });
+      pushEvent({ type: "system", chatReply: true, text: `✕ ${msg.text}` });
       chatRestore.deliver(chatDraft.declined(msg));
     },
     onCausalEvent:  (msg) => {
@@ -458,7 +471,7 @@ export default function App() {
                   text: msg.entangled_with
                     ? `⇄ ${displayName(msg.node)} resolves — entangled with ${displayName(msg.entangled_with)}`
                     : `Puzzle solved: ${msg.puzzle} @ ${displayName(msg.node)}${by}` });
-      setSealNotice(notice => notice?.room === msg.node ? null : notice);
+      setSealNotice(notice => notice?.room === msg.node ? { ...notice, opened: true } : notice);
       if (msg.node === currentNodeName) {
         pushTransient({ kind: "solve", duration: 2000 });
         refreshCurrentNode();
@@ -661,7 +674,8 @@ export default function App() {
   }, [loadWorld, pushEvent, worldDepth]);
 
   const speakWith = useCallback((name, traveler) => {
-    if (!traveler.node) return;
+    // A traveler who has walked on is addressed from where the player stands.
+    if (!traveler.node) traveler = { ...traveler, node: currentNodeName };
     const here = traveler.node === currentNodeName;
     setSpeakTo(prior => ({ name, node: traveler.node, from: currentNodeName, arrived: here, request: (prior?.request || 0) + 1 }));
     if (!here) jumpTo(traveler.node, traveler.address);
@@ -711,7 +725,7 @@ export default function App() {
   const currentNode = nodeStack[nodeStack.length - 1] ?? null;
 
   const handleSolved = useCallback((nodeName) => {
-    setSealNotice(notice => notice?.room === nodeName ? null : notice);
+    setSealNotice(notice => notice?.room === nodeName ? { ...notice, opened: true } : notice);
     setWalkThrough(nodeName);
     refreshCurrentNode();
   }, [refreshCurrentNode]);
@@ -859,6 +873,7 @@ export default function App() {
         sealed={sealNotice?.room === currentNode.name ? sealNotice : null}
         speakTo={speakTo?.node === currentNode.name ? speakTo : null}
         onSpeakWith={speakWith}
+        met={met.filter(m => !agents[m.name] && !blocks.some(b => b.id === m.participant_id))}
       />
     </main>
   );

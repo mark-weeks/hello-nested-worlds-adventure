@@ -545,11 +545,31 @@ test('/app: the travelers panel says how to meet travelers and opens Speak with 
     const draft = interact.getByRole('textbox', {name: 'Message to this place'});
     await draft.fill('A line begun before they left.');
     relay.send({type: 'agent_leave', name: 'Tessera'});
-    await expect(panel).toContainText('No one is walking right now.');
+    // A traveler the player has met stays listed and addressable after the walk ends.
+    await expect(panel).toContainText('Walked on');
+    await expect(panel).not.toContainText('No one is walking right now.');
     await expect(targets.getByRole('button', {name: /^Tessera/})).toHaveAttribute('aria-pressed', 'true');
     await targets.getByRole('button', {name: 'the place', exact: true}).click();
     await expect(interact.getByRole('button', {name: 'Speak to node', exact: true})).toBeVisible();
     await expect(draft).toHaveValue('A line begun before they left.');
+    await expect(targets.getByRole('button', {name: 'Tessera · tender', exact: true})).toHaveAttribute('title', 'met on your travels');
+    await panel.getByRole('button', {name: 'Speak with Tessera', exact: true}).click();
+    await expect(interact.getByRole('button', {name: 'Speak to Tessera', exact: true})).toBeVisible();
+    await expect(page.locator('#node-name')).toHaveAttribute('title', here);
+
+    // A sent chat line is seen to arrive beside the box it was typed in.
+    const log = page.getByRole('log', {name: 'Recent chat', exact: true});
+    await expect(log).toContainText('No one has spoken yet.');
+    relay.send({type: 'chat', name: 'Ada', text: 'A line that should be seen.', participant_id: 'a'.repeat(32), evidence_ref: null});
+    await expect(log).toContainText('Ada: A line that should be seen.');
+    await page.getByText('Sound & help', {exact: true}).click();
+    await expect(page.getByRole('link', {name: 'Original explorer', exact: true})).toHaveAttribute('href', '/map');
+
+    // The meeting is remembered across a reload, and Speak starts with an empty box.
+    await page.reload();
+    const again = page.getByRole('region', {name: 'Interact here'});
+    await expect(again.getByRole('textbox', {name: 'Message to this place'})).toHaveValue('');
+    await expect(again.getByRole('group', {name: 'Speak to', exact: true}).getByRole('button', {name: 'Tessera · tender', exact: true})).toBeVisible();
   } finally { await context.close(); await server.close(); }
 });
 

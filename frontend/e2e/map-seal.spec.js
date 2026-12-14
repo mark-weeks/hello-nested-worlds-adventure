@@ -81,7 +81,7 @@ test('a map jump under a seal opens the room’s puzzle and a late refusal leave
     const interact = page.getByRole('region', {name: 'Interact here'});
     await expect(interact.getByRole('button', {name: 'Puzzle', exact: true})).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#seal-notice')).toHaveText(
-      `This place is sealed. Solve its puzzle to enter. Its key is written in ${displayName(denial.keeper)}.`);
+      `This place is sealed. Type its key in the answer box below to enter. The key is written in ${displayName(denial.keeper)}. ${displayName(denial.node)} lies beyond the seal.`);
     await expect(page.getByRole('region', {name: 'Interact here'}).getByText(denial.prompt, {exact: true})).toBeVisible();
     const saved = await page.request.get(server.url + '/position', {headers: {'X-Beta-Key': key}});
     expect((await saved.json()).position.node).toBe(keeper);
@@ -121,7 +121,7 @@ test('the explorer answers a refused entry with the seal line and the room’s p
     await expect(page.locator('#seal-notice')).toBeHidden();
     await room.click();
     await expect(page.locator('#seal-notice')).toHaveText(
-      'This place is sealed. Solve its puzzle to enter. Its key is written in Emberlit Orchard Terraces.');
+      'This place is sealed. Type its key in the answer box below to enter. The key is written in Emberlit Orchard Terraces.');
     await expect(page.locator('#btn-puzzle')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#panel-puzzle')).toBeVisible();
     // Walking away retires the line with the room it belonged to.
@@ -157,7 +157,7 @@ test('an explorer jump beneath a seal lands on the sealing room and its puzzle, 
     await page.evaluate(({name, address}) => jumpTo(name, address), loom);
     await expect(page.locator('#node-name')).toHaveText('Mossbound Orchard Alcove');
     await expect(page.locator('#seal-notice')).toHaveText(
-      'This place is sealed. Solve its puzzle to enter. Its key is written in Emberlit Orchard Terraces.');
+      'This place is sealed. Type its key in the answer box below to enter. The key is written in Emberlit Orchard Terraces.');
     await expect(page.locator('#btn-puzzle')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#panel-puzzle')).toContainText('Mossbound Orchard Alcove is sealed');
     await disclose(page, 'History & journal');
@@ -166,3 +166,52 @@ test('an explorer jump beneath a seal lands on the sealing room and its puzzle, 
     expect(await page.evaluate(() => window.sealFrames.length)).toBe(1);
   } finally { await server.close(); }
 });
+
+for (const route of ['/app', '/map']) {
+  test(`${route}: a room whose lock has been opened is no longer listed as sealed`, async ({page}) => {
+    const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
+    const keeper = samples[0].before.name;
+    const server = await serveUX();
+    try {
+      // The server says which locked rooms are open now; here one is opened in
+      // the served world, as a human solve leaves it.
+      await page.route(url => url.pathname === '/world', async intercepted => {
+        const response = await intercepted.fetch();
+        const body = await response.json();
+        const open = node => {
+          if (/^Mossbound Orchard Alcove/.test(node.name)) { expect(node.sealed).toBe(true); node.sealed = false; }
+          (node.children || []).forEach(open);
+        };
+        open(body.world);
+        await intercepted.fulfill({response, json: body});
+      });
+      await enterUX(page, server, route, keeper);
+      const room = page.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/});
+      await expect(room).toContainText('Seal open');
+      await expect(room).not.toContainText('Sealed · solve its puzzle to enter');
+    } finally {
+      await server.close();
+    }
+  });
+}
+
+for (const route of ['/app', '/map']) {
+  test(`${route}: a lock shows the conditions it opened with beside the question, with no keyed link`, async ({page}) => {
+    const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
+    const keeper = samples[0].before.name;
+    const server = await serveUX();
+    try {
+      await enterUX(page, server, route, keeper);
+      await page.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/}).click();
+      const evidence = page.locator('#question-evidence');
+      await evidence.getByText('Conditions when this question opened', {exact: true}).click();
+      // The keeper's conditions as the question saw them, in the game's words.
+      await expect(evidence).toContainText('Emberlit Orchard Terraces');
+      await expect(evidence).toContainText('weather');
+      await expect(evidence).not.toContainText('has_');
+      await expect(page.locator('a[href*="puzzle/evidence"]')).toHaveCount(0);
+    } finally {
+      await server.close();
+    }
+  });
+}
