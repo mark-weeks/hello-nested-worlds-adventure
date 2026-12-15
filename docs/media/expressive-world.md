@@ -68,7 +68,12 @@ molecular hockets, atomic bells and subatomic sparks differ in instrumentation,
 timing, register, articulation, silence, pan and reverberation. Sample peaks are
 normalized on decode before per-voice dynamics, a gentle high shelf and a master
 compressor. The atomic hum and subatomic sparks use sine synthesis, written no
-higher than 1.2 kHz.
+higher than 1.2 kHz. Each form carries a `gain` in `SCORE_PROFILES` that trims it to
+one loudness: on 40-second renders of a calm place
+(`scripts/render_score_audition.mjs`, measured with FFmpeg's `ebur128`) the eleven
+forms sit between -21.7 and -22.6 LUFS. Re-measure and adjust those trims when a
+form's writing changes. Every struck note also varies slightly in weight, filter
+and tuning from a seeded sequence, so a repeated recording is never identical.
 
 The score is generative. A place owns a motif derived from its identity key, and
 each sixteen-step phrase is a new variation of it: statement, answer, development

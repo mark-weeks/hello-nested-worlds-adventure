@@ -297,3 +297,28 @@ describe('loading',()=>{
     } finally {globalThis.fetch=original;}
   });
 });
+
+describe('the mix',()=>{
+  it('trims every form toward one loudness and carries the trim into each note and cue',()=>{
+    for(const level of LEVELS) {
+      expect(SCORE_PROFILES[level].gain,level).toBeGreaterThan(.5);expect(SCORE_PROFILES[level].gain,level).toBeLessThan(2);
+      const d=at(level), louder={...d,gain:d.gain*2};
+      const sum=x=>heard(x,2).reduce((total,e)=>total+e.level,0);
+      expect(sum(louder)/sum(d),level).toBeCloseTo(2,5);
+    }
+    const cue=gain=>cueEvents({...at('Atom',{revision:'a'})},{...at('Atom',{revision:'b'}),gain})[0].level;
+    expect(cue(2)/cue(1)).toBeCloseTo(2,5);
+  });
+  it('never strikes a repeated note quite the same way twice, and leaves held notes alone',()=>{
+    for(const level of LEVELS) {
+      const struck=heard(at(level)).filter(e=>!e.bed);
+      expect(new Set(struck.map(e=>e.cutoff)).size,level).toBeGreaterThan(struck.length/2);
+      expect(struck.every(e=>Math.abs(e.drift)<=4),level).toBe(true);
+      expect(struck.some(e=>Math.abs(e.drift)>1),level).toBe(true);
+      const held=heard(at(level)).filter(e=>e.bed);
+      expect(held.every(e=>e.drift===undefined && e.cutoff===at(level).cutoff),level).toBe(true);
+    }
+    // The variation is part of the composition: every listener hears the same one.
+    expect(heard(at('Molecule'),3)).toEqual(heard(at('Molecule'),3));
+  });
+});

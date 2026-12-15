@@ -15,18 +15,20 @@ const mix = (...values) => {
   return h>>>0;
 };
 const unit = (...values) => mix(...values)/4294967296;
+// `gain` trims each form to the same perceived loudness (measured on rendered audio, see
+// docs/media/expressive-world.md), so travelling between scales does not jump in volume.
 export const SCORE_PROFILES = {
-  Multiverse: {voice:'cello', beat:2.1, register:-12, wet:.85, cutoff:900, title:'Membrane tides'},
-  Universe: {voice:'bassoon', beat:1.5, register:-5, wet:.7, cutoff:2300, title:'Vacuum chorale'},
-  Galaxy: {voice:'tremolo', beat:.65, register:0, wet:.65, cutoff:5200, title:'Stellar procession'},
-  'Planetary System': {voice:'marimba', beat:.48, register:0, wet:.28, cutoff:6000, title:'Orbital clockwork'},
-  Planet: {voice:'horn', beat:1.2, register:0, wet:.5, cutoff:4300, title:'Horizon song'},
-  Region: {voice:'flute', beat:.72, register:12, wet:.18, cutoff:5500, title:'Open-air call and answer'},
-  Room: {voice:'harp', beat:1.1, register:0, wet:.75, cutoff:4300, title:'Resonant enclosure'},
-  Object: {voice:'pizzicato', beat:.55, register:12, wet:.06, cutoff:5200, title:'Close material gestures'},
-  Molecule: {voice:'marimba', beat:.29, register:12, wet:.12, cutoff:7000, title:'Bond hockets'},
-  Atom: {voice:'glock', beat:.82, register:12, wet:.45, cutoff:6500, title:'Spectral bells'},
-  SubatomicParticle: {voice:'sine', beat:.19, register:24, wet:.03, cutoff:5200, title:'Discrete sparks'},
+  Multiverse: {voice:'cello', beat:2.1, register:-12, wet:.85, cutoff:900, gain:.97, title:'Membrane tides'},
+  Universe: {voice:'bassoon', beat:1.5, register:-5, wet:.7, cutoff:2300, gain:.77, title:'Vacuum chorale'},
+  Galaxy: {voice:'tremolo', beat:.65, register:0, wet:.65, cutoff:5200, gain:1, title:'Stellar procession'},
+  'Planetary System': {voice:'marimba', beat:.48, register:0, wet:.28, cutoff:6000, gain:1.2, title:'Orbital clockwork'},
+  Planet: {voice:'horn', beat:1.2, register:0, wet:.5, cutoff:4300, gain:.8, title:'Horizon song'},
+  Region: {voice:'flute', beat:.72, register:12, wet:.18, cutoff:5500, gain:1.06, title:'Open-air call and answer'},
+  Room: {voice:'harp', beat:1.1, register:0, wet:.75, cutoff:4300, gain:.91, title:'Resonant enclosure'},
+  Object: {voice:'pizzicato', beat:.55, register:12, wet:.06, cutoff:5200, gain:1.23, title:'Close material gestures'},
+  Molecule: {voice:'marimba', beat:.29, register:12, wet:.12, cutoff:7000, gain:1.11, title:'Bond hockets'},
+  Atom: {voice:'glock', beat:.82, register:12, wet:.45, cutoff:6500, gain:1.62, title:'Spectral bells'},
+  SubatomicParticle: {voice:'sine', beat:.19, register:24, wet:.03, cutoff:5200, gain:1.07, title:'Discrete sparks'},
 };
 // Brightest to darkest within each family. The family itself (major or minor)
 // follows polarity and danger, which the place's own voice also reports.
@@ -322,7 +324,14 @@ function compose(d,phrase) {
       if(d.worn) e.detune=(unit(d.seed,phrase,27,beat,index)-.5)*80*d.worn;
       if(d.lighting==='flickering') e.cutoff*=.7+.6*unit(d.seed,phrase,28,beat,index);
       // History alters articulation and dynamics within the scale's own language.
-      e.level*=clamp(1+d.energy*.35+d.echo*.018,.65,1.6);
+      e.level*=d.gain*clamp(1+d.energy*.35+d.echo*.018,.65,1.6);
+      // No player strikes a note the same way twice: each one differs slightly in
+      // weight, brightness and tuning, so a repeated recording never sounds stamped.
+      if(!e.bed) {
+        e.level*=.88+.24*unit(d.seed,phrase,31,beat,index);
+        e.cutoff*=.92+.16*unit(d.seed,phrase,32,beat,index);
+        e.drift=(unit(d.seed,phrase,33,beat,index)-.5)*8;
+      }
       if(d.woven) e.wet=Math.min(.95,e.wet+.12);
       events.push(e);
       // Danger clouds the ground: the sustained layer gains a close neighbour note.
@@ -360,7 +369,7 @@ export function cueEvents(previous,next) {
   const rising=next.energy>previous.energy || next.echo>previous.echo;
   const voice=next.voice, slow=SLOW.has(voice), degrees=rising?[0,2,4,7]:[7,4,2,0];
   return degrees.map((degree,i)=>({instrument:voice,midi:fit(voice,pitch(next,degree,Math.round(next.register/12))),
-    time:.03+i*(slow?.5:.14),length:slow?3:1.6,level:.16*(1-i*.1),pan:(i-1.5)*.3,
+    time:.03+i*(slow?.5:.14),length:slow?3:1.6,level:.16*next.gain*(1-i*.1),pan:(i-1.5)*.3,
     wet:Math.min(.9,next.wet+.2),cutoff:next.cutoff,attack:slow?.3:.005}));
 }
 export class NodeAmbience {
@@ -474,7 +483,7 @@ export class NodeAmbience {
     const recording=synthetic||air?null:this.sample(instrument,midi);
     if (!synthetic && !air && !recording) return;
     const source=synthetic?ctx.createOscillator():ctx.createBufferSource();
-    const tuning=2**((options.detune || 0)/1200);
+    const tuning=2**(((options.detune || 0)+(options.drift || 0))/1200);
     let duration=length;
     if(synthetic) {source.type='sine';source.frequency.value=440*2**((midi-69)/12)*tuning;}
     else if(air) {source.buffer=this.breath();source.loop=true;}
