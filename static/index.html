@@ -44,9 +44,9 @@
       single particle. Descend through it, and it responds to you.
     </div>
     <ul class="intro-steps">
-      <li><b>Explore</b> — click a node in the map, then dive deeper into the worlds inside it.</li>
-      <li><b>Speak</b> — talk to a place or an inhabitant. AI can write the reply.</li>
-      <li><b>Solve</b> — crack a node's puzzle; the ripple carries across scales.</li>
+      <li><b>Explore</b> — click a place in the map, then dive deeper into the worlds inside it.</li>
+      <li><b>Speak</b> — speak to a place or a traveler. AI can write the reply.</li>
+      <li><b>Solve</b> — crack a place's puzzle; the ripple carries across scales.</li>
       <li><b>Act</b> — each scale offers different actions. Change a surface, reshape a molecule, or transform a landscape…</li>
     </ul>
     <p class="intro-honesty">Some travelers you meet are AI. You won't always be able to tell, but if you ask one, it will tell you the truth.</p>
@@ -59,7 +59,7 @@
 <div id="join-modal" class="modal-overlay">
   <div class="modal-box">
     <div class="modal-title">Enfolded</div>
-    <div class="modal-desc">Choose a name for your explorer</div>
+    <div class="modal-desc">Choose a name for your traveler</div>
     <input type="text" id="player-name-input" placeholder="Your name" maxlength="32" autocomplete="off">
     <button id="btn-join">Enter</button>
   </div>
@@ -86,7 +86,7 @@
     <div class="panel">
       <section class="node-identity" aria-labelledby="node-name">
       <div id="node-level">—</div>
-      <h1 id="node-name" tabindex="-1">Select a node</h1>
+      <h1 id="node-name" tabindex="-1">Select a place</h1>
       <div id="node-address" title="this place's address — its path from the root of the multiverse"></div>
       <p id="node-description"></p>
       </section>
@@ -105,7 +105,7 @@
       <div class="mode-panel active" id="panel-speak">
         <div id="speak-presences"></div>
         <textarea aria-label="Message to this place" id="message" placeholder="Ask something, for example: describe yourself."></textarea>
-        <button id="btn-do-speak">Speak to Node</button>
+        <button id="btn-do-speak">Speak to this place</button>
         <div class="response-box" id="speak-response" role="status"></div>
       </div>
 
@@ -134,7 +134,7 @@
       <details id="chat-recording-terms" class="community-notice" hidden><summary>Recording terms</summary><p></p></details>
       <div id="chat-row"><input id="chat-input" aria-label="Message to travelers" aria-describedby="chat-recording-notice" type="text" maxlength="256" placeholder="Loading chat…" autocomplete="off" disabled><button id="chat-btn" disabled>Send</button></div>
       <details><summary id="btn-observe">Watch a traveler</summary>
-        <div id="panel-observe"><button id="btn-do-observe">Watch Agent Traverse</button><div class="observe-log"><div id="observe-rows"></div></div></div>
+        <div id="panel-observe"><button id="btn-do-observe">Watch a traveler walk</button><div class="observe-log"><div id="observe-rows"></div></div></div>
       </details>
     </details>
     <div class="statusbar" id="status" role="status">Ready</div>

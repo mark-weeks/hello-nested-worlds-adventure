@@ -45,7 +45,7 @@ describe("waybackNode", () => {
 describe("waybackMomentLine", () => {
   it("describes birth, traces, ripples, and mechanical changes", () => {
     expect(waybackMomentLine({ moment: { kind: "birth" } }))
-      .toBe("the node rests in its born state");
+      .toBe("the place rests in its born state");
     expect(waybackMomentLine({ moment: { kind: "trace" } }))
       .toBe("a trace entered the record; its substance held");
     expect(waybackMomentLine({ moment: { kind: "ripple", strength: 0.5 } }))
