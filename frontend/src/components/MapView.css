@@ -89,3 +89,53 @@
     max-height: 30rem;
   }
 }
+
+.map-tools {
+  display: flex;
+  gap: .5rem;
+  padding: .5rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.map-tools button {
+  min-height: 44px;
+  min-width: 44px;
+  font: .875rem/1.2 system-ui, sans-serif;
+}
+.map-tools button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.map-tools button[aria-disabled="true"] {
+  opacity: .45;
+  cursor: default;
+}
+.map-world {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.map-world:active { cursor: grabbing; }
+.map-world .map-links { position: static; fill: none; stroke: var(--line); stroke-width: 1.5; }
+.map-world .map-links .map-trail { stroke: var(--accent); stroke-width: 2.5; }
+.map-dot { cursor: pointer; outline: none; }
+.map-dot > circle:first-of-type { fill: var(--muted); stroke: var(--canvas); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.map-dot.map-on-trail > circle:first-of-type { fill: var(--accent); }
+.map-dot .map-mark { fill: none; stroke: var(--attention); stroke-width: 1.2; pointer-events: none; }
+.map-dot .map-here { fill: none; stroke: var(--accent); stroke-width: 2.5; pointer-events: none; }
+.map-dot text { fill: var(--text); font: 13px/1 system-ui, sans-serif; pointer-events: none; }
+.map-dot[aria-current] text { fill: var(--accent); font-weight: 650; }
+.map-dot:hover > circle:first-of-type { stroke: var(--accent); }
+.map-dot:focus-visible > circle:first-of-type { stroke: var(--accent); stroke-width: 4; }
+/* Far out, only the player's own marker and the focused dot keep a name,
+   drawn at a steady size on screen. */
+.map-far .map-dot text { display: none; }
+.map-far .map-dot[aria-current] text, .map-far .map-dot:focus-visible text {
+  display: block;
+  font-size: calc(13px / var(--map-k, 1));
+  paint-order: stroke;
+  stroke: var(--canvas);
+  stroke-width: calc(4px / var(--map-k, 1));
+}

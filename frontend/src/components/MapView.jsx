@@ -1,7 +1,8 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as vendoredD3 from "../../../static/d3.v7.min.js";
 import { findPath } from "../entry.js";
 import { displayName, nodeAddress } from "../names.js";
+import { nodeMark } from "../badges.js";
 import "./MapView.css";
 
 // The same vendored UMD file exposes a browser global in Vite's dev server
@@ -33,6 +34,43 @@ export function mapLayout(world, here, browsing) {
   };
 }
 
+// The whole world at once: every loaded place as a dot, a row to each leaf.
+// Positions are in drawing units; the view scales them to fit.
+export const WORLD_ROW = 22, WORLD_COLUMN = 200;
+const DOT_RADIUS = {
+  Multiverse: 18, Universe: 14, Galaxy: 12, "Planetary System": 11,
+  Planet: 10, Region: 9, Room: 8, Object: 7, Molecule: 6,
+  Atom: 5, SubatomicParticle: 4,
+};
+export function worldLayout(world, here, row = WORLD_ROW) {
+  const root = d3.hierarchy(world, place => place.children?.length ? place.children : null);
+  d3.tree().nodeSize([row, WORLD_COLUMN])(root);
+  const nodes = root.descendants();
+  const path = findPath(world, here) ?? [world];
+  // Room for the dots and for the labels beside the outermost leaves.
+  const pad = 24, label = 180;
+  const top = d3.min(nodes, node => node.x) - pad, bottom = d3.max(nodes, node => node.x) + pad;
+  return {
+    root, nodes, links: root.links(), trail: new Set(path),
+    // Rows packed closer than their dots are wide draw smaller dots.
+    dot: Math.max(row / WORLD_ROW, 0.4), leaves: root.leaves().length,
+    box: { x: -pad, y: top, width: root.height * WORLD_COLUMN + pad + label, height: bottom - top },
+  };
+}
+
+// The row height at which the whole tree has the viewport's proportions, so
+// a fitted world fills the view instead of standing in it as a thin column.
+export function fittingRow(layout, width, height) {
+  const tall = layout.box.width * height / width - 48;
+  return Math.min(WORLD_ROW, Math.max(4, tall / layout.leaves));
+}
+
+// The scale and offset that show a box whole inside a viewport, centered.
+export function fitTransform(box, width, height) {
+  const k = Math.min(width / box.width, height / box.height);
+  return { k, x: (width - box.width * k) / 2 - box.x * k, y: (height - box.height * k) / 2 - box.y * k };
+}
+
 export function mapNeighbor(node, key) {
   if (key === "ArrowLeft") return node.parent;
   if (key === "ArrowRight") return node.children?.[0];
@@ -58,6 +96,10 @@ export default function MapView({ world, currentNode, onJump, focusOnOpen = fals
   const [cursor, setCursor] = useState(null);
   const browsing = cursor?.from === here ? cursor.name : here;
   const map = useMemo(() => mapLayout(world, here, browsing), [world, here, browsing]);
+  // Two distances on one map: the places near the player as cards, and the
+  // whole world as dots. "whole" fits everything; "wide" starts at the player.
+  const [distance, setDistance] = useState("near");
+  const whole = useRef(null);
   const viewport = useRef(null);
   const marker = useRef(null);
   const focusMarker = useRef(focusOnOpen);
@@ -68,6 +110,7 @@ export default function MapView({ world, currentNode, onJump, focusOnOpen = fals
   useLayoutEffect(() => { setCursor(null); }, [here]);
 
   useLayoutEffect(() => {
+    if (distance !== "near") return;
     const view = viewport.current;
     const button = marker.current;
     if (focusMarker.current) {
@@ -91,7 +134,7 @@ export default function MapView({ world, currentNode, onJump, focusOnOpen = fals
     resize.observe(view);
     resize.observe(button.parentElement); // The board also resizes on text zoom.
     return () => resize.disconnect();
-  }, [map]);
+  }, [map, distance]);
 
   function browse(event, node) {
     if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
@@ -103,8 +146,24 @@ export default function MapView({ world, currentNode, onJump, focusOnOpen = fals
     }
   }
 
+  const near = distance === "near";
   return <div className="map-view" role="group" aria-label="World map">
-    <div className="map-viewport" ref={viewport} tabIndex={-1}>
+    <div className="map-tools" role="toolbar" aria-label="Map view">
+      <button type="button" aria-pressed={distance === "whole"} onClick={() => { setDistance("whole"); whole.current?.fit(); }}>Whole world</button>
+      <button type="button" onClick={() => {
+        if (near) { setCursor(null); marker.current?.scrollIntoView({ block: "center", inline: "center" }); }
+        else { setDistance("wide"); whole.current?.find(); }
+      }}>Find me</button>
+      <button type="button" aria-label="Zoom out" onClick={() => near ? setDistance("wide") : (setDistance("wide"), whole.current?.zoom(1 / 1.5))}>−</button>
+      <button type="button" aria-label="Zoom in" aria-disabled={near} onClick={() => {
+        if (near) return;
+        // Past the closest dots, the places near the player open as cards.
+        if (whole.current?.zoom(1.5) === false) setDistance("near"); else setDistance("wide");
+      }}>+</button>
+    </div>
+    {!near && <WholeWorld control={whole} world={world} here={here} fitted={distance === "whole"}
+      onJump={onJump} onMoved={() => setDistance("wide")} instructions={instructions} />}
+    {near && <div className="map-viewport" ref={viewport} tabIndex={-1}>
       <div className="map-board" style={{ "--map-columns": map.columns, "--map-rows": map.rows }}>
         <svg className="map-links" viewBox={`0 0 ${map.columns} ${map.rows}`} preserveAspectRatio="none" aria-hidden="true">
           {map.links.map(link => <path key={link.target.data.name} d={linkPath(link)}
@@ -137,9 +196,125 @@ export default function MapView({ world, currentNode, onJump, focusOnOpen = fals
           </button>;
         })}
       </div>
-    </div>
+    </div>}
     <p className="map-hint" id={instructions}>
       Choose a place to travel. With a keyboard, browse with the arrow keys and travel with Enter.
     </p>
   </div>;
+}
+
+const REDUCED_MOTION = typeof window !== "undefined" && window.matchMedia
+  && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const curve = d3.linkHorizontal().x(node => node.y).y(node => node.x);
+const CLOSEST = 2;
+
+// Every loaded place as a dot on curved links. Drag or scroll to move and
+// zoom; the same arrow keys browse it, and Enter travels.
+function WholeWorld({ control, world, here, fitted, onJump, onMoved, instructions }) {
+  const [row, setRow] = useState(WORLD_ROW);
+  const layout = useMemo(() => worldLayout(world, here, fitted ? row : WORLD_ROW), [world, here, fitted, row]);
+  const svg = useRef(null), canvas = useRef(null), behavior = useRef(null), marker = useRef(null);
+  const wasFitted = useRef(fitted);
+  wasFitted.current = fitted;
+  const [cursor, setCursor] = useState(here);
+  const focusMarker = useRef(false);
+  useLayoutEffect(() => { setCursor(here); }, [here]);
+
+  const size = () => svg.current.getBoundingClientRect();
+  const show = transform => d3.select(svg.current).call(behavior.current.transform, transform);
+  function fit() {
+    const { width, height } = size();
+    if (!width || !height) return;
+    // First the rows that suit this viewport; the redrawn tree then fits.
+    const suited = fittingRow(layout, width, height);
+    if (Math.abs(suited - row) > 0.25) { setRow(suited); if (wasFitted.current) return; }
+    const { k, x, y } = fitTransform(layout.box, width, height);
+    behavior.current.scaleExtent([Math.min(k, 1) * 0.9, CLOSEST]);
+    show(d3.zoomIdentity.translate(x, y).scale(k));
+  }
+  function center(name, k) {
+    const node = layout.nodes.find(candidate => candidate.data.name === name);
+    const { width, height } = size();
+    if (!node || !width) return;
+    const scale = k ?? Math.max(d3.zoomTransform(svg.current).k, 0.8);
+    show(d3.zoomIdentity.translate(width / 2 - node.y * scale, height / 2 - node.x * scale).scale(scale));
+  }
+
+  useLayoutEffect(() => {
+    const element = d3.select(svg.current);
+    behavior.current = d3.zoom().scaleExtent([0.02, CLOSEST]).on("zoom", event => {
+      canvas.current.setAttribute("transform", event.transform);
+      svg.current.style.setProperty("--map-k", event.transform.k);
+      // Names crowd each other when small; the dots and the trail still read.
+      svg.current.classList.toggle("map-far", event.transform.k < 0.55);
+      if (event.sourceEvent) onMoved();
+    });
+    element.call(behavior.current).on("dblclick.zoom", null);
+    // The fitting scale bounds how far out the wheel can go.
+    const { width, height } = size();
+    if (width && height) behavior.current.scaleExtent([Math.min(fitTransform(layout.box, width, height).k, 1) * 0.9, CLOSEST]);
+    if (wasFitted.current) fit(); else center(here, 0.8);
+    // A fitted world stays fitted when the window or the text size changes.
+    const resize = new ResizeObserver(() => { if (wasFitted.current) fit(); });
+    resize.observe(svg.current);
+    return () => { resize.disconnect(); element.on(".zoom", null); };
+  }, [layout]);
+
+  useEffect(() => {
+    if (!focusMarker.current) return;
+    focusMarker.current = false;
+    marker.current?.focus({ preventScroll: true });
+    // Browsing by keyboard brings a dot outside the view into it.
+    const area = size(), dot = marker.current?.getBoundingClientRect();
+    if (dot && (dot.left < area.left || dot.right > area.right || dot.top < area.top || dot.bottom > area.bottom)) center(cursor);
+  }, [cursor]);
+
+  if (control) control.current = {
+    fit,
+    find: () => center(here, 0.8),
+    // False when already at the closest dots: the caller opens the cards.
+    zoom(factor) {
+      const k = d3.zoomTransform(svg.current).k;
+      if (factor > 1 && k >= CLOSEST * 0.99) return false;
+      d3.select(svg.current).call(behavior.current.scaleBy, factor);
+      return true;
+    },
+  };
+
+  function browse(event, node) {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onJump(node.data.name, nodeAddress(node.data)); return; }
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+    event.preventDefault();
+    const next = mapNeighbor(node, event.key);
+    if (next) { focusMarker.current = true; setCursor(next.data.name); }
+  }
+
+  return <svg className={`map-world${REDUCED_MOTION ? " map-still" : ""}`} ref={svg} role="group" aria-label="The whole world">
+    <g ref={canvas}>
+      <g className="map-links" aria-hidden="true">
+        {layout.links.map(link => <path key={link.target.data.name} d={curve(link)}
+          className={layout.trail.has(link.target.data) ? "map-trail" : undefined} vectorEffect="non-scaling-stroke" />)}
+      </g>
+      {layout.nodes.map(node => {
+        const { name, level } = node.data;
+        const current = name === here, active = name === cursor;
+        const radius = (DOT_RADIUS[level] || 7) * layout.dot;
+        const seal = mapSealLabel(node);
+        const leaf = !node.children;
+        return <g key={name} className={`map-dot${layout.trail.has(node.data) ? " map-on-trail" : ""}`}
+          transform={`translate(${node.y},${node.x})`} role="button" tabIndex={active ? 0 : -1}
+          ref={active ? marker : undefined} aria-current={current ? "location" : undefined}
+          aria-label={`${level}${seal ? ` · ${seal}` : ""}${current ? " · You are here" : ""}: ${displayName(name)}`}
+          aria-describedby={instructions}
+          onClick={() => onJump(name, nodeAddress(node.data))} onKeyDown={event => browse(event, node)}>
+          <circle r={radius} />
+          {nodeMark(node.data) !== null && <circle className="map-mark" r={radius + 4 * layout.dot} vectorEffect="non-scaling-stroke" />}
+          {current && <circle className="map-here" r={radius + 8 * layout.dot} vectorEffect="non-scaling-stroke" />}
+          <text x={leaf ? radius + 6 : 0} y={leaf ? 0 : -radius - 6} textAnchor={leaf ? "start" : "middle"}
+            dominantBaseline={leaf ? "middle" : "auto"}>{current ? "You are here" : displayName(name)}</text>
+          <title>{name}</title>
+        </g>;
+      })}
+    </g>
+  </svg>;
 }
