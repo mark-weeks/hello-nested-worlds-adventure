@@ -23,7 +23,10 @@ Status: checklist L4: the image prompt no longer carries the born name (only the
   overlays applied by `world_mechanics.served_children`, so a child changed before the
   picture is made is drawn as it is now (Codex's review reproduced a room describing a
   fractured object by its born condition). Children take no part in the picture key: a
-  later change to a child does not buy the parent a new picture. The key's revision moves from `sensory-v1` to
+  later change to a child does not buy the parent a new picture. Flags that actions set
+  after birth (kindled, warded, fractured and seven more) are pictured when true and
+  never printed as `flag: True`; a string is quoted only when it is a few plain words,
+  so punctuation or digits keep a value out (both from the Claude review of d3ac950). The key's revision moves from `sensory-v1` to
   `sensory-v2`, so every stored picture is made again on the next visit to its place,
   within the route's existing daily and per-player ceilings; the old files and rows are
   left where they are and nothing deletes them. Measured over all 4,208 born nodes of

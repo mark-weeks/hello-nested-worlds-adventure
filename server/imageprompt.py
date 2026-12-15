@@ -19,6 +19,7 @@ child does not retire its parent's picture.
 from __future__ import annotations
 
 import hashlib
+import re
 from typing import Iterable
 
 # The revision of the prompt's wording, part of every picture key: a picture
@@ -177,13 +178,20 @@ def derive_modifiers(properties: dict, history: list[dict],
 
 # ── Properties as things a picture can show ────────────────────────────────
 
+# What a string must look like to be quoted: a few plain words, as every born
+# value is. Anything with punctuation or digits is left out, not cleaned up.
+_WORDS = re.compile(r"[A-Za-z][A-Za-z \-]{0,39}")
+_LABEL = re.compile(r"[A-Za-z][A-Za-z0-9 ]{0,39}")
+_ASPECT = re.compile(r"[A-Za-z][A-Za-z ,;'\-]{0,199}\.?")
+
+
 def _text(properties: dict, key: str) -> str:
     """A short plain string property, or "": nothing else is quoted into a prompt."""
     value = properties.get(key)
     if not isinstance(value, str):
         return ""
     value = " ".join(value.split())
-    return value if 0 < len(value) <= 40 else ""
+    return value if _WORDS.fullmatch(value) else ""
 
 
 def _number(properties: dict, key: str) -> float | None:
@@ -463,10 +471,27 @@ _HANDLED: dict[str, frozenset] = {
 }
 
 
+# Flags that actions set after birth, as what they leave to see. A flag that
+# is false, or one with no entry here, puts nothing in the picture.
+_MARKS: dict[str, str] = {
+    "kindled":    "new stars flaring where it was kindled",
+    "aligned":    "its orbits drawn into a single plane",
+    "warded":     "calm and tended, faint ward lines traced across it",
+    "disturbed":  "recently disturbed, its surface unsettled",
+    "seeded":     "new growth taking hold",
+    "fractured":  "broken open along a clean fracture",
+    "stabilized": "steadied and braced",
+    "calibrated": "finely adjusted, every part true",
+    "attuned":    "softly resonant, with a faint steady glow",
+    "catalyzed":  "caught mid-reaction, its bonds sparking",
+}
+
+
 def visual_traits(level: str, properties: dict) -> list[str]:
     """The node's own properties as things a picture at its scale can show."""
     show = _SHOWN.get(level)
-    return show(properties) if show else []
+    traits = show(properties) if show else []
+    return traits + [term for flag, term in _MARKS.items() if properties.get(flag) is True]
 
 
 # ── The places inside this one ─────────────────────────────────────────────
@@ -570,9 +595,18 @@ def _prop_pairs(properties: dict, limit: int = 32) -> list[tuple[str, object]]:
 def _other_details(level: str, properties: dict) -> str:
     """Scalar state this module has no picture terms for, in plain words."""
     handled = _HANDLED.get(level, frozenset())
-    pairs = [(k, v) for k, v in _prop_pairs(properties)
-             if k not in handled and not isinstance(v, (dict, list))]
-    return ", ".join(f"{str(k).replace('_', ' ')}: {v}" for k, v in pairs)
+    out = []
+    for key, value in _prop_pairs(properties):
+        label = str(key).replace("_", " ")
+        if key in handled or key in _MARKS or not _LABEL.fullmatch(label):
+            continue
+        # A flag says nothing a picture can use; text is quoted only as plain words.
+        if isinstance(value, bool) or isinstance(value, (dict, list)) or value is None:
+            continue
+        if isinstance(value, str) and not _WORDS.fullmatch(" ".join(value.split())):
+            continue
+        out.append(f"{label}: {value}")
+    return ", ".join(out)
 
 
 def assemble_prompt(level: str, name: str, properties: dict,
@@ -609,7 +643,7 @@ def assemble_prompt(level: str, name: str, properties: dict,
     aspect = properties.get("aspect")
     texture = (f"Its character, as light, colour and texture at this scale and "
                f"never as literal objects: {aspect}"
-               if isinstance(aspect, str) and aspect else "")
+               if isinstance(aspect, str) and _ASPECT.fullmatch(aspect) else "")
     mood = f"Mood: {'; '.join(modifiers)}." if modifiers else ""
     other = _other_details(level, properties)
     details = f"Other details: {other}." if other else ""
