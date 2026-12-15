@@ -151,7 +151,10 @@ test('recorded score loads, stays on one transport and changes its harmony',asyn
     // Opening the disclosure is a gesture; the score starts on it by default.
     await disclose(page,'Sound & help');
     await expect(page.locator('#btn-sound')).toHaveText('Pause score');
-    await expect.poll(()=>page.evaluate(()=>Object.keys(window._nwAmbience?.buffers || {}).length)).toBe(11);
+    // Only the scale being heard is decoded: an Object plays pizzicato, glockenspiel and
+    // marimba, nine recordings. The bytes of all twenty-six are held for travel.
+    await expect.poll(()=>page.evaluate(()=>Object.keys(window._nwAmbience?.buffers || {}).length)).toBe(9);
+    await expect.poll(()=>page.evaluate(()=>Object.keys(window._nwAmbience?.encoded || {}).length)).toBe(26);
     const evidence=await page.evaluate(()=>{
       const score=window._nwAmbience,ctx=score.ctx;
       const step=score.step;
@@ -159,7 +162,7 @@ test('recorded score loads, stays on one transport and changes its harmony',asyn
       return {sameContext:score.ctx===ctx,stepUnchanged:score.step===step,third:score.pending.third,durations:Object.values(score.buffers).map(b=>b.duration)};
     });
     expect(evidence.sameContext).toBe(true);expect(evidence.stepUnchanged).toBe(true);expect(evidence.third).toBe(3);
-    expect(evidence.durations.every(d=>d>1)).toBe(true);
+    expect(evidence.durations.every(d=>d>.5)).toBe(true); // the shortest, a high pizzicato, rings for 0.64 s
     await disclose(page,'Sound & help');
     await page.click('#btn-sound');
     expect(await page.evaluate(()=>window._nwAmbience.enabled)).toBe(false);
@@ -182,13 +185,16 @@ test('the complete sampled graph renders non-silent audio without clipping', asy
     const score=new NodeAmbience();score.ctx=context;
     score.enable(382,{name:'Chain',level:'Molecule',senses:{family:2,tension:.8,energy:.8,woven:true,memory:'1234',atmosphere:'electric'}});
     clearInterval(score.timer);await score.loading;
+    await score.warm();
     for(time=0;time<17;time+=.05)score.schedule();
     const result=await offline.startRendering();
     let peak=0,squares=0,finite=true;
     for(let c=0;c<2;c++)for(const x of result.getChannelData(c)){peak=Math.max(peak,Math.abs(x));squares+=x*x;finite=finite&&Number.isFinite(x);}
-    return {peak,rms:Math.sqrt(squares/(result.length*2)),finite,samples:Object.keys(score.buffers).length};
+    return {peak,rms:Math.sqrt(squares/(result.length*2)),finite,held:Object.keys(score.encoded).length,samples:Object.keys(score.buffers).length};
   });
-  expect(metrics.samples).toBe(11);expect(metrics.finite).toBe(true);
+  // A Molecule decodes eleven recordings (glockenspiel, marimba, pizzicato, violin) and
+  // holds the bytes of all twenty-six.
+  expect(metrics.samples).toBe(11);expect(metrics.held).toBe(26);expect(metrics.finite).toBe(true);
   expect(metrics.rms).toBeGreaterThan(.001);expect(metrics.peak).toBeLessThan(.99);
   console.log('Sampled score render:',JSON.stringify(metrics));
 });

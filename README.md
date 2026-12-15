@@ -413,7 +413,8 @@ score and the Act surface, run `.venv/bin/python scripts/preview_expressive_worl
 (the printed link includes a disposable local invite; `--resume /path/to/preview.db`
 keeps a saved review world). No model key is needed for labeled actions, images
 or score. `node scripts/render_score_audition.mjs http://127.0.0.1:8201 /tmp/enfolded-audition`
-writes eleven listening excerpts with concealed scale labels. Walkthrough and
+writes six listening excerpts for each of the eleven scales (one place calm, in danger, damaged and
+with an act landing, then two other calm places), with concealed scale labels for the calm set. Walkthrough and
 acceptance evidence: [expressive world](docs/evaluation/2026-09-20-expressive-world.md),
 [commit/discover](docs/evaluation/2026-09-20-commit-discover.md),
 [UX and visual language](docs/evaluation/2026-09-21-ux-visual-language.md);
