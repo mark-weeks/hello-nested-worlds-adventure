@@ -415,6 +415,13 @@ def _make_anagram(node: SpatialNode, rng: random.Random, difficulty: int) -> Puz
     )
 
 
+def _places(shift: int) -> str:
+    """The cipher's shift as the question states it. A question that hides
+    the shift is a search through the alphabet, not a reading (three agent
+    playtests left it unsolved); the word is still unknown until decoded."""
+    return f"{shift} place{'' if shift == 1 else 's'}"
+
+
 def _make_cipher(node: SpatialNode, rng: random.Random, difficulty: int) -> Puzzle:
     word, is_compound = _pick_cipher_word(node, rng, difficulty)
     # Larger shift range with depth; never 0 (that would print the plaintext).
@@ -435,8 +442,8 @@ def _make_cipher(node: SpatialNode, rng: random.Random, difficulty: int) -> Puzz
     return Puzzle(
         name=f"The {node.level} Inscription",
         kind=PuzzleKind.CIPHER,
-        prompt=(f"An inscription at {node.name}, each letter turned forward through "
-                f"the alphabet: {cipher}. Read what it says."),
+        prompt=(f"An inscription at {node.name}, each letter turned forward "
+                f"{_places(shift)} through the alphabet: {cipher}. Read what it says."),
         answer=word,
         hints=hints,
         max_attempts=_ATTEMPTS_BY_DIFFICULTY[difficulty],
@@ -669,7 +676,7 @@ def _make_keeper_witness(node: SpatialNode, rng: random.Random,
         route = "; then ".join(readings)
         prompt = (
             f"{node.name} is held by a constellation of keepers. Read "
-            f"outward in outer-to-inner order: {route}. Speak those "
+            f"outward in outer-to-inner order: {route}. Give those "
             f"{mark_count} words as one phrase."
         )
         hints = [
@@ -804,7 +811,7 @@ def _make_lineage(node: SpatialNode, rng: random.Random,
         kind=PuzzleKind.LOCK,
         prompt=(f"{node.name} is sealed by its whole lineage. Three marks "
                 f"open it — the first letter of {labels[0]}, of {labels[1]}, "
-                f"and of {labels[2]}. Speak the three-letter sigil."),
+                f"and of {labels[2]}. Give the three-letter sigil."),
         answer=answer,
         hints=[
             "Every scale that enfolds this place has left one mark on it.",

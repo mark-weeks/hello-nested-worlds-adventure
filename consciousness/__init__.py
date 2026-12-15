@@ -1230,12 +1230,44 @@ def _speaker_line(speaker: str | None) -> str:
     )
 
 
+_COMPANY_LIMIT = 12
+
+
+def _company_line(company: list[str] | None) -> str:
+    """Say who else is within the place at this moment.
+
+    Memory lines name everyone who ever acted here, and a place asked "who
+    is here?" answered from them: it called the asker's own earlier steps a
+    second presence, named travelers who had left, and missed one standing
+    beside the asker (round 3 playtest). The live roster is the only
+    evidence of presence, so it is stated, and memory is marked as past.
+    None means the caller has no roster (a script, a test): say nothing.
+    """
+    if company is None:
+        return ""
+    names = [_quoted(" ".join(str(n).split()), 64) for n in company[:_COMPANY_LIMIT]]
+    names = [n for n in names if n]
+    more = len(company) - _COMPANY_LIMIT
+    if names:
+        who = (f"Besides this visitor, these are within you at this moment: "
+               f"{', '.join(names)}{f', and {more} more' if more > 0 else ''}.")
+    else:
+        who = "Besides this visitor, no one is within you at this moment."
+    return (
+        f"\n{who} Only they are present now. Everyone else named in your "
+        "memory has passed through and gone: speak of them as the past, "
+        "never as here. The visitor's own earlier acts are memory too, not "
+        "a second presence."
+    )
+
+
 def speak(node: SpatialNode, message: str,
           history: list[dict] | None = None,
           transcript: list[dict] | None = None,
           ripple_score: float = 0.0,
           speaker: str | None = None,
           hinge: bool = False,
+          company: list[str] | None = None,
           *,
           user_key: str | None = None,
           voice_budget: bool = False) -> str:
@@ -1259,7 +1291,9 @@ def speak(node: SpatialNode, message: str,
     keeps an identity exchange that the history block leaves out); pass
     `speaker` (the visitor's display name) so the node can recognize a
     returning visitor in its own memory — without it, the bible's
-    returning-visitor instruction has no name to match.
+    returning-visitor instruction has no name to match; pass `company`
+    (the names the travelers panel shows here besides the speaker, empty
+    when there are none) so presence is answered from the live roster.
     """
     props = "; ".join(f"{k}={v}" for k, v in node.properties.items())
     node_context = (
@@ -1271,6 +1305,7 @@ def speak(node: SpatialNode, message: str,
         + (_HINGE_LORE if hinge else "")
         + _ripple_line(ripple_score)
         + _speaker_line(speaker)
+        + _company_line(company)
         + _history_block(history or [])
     )
 
