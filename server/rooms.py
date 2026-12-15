@@ -463,6 +463,26 @@ def snapshot(room: Room, viewer: Player | None = None, *,
                 if viewer is None or p.participant_id not in viewer.blocked_ids]
 
 
+def company_at(room: Room, node_name: str, asker: str | None) -> list[str]:
+    """Who else the travelers panel shows at `node_name` right now, by name.
+
+    The place's voice is told this so that "who is here?" is answered from
+    the same roster the asker sees, not from footprints in its memory. The
+    asker is left out, and so is anyone the asker has blocked: the roster
+    hides them, and the place must not name them either. A name with no
+    live session (a script, a second tab that closed) blocks no one.
+    """
+    with room.lock:
+        own = [p for p in room.players.values() if asker and p.name == asker]
+        blocked = frozenset().union(*(p.blocked_ids for p in own))
+        names = [p.name for p in room.players.values()
+                 if p.current_node == node_name and p not in own
+                 and p.participant_id not in blocked]
+        names += [n for n, pos in room.active_agents.items()
+                  if pos == node_name and agent_target(n) not in blocked]
+    return sorted(set(names))
+
+
 def sync_blocks(participant: str, blocks: list[dict]) -> None:
     """Called under BLOCKS_LOCK after commit; only the owner's tabs are notified.
 

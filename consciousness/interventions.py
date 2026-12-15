@@ -15,7 +15,8 @@ SCHEMA = {
             'properties': {'op': {'type': 'string', 'enum': list(OPERATORS)},
                            'amount': {'type': 'integer', 'enum': [1]}},
             'required': ['op', 'amount']}},
-    }, 'required': ['status', 'ambiguity', 'steps'],
+        'reason': {'type': 'string', 'enum': ['none', 'creation', 'elsewhere', 'another', 'other']},
+    }, 'required': ['status', 'ambiguity', 'steps', 'reason'],
 }
 
 
@@ -54,6 +55,23 @@ QUESTIONS = {
 }
 
 
+# Why a declined intention was declined, in authored words. The model picks a
+# category and writes none of the sentence. An answer without a known category
+# keeps the plain line.
+_DECLINED = 'That intention reaches beyond what this place can enact'
+REASONS = {
+    'creation': 'nothing new can be made or brought here; an attempt changes what this place already is',
+    'elsewhere': 'an attempt acts only on the place you stand in',
+    'another': 'no one can be made to act or to agree; every traveler chooses their own acts',
+    'other': 'none of the actions this place offers does that',
+}
+
+
+def declined(reason=None):
+    why = REASONS.get(reason) if isinstance(reason, str) else None
+    return f"{_DECLINED}{': ' + why if why else ''}. Revise it or choose an action."
+
+
 def propose(intention, context, *, user_key=None, voice_budget=False):
     import copy
     allowed = vocabulary(context.get('level'))
@@ -67,6 +85,9 @@ def propose(intention, context, *, user_key=None, voice_budget=False):
         'Return status=clarify with steps=[] and ambiguity=action, target, scope or order only when '
         'different plausible interpretations materially change what the player attempts. '
         'Return status=unsupported, ambiguity=none, steps=[] for unsupported intentions or constraints. '
+        'With status=unsupported give reason=creation when it would make, build or bring something new, '
+        'reason=elsewhere when it targets another place, reason=another when it would make someone else act '
+        'or consent, and reason=other for anything else. Otherwise reason=none. '
         'Do not approximate an unsupported purpose with a nearby preset. Respect negations and constraints. '
         'For example, opening an object without destroying its pattern must not map to Fracture. '
         'No inventory, topology, arbitrary creation or remote target actions exist. Only this place is a target. '
@@ -90,12 +111,13 @@ def propose(intention, context, *, user_key=None, voice_budget=False):
             raise ValueError('not an object')
     except ValueError:
         raise ValueError('The intention did not settle into a readable arrangement. Try again.') from None
-    if set(data) != {'status', 'ambiguity', 'steps'}:
+    # The category is new: an answer without it is read as before.
+    if set(data) - {'reason'} != {'status', 'ambiguity', 'steps'}:
         raise ValueError('The intention has not settled into a dependable shape.')
     if data['status'] == 'clarify' and data['ambiguity'] in QUESTIONS and data['steps'] == []:
         raise Clarification(QUESTIONS[data['ambiguity']])
     if data['status'] == 'unsupported' and data['ambiguity'] == 'none' and data['steps'] == []:
-        raise Unsupported('That intention reaches beyond what this place can enact. Revise it or choose an action.')
+        raise Unsupported(declined(data.get('reason')))
     if data['status'] != 'ready' or data['ambiguity'] != 'none':
         raise ValueError('The intention has not settled into a dependable shape.')
     steps = normalize_steps(data['steps'], context['level'])

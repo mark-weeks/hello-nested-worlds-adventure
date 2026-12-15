@@ -38,7 +38,7 @@ from puzzles import gates
 from puzzles.engine import PuzzleEngine
 from server import guard, imageprompt, moderation, observability, participation
 from server.rooms import (
-    agent_enter, agent_leave, agent_move, agent_persona, broadcast, get_room,
+    agent_enter, agent_leave, agent_move, agent_persona, broadcast, company_at, get_room,
     puzzle_attempt, refresh_puzzle_session, will_store_guess,
 )
 from server.world_mechanics import (
@@ -1386,6 +1386,7 @@ class Handler(BaseHTTPRequestHandler):
                         ripple_score=node.ripple_score,
                         speaker=player_name,
                         hinge=wrap.is_hinge(seed, node.name),
+                        company=company_at(get_room(seed), node.name, player_name),
                         user_key=user_key,
                         voice_budget=True,
                     )
