@@ -111,9 +111,9 @@ class TestHeartbeatConversations:
         assert talks[0]["data"]["lines"] != talks[1]["data"]["lines"]
 
     def test_social_tick_produces_a_recorded_conversation(self):
-        # rng seed 7 deterministically takes the companion branch on world
-        # 4242 (roster pick → drop-in walk → social roll all seeded).
-        heartbeat.run_tick(seed=4242, rng=random.Random(7), pace=0.0)
+        # rng seed 9 deterministically takes the companion branch on world
+        # 4242 (walking-order deal → drop-in walk → social roll all seeded).
+        heartbeat.run_tick(seed=4242, rng=random.Random(9), pace=0.0)
         talks = [h for h in persistence.get_mutations(4242, limit=200)
                  if h["type"] == "AGENT_TALK"]
         assert talks, "the social tick must leave a conversation in history"
