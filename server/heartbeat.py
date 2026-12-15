@@ -305,6 +305,35 @@ def run_tick(seed: int | None = None, rng: random.Random | None = None,
         return result
 
 
+# Whose turn it is to walk. A plain `rng.choice` per tick let one regular
+# walk three times while another waited an hour, so a player's first
+# evening met a lopsided handful of the twelve. Each world instead keeps a
+# shuffled bag of the walking cast: every member walks once before anyone
+# walks again, in an order the tick's rng decides. The bag is process
+# memory only — a restart deals a fresh one — and it is filtered against
+# the current walking cast on every draw, so a benched name never walks.
+_walk_bags: dict[int, list[str]] = {}
+_last_walker: dict[int, str] = {}
+_walk_lock = threading.Lock()
+
+
+def _next_walker(seed: int, cast: list[str], rng: random.Random) -> str:
+    with _walk_lock:
+        allowed = set(cast)
+        bag = [name for name in _walk_bags.get(seed, ()) if name in allowed]
+        if not bag:
+            bag = list(cast)
+            rng.shuffle(bag)
+            # The bag is drawn from its end: do not let a new deal open
+            # with whoever closed the last one.
+            if len(bag) > 1 and bag[-1] == _last_walker.get(seed):
+                bag[0], bag[-1] = bag[-1], bag[0]
+        name = bag.pop()
+        _walk_bags[seed] = bag
+        _last_walker[seed] = name
+        return name
+
+
 def _run_tick(seed, rng, max_nodes, pace):
     """One heartbeat: a wandering agent moves through the world, leaving
     persistent traces and live broadcasts. Returns a small summary."""
@@ -318,7 +347,7 @@ def _run_tick(seed, rng, max_nodes, pace):
     cast = identities.walking_cast(WANDERER_ROSTER)
     if not cast:
         return {'seed': seed, 'status': 'no_cast', 'fresh': None, 'act': None, 'work': {}}
-    agent_name = rng.choice(cast)
+    agent_name = _next_walker(seed, cast, rng)
     persona = persona_for_name(agent_name)
     profile = profile_for(agent_name)
 

@@ -224,3 +224,16 @@ class TestInhabitedGroundIsSocial:
             return talks
 
         assert talks_at(safe_rooms(True)[0], "peopled") > talks_at(safe_rooms(False)[0], "quiet")
+
+
+class TestCastVoicesMatchTheRoster:
+    def test_each_voice_sheet_quotes_that_members_own_tic(self):
+        # consciousness is a leaf and cannot import the roster, so the voice
+        # sheets repeat each tic. Pin the copies together.
+        from consciousness import CAST_VOICES
+        assert set(CAST_VOICES) == set(CAST_NAMES)
+        for p in PROFILES:
+            assert p.tic in CAST_VOICES[p.name], p.name
+            for other in PROFILES:
+                if other.name != p.name:
+                    assert other.tic not in CAST_VOICES[p.name], (p.name, other.name)

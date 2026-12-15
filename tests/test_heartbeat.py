@@ -103,3 +103,48 @@ class TestHeartbeatTick:
         assert heartbeat.interval_seconds() == heartbeat._DEFAULT_INTERVAL
         monkeypatch.setenv(heartbeat.DISABLE_ENV, "0")
         assert heartbeat.enabled() is False
+
+
+class TestCastTakesTurns:
+    """Every walking cast member walks once before anyone walks twice."""
+
+    def test_a_full_round_visits_every_member_once(self):
+        cast = list(heartbeat.WANDERER_ROSTER)
+        rng = random.Random(7)
+        for _ in range(3):
+            walked = [heartbeat._next_walker(42, cast, rng) for _ in cast]
+            assert sorted(walked) == sorted(cast)
+
+    def test_no_one_walks_twice_in_a_row_across_rounds(self):
+        cast = list(heartbeat.WANDERER_ROSTER)[:3]
+        for start in range(40):
+            rng = random.Random(start)
+            walked = [heartbeat._next_walker(start, cast, rng) for _ in range(12)]
+            assert all(a != b for a, b in zip(walked, walked[1:])), (start, walked)
+
+    def test_worlds_keep_separate_turns(self):
+        cast = list(heartbeat.WANDERER_ROSTER)
+        rng = random.Random(3)
+        first = [heartbeat._next_walker(1, cast, rng) for _ in range(5)]
+        other = [heartbeat._next_walker(2, cast, rng) for _ in cast]
+        rest = [heartbeat._next_walker(1, cast, rng) for _ in range(7)]
+        assert sorted(other) == sorted(cast)
+        assert sorted(first + rest) == sorted(cast)
+
+    def test_a_member_benched_mid_round_does_not_walk(self):
+        cast = list(heartbeat.WANDERER_ROSTER)
+        rng = random.Random(5)
+        first = heartbeat._next_walker(42, cast, rng)
+        benched = next(name for name in cast if name != first)
+        remaining = [name for name in cast if name != benched]
+        walked = [heartbeat._next_walker(42, remaining, rng)
+                  for _ in range(len(remaining) - 1)]
+        assert benched not in walked
+        assert sorted([first] + walked) == sorted(remaining)
+
+    def test_ticks_draw_from_the_bag(self):
+        # Same rng state on every tick: a plain draw would send the same
+        # member each time.
+        agents = [heartbeat.run_tick(seed=4242, rng=random.Random(1), pace=0.0)["agent"]
+                  for _ in range(3)]
+        assert len(set(agents)) == 3

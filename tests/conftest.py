@@ -52,6 +52,16 @@ def _isolate_rooms():
 
 
 @pytest.fixture(autouse=True)
+def _isolate_walk_order():
+    # The heartbeat deals each world's walking order from process memory;
+    # a seeded tick must not inherit a half-drawn bag from another test.
+    from server import heartbeat
+    heartbeat._walk_bags.clear()
+    heartbeat._last_walker.clear()
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _community_test_policy(tmp_path, monkeypatch):
     """Default to no collection policy while isolating study notice text."""
     from server import community_policy
