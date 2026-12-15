@@ -463,23 +463,30 @@ def snapshot(room: Room, viewer: Player | None = None, *,
                 if viewer is None or p.participant_id not in viewer.blocked_ids]
 
 
-def company_at(room: Room, node_name: str, asker: str | None) -> list[str]:
+def company_at(room: Room, node_name: str, asker: str | None, *,
+               participant: str | None = None,
+               blocked: frozenset = frozenset()) -> list[str]:
     """Who else the travelers panel shows at `node_name` right now, by name.
 
     The place's voice is told this so that "who is here?" is answered from
     the same roster the asker sees, not from footprints in its memory. The
     asker is left out, and so is anyone the asker has blocked: the roster
-    hides them, and the place must not name them either. A name with no
-    live session (a script, a second tab that closed) blocks no one.
+    hides them, and the place must not name them either. `participant` and
+    `blocked` are the asker's stored identity and blocks, read by the caller
+    before this lock: a request can arrive with no live socket (a reconnect,
+    a second device), and a block must hold then too. A live session's own
+    block snapshot is added, so a block saved a moment ago is honoured.
     """
     with room.lock:
-        own = [p for p in room.players.values() if asker and p.name == asker]
-        blocked = frozenset().union(*(p.blocked_ids for p in own))
+        own = [p for p in room.players.values()
+               if (participant is not None and p.participant_id == participant)
+               or (asker and p.name == asker)]
+        hidden = frozenset(blocked).union(*(p.blocked_ids for p in own))
         names = [p.name for p in room.players.values()
                  if p.current_node == node_name and p not in own
-                 and p.participant_id not in blocked]
+                 and p.participant_id not in hidden]
         names += [n for n, pos in room.active_agents.items()
-                  if pos == node_name and agent_target(n) not in blocked]
+                  if pos == node_name and agent_target(n) not in hidden]
     return sorted(set(names))
 
 

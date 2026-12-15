@@ -390,6 +390,28 @@ def _accepts_gzip(value: str) -> bool:
     return weights.get('gzip', weights.get('*', 0.0)) > 0
 
 
+def _company(seed: int, node_name: str, player_name: str | None,
+             user_key: str | None) -> list[str] | None:
+    """The live roster a place may name to this asker (rooms.company_at).
+
+    The asker's stored blocks are read here, outside the room lock, so a
+    blocked traveler is not named when the asker has no live session. If the
+    blocks cannot be read the place is given no roster at all (None), as
+    before this line existed: a roster could name someone the asker chose
+    not to see.
+    """
+    participant, blocked = None, frozenset()
+    if user_key:
+        from persistence import blocks, participants
+        try:
+            participant = participants.identify(user_key)["id"]
+            blocked = frozenset(b["id"] for b in blocks.list_blocks(participant))
+        except (participants.Unauthorized, ValueError, sqlite3.Error):
+            return None
+    return company_at(get_room(seed), node_name, player_name,
+                      participant=participant, blocked=blocked)
+
+
 _RATE_LIMITED_PATHS = frozenset({
     "/speak", "/agent/voice", "/image", "/puzzle/attempt", "/act",
     "/interventions/preview", "/interventions/commit",
@@ -1386,7 +1408,7 @@ class Handler(BaseHTTPRequestHandler):
                         ripple_score=node.ripple_score,
                         speaker=player_name,
                         hinge=wrap.is_hinge(seed, node.name),
-                        company=company_at(get_room(seed), node.name, player_name),
+                        company=_company(seed, node.name, player_name, user_key),
                         user_key=user_key,
                         voice_budget=True,
                     )

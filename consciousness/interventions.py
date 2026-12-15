@@ -114,6 +114,10 @@ def propose(intention, context, *, user_key=None, voice_budget=False):
     # The category is new: an answer without it is read as before.
     if set(data) - {'reason'} != {'status', 'ambiguity', 'steps'}:
         raise ValueError('The intention has not settled into a dependable shape.')
+    # A category belongs to a refusal alone. A plan or a question that also
+    # names one contradicts itself, and a contradiction is never enacted.
+    if data['status'] != 'unsupported' and data.get('reason', 'none') != 'none':
+        raise ValueError('The intention has not settled into a dependable shape.')
     if data['status'] == 'clarify' and data['ambiguity'] in QUESTIONS and data['steps'] == []:
         raise Clarification(QUESTIONS[data['ambiguity']])
     if data['status'] == 'unsupported' and data['ambiguity'] == 'none' and data['steps'] == []:

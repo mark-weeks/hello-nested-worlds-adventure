@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 import consciousness
+import persistence
 from consciousness import interventions as proposal
 from multiverse import store
 from multiverse.generator import SpatialNode, generate_node_hierarchy
@@ -230,3 +231,60 @@ class TestWhoIsHere:
         status, data, _ = http("/speak", body={"node_name": root.name, "seed": 382, "message": "Who is here?"})
         assert status == 200 and data["response"] == "Bo is with you."
         assert seen["company"] == ["Bo"]
+
+
+def test_a_stored_block_holds_when_the_asker_has_no_live_session(http, accounts, monkeypatch):
+    """Codex review of #216: `/speak` with no socket must not name a blocked traveler."""
+    from persistence import blocks, participants
+    ada, bea = (participants.identify(key)["id"] for key in accounts)
+    root = store.world_tree(382)
+    room = rooms.get_room(382)
+    room.players = {"b": _player("Bea", root.name, bea), "c": _player("Cy", root.name, "p-cy")}
+    seen = []
+
+    def fake_speak(node, message, **kwargs):
+        seen.append(kwargs["company"])
+        return "…"
+    monkeypatch.setattr(consciousness.runtime, "configured", lambda *a, **k: True)
+    monkeypatch.setattr(consciousness, "speak", fake_speak)
+    ask = lambda: http("/speak", body={"node_name": root.name, "seed": 382, "message": "Who is here?"})  # noqa: E731
+    assert ask()[0] == 200 and seen[-1] == ["Bea", "Cy"]
+    blocks.set_block(ada, bea, True)
+    assert ask()[0] == 200 and seen[-1] == ["Cy"]
+    # The asker's own second session is theirs by identity, whatever it is called.
+    room.players["a"] = _player("Ada on a phone", root.name, ada)
+    assert ask()[0] == 200 and seen[-1] == ["Cy"]
+    # Blocks that cannot be read give the place no roster, never a full one.
+    monkeypatch.setattr(blocks, "list_blocks", lambda _id: (_ for _ in ()).throw(ValueError("unreadable")))
+    assert ask()[0] == 200 and seen[-1] is None
+
+
+@pytest.mark.parametrize("status, steps", [("ready", [{"op": "engrave", "amount": 1}]), ("clarify", [])])
+def test_a_plan_that_also_names_a_refusal_reason_is_not_enacted(http, monkeypatch, status, steps):
+    """Codex review of #216: ready + reason=elsewhere engraved the current object."""
+    from consciousness.anthropic_provider import provider
+    from multiverse.situation import NODES
+    from server import intervention_api
+    name = NODES["instrument"]
+    http("/position", body={"node": name, "seed": 382, "depth": 9})
+    answer = {"status": status, "ambiguity": "none" if status == "ready" else "target", "steps": steps}
+    replies = iter([{**answer, "reason": "elsewhere"}, {**answer, "reason": "none"}, answer])
+
+    def create(**kwargs):
+        return SimpleNamespace(stop_reason="end_turn",
+                               content=[SimpleNamespace(type="text", text=json.dumps(next(replies)))])
+    monkeypatch.setattr(provider, "_get_client", lambda: SimpleNamespace(messages=SimpleNamespace(create=create)))
+    monkeypatch.setattr("consciousness.runtime.configured", lambda *a, **k: True)
+    monkeypatch.setattr("server.guard.consume_anthropic", lambda **k: True)
+    mutations = lambda: [r for r in persistence.get_mutations(382, 100) if r["type"].startswith("INTERVENTION")]  # noqa: E731
+
+    def submit(n):
+        return http("/interventions/commit", body={"node": name, "intention": "engrave the tower across the valley",
+                                                   "version": 3, "request_id": f"contra-{n:08d}"})
+    code, data, _ = submit(0)
+    assert code == 200 and not data["accepted"] and data["response"] == intervention_api._UNSETTLED
+    assert mutations() == []
+    # The same answer with no category, or with none, is read as before.
+    for n in (1, 2):
+        code, data, _ = submit(n)
+        assert code == 200 and bool(data["accepted"]) is (status == "ready")
