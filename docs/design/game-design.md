@@ -110,7 +110,7 @@ Node visual style is programmatically determined by a property matrix. Style dri
 | High conflict history | Noir, chiaroscuro, shadow-heavy |
 | Heavy AI agent activity | Surreal, geometry-distorted |
 | Player cooperation | Warm, impressionist, layered |
-| Pristine / undiscovered | Ethereal, minimal, clean |
+| Pristine / undiscovered | Quiet, undisturbed, no trace of visitors (the place's own properties still set its look) |
 | Corrupted / destructive | Glitch art, dark expressionist |
 | Puzzle node | Escher-like, geometric, op art |
 | High ripple weight | Psychedelic, saturated, unstable |

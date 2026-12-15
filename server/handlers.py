@@ -49,6 +49,7 @@ from server.world_mechanics import (
     node_addresses as _node_addresses,
     resolve_entangled_twin as _resolve_entangled_twin,
     resolve_node as _resolve_node,
+    served_children as _served_children,
 )
 from server.websocket import handle_websocket
 
@@ -1555,7 +1556,12 @@ class Handler(BaseHTTPRequestHandler):
         # Media revisions follow material state, not the number of interactions.
         sig = imageprompt.style_signature(node.level, node.properties, history,
                                           ripple_score=node.ripple_score)
-        return node, history, f"{seed_int}:{node.name}:sensory-v1:{sig}"
+        # The places born inside this one are drawn into its scene, as they
+        # are served now. They take no part in the picture key: a picture
+        # shows them as they were when it was made, and a later change to a
+        # child does not buy the parent a new one.
+        node.children = _served_children(seed_int, node)
+        return node, history, f"{seed_int}:{node.name}:{imageprompt.PROMPT_REVISION}:{sig}"
 
     def _do_controlled_image(self, body: dict, user_key: str) -> None:
         """One picture through the policy's image route, priced in the USD ledger."""
@@ -1580,7 +1586,7 @@ class Handler(BaseHTTPRequestHandler):
         node, history, node_key = subject
         prompt = imageprompt.assemble_prompt(
             node.level, node.name, node.properties, history,
-            ripple_score=node.ripple_score,
+            ripple_score=node.ripple_score, children=node.children,
         )
         ceilings = (permit.daily_calls, permit.participant_daily_calls)
 
@@ -1668,7 +1674,7 @@ class Handler(BaseHTTPRequestHandler):
 
         prompt = imageprompt.assemble_prompt(
             node.level, node.name, node.properties, history,
-            ripple_score=node.ripple_score,
+            ripple_score=node.ripple_score, children=node.children,
         )
 
         try:

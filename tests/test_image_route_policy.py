@@ -233,6 +233,62 @@ def test_a_permitted_image_is_one_priced_post_and_a_stored_picture(http, tmp_pat
     assert model_dispatch.operator_status()["routes"]["images"] == "enabled"
 
 
+def test_the_prompt_sent_shows_the_places_born_inside_the_one_pictured(http, tmp_path, monkeypatch,
+                                                                      provider):
+    from multiverse import store
+    _activate(tmp_path, monkeypatch)
+    root = store.world_tree(382, 2)
+    assert http("/image", body={"node_name": root.name})[0] == 200
+    prompt = json.loads(provider.sent[0][0].body)["prompt"]
+    assert f"{len(root.children)} universes" in prompt
+    for child in root.children:
+        assert f"one of {child.properties['light_temper']} light" in prompt
+    # The resolved node carries no children of its own: they are read from the store.
+    resolved = store.resolve_node_by_name(382, root.name)
+    assert resolved.children == []
+    assert [c.name for c in store.children_of(382, resolved)] == [c.name for c in root.children]
+    leaf = store.world_tree(382, 11)
+    while leaf.children:
+        leaf = leaf.children[0]
+    assert store.children_of(382, store.resolve_node_by_name(382, leaf.name)) == []
+
+
+def test_a_child_changed_before_the_first_picture_is_drawn_as_it_is_now(http, tmp_path, monkeypatch,
+                                                                       provider):
+    from multiverse import store
+    _activate(tmp_path, monkeypatch)
+    room = store.world_tree(382, 8)
+    while room.level != "Room":
+        room = room.children[0]
+    thing = room.children[0]
+    assert thing.properties["condition"] == "damaged"
+    persistence.record_substance_change(382, thing.name, "TEST", None, {},
+                                        {"condition": "corrupted", "material": "cold iron"})
+    assert http("/image", body={"node_name": room.name})[0] == 200
+    prompt = json.loads(provider.sent[0][0].body)["prompt"]
+    assert "of cold iron, warped and corrupted" in prompt
+    assert "visibly cracked and damaged" not in prompt.split("Standing in the room")[1].split(";")[0]
+    # The born row is untouched: only the served view carries the change.
+    born = store.children_of(382, store.resolve_node_by_name(382, room.name))[0]
+    assert born.properties["condition"] == "damaged"
+
+
+def test_a_picture_made_from_the_earlier_wording_is_made_again(http, tmp_path, monkeypatch,
+                                                               provider):
+    from server import imageprompt
+    _activate(tmp_path, monkeypatch)
+    place = _places()[0]
+    url = http("/image", body={"node_name": place})[1]["url"]
+    from multiverse import store
+    node = store.resolve_node_by_name(382, place)
+    signature = imageprompt.style_signature(node.level, node.properties, [])
+    assert persistence.get_cached_image(f"382:{place}:sensory-v2:{signature}") == url
+    # A row keyed on the earlier wording is not this picture's row.
+    persistence.cache_image(f"382:{place}:sensory-v1:{signature}", "/media/generated/" + "0" * 40 + ".jpg")
+    assert http("/image", body={"node_name": place})[1] == {"url": url}
+    assert len(provider.sent) == 1
+
+
 def test_a_stored_picture_is_served_and_no_other_name_is(http, tmp_path, monkeypatch, provider):
     _activate(tmp_path, monkeypatch)
     url = http("/image", body={"node_name": _places()[0]})[1]["url"]

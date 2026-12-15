@@ -1064,8 +1064,10 @@ until then.
   of a controlled Anthropic path; this build refuses that path. Any approved
   live gameplay probe sends world data, so review precedes activation.
 - In legacy local mode, fal.ai receives Enfolded data when `FAL_KEY` is set. Image prompts carry
-  no player messages, but they carry the node's level, its name, its aspect
-  line and up to 32 of its properties (`server/imageprompt.py:120-141`).
+  no player messages, but they carry the node's level, the kind word of a
+  room's or an object's name, its aspect line, up to 32 of its properties, and
+  a few born properties of the places directly inside it
+  (`server/imageprompt.py`, `assemble_prompt`).
   fal.ai's training and data-use terms were not checked from the session
   that wrote this. Leave `FAL_KEY` unset on staging until they are checked
   against the rule. Controlled mode never uses `FAL_KEY`: images are refused
