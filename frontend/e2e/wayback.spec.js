@@ -58,7 +58,7 @@ test("explorer scrubs a node from present to birth", async ({ page }) => {
     .toBeGreaterThan(0);
   await setRangeToBirth(range);
   await expect(page.locator("#wayback-moment"))
-    .toHaveText("the node rests in its born state");
+    .toHaveText("the place rests in its born state");
   await expect(page.locator("#wayback-meta")).toContainText("birth");
 
   const beforeScrubBurst = waybackRequests;
@@ -136,7 +136,7 @@ test("/app scrubs a node from present to birth", async ({ page }) => {
   await expect.poll(async () => Number(await range.getAttribute("max")))
     .toBeGreaterThan(0);
   await setRangeToBirth(range);
-  await expect(dialog).toContainText("the node rests in its born state");
+  await expect(dialog).toContainText("the place rests in its born state");
   await expect(dialog).toContainText("birth");
 
   const beforeScrubBurst = waybackRequests;

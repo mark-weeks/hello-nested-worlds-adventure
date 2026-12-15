@@ -42,7 +42,7 @@ for (const entry of ['/', '/map']) {
       const targetAgent = panel.getByRole('button', {name: 'Tessera · tender'});
       // The scene folds its addressees behind Change; the explorer lists them.
       const address = async target => {
-        if (entry !== '/map') await panel.getByRole('button', {name: 'Change', exact: true}).click();
+        if (entry !== '/map') await panel.getByRole('button', {name: 'Change who you are speaking to', exact: true}).click();
         await target.click();
       };
       await address(targetAgent);
@@ -107,7 +107,7 @@ test('/ a late failed reply does not put its line back for a different addressee
     const panel = page.getByRole('region', {name: 'Interact here'});
     const response = panel.getByRole('status');
     const box = panel.getByLabel(/^Message to /);
-    await panel.getByRole('button', {name: 'Change', exact: true}).click();
+    await panel.getByRole('button', {name: 'Change who you are speaking to', exact: true}).click();
     await panel.getByRole('button', {name: 'Tessera · tender'}).click();
     await expect(box).toHaveAccessibleName('Message to Tessera');
     await box.fill('A question for the traveler only.');
@@ -118,7 +118,7 @@ test('/ a late failed reply does not put its line back for a different addressee
     // The sent line leaves the box and stays readable above the reply.
     await expect(box).toHaveValue('');
     await expect(panel.locator('#speak-said')).toHaveText('You: A question for the traveler only.');
-    await panel.getByRole('button', {name: 'Change', exact: true}).click();
+    await panel.getByRole('button', {name: 'Change who you are speaking to', exact: true}).click();
     await panel.getByRole('button', {name: 'This place', exact: true}).click();
     await expect(box).toHaveAccessibleName('Message to this place');
     await box.fill('What do you remember?');

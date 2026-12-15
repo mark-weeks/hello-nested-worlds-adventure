@@ -537,7 +537,7 @@ test('/app: the travelers panel says how to meet travelers and opens Speak to on
     await expect(interact.getByRole('button', {name: 'Speak', exact: true})).toHaveAttribute('aria-pressed', 'true');
     // The addressee is named on one line; the list of others stays folded until asked for.
     const addressee = interact.locator('#speak-addressee');
-    const change = interact.getByRole('button', {name: 'Change', exact: true});
+    const change = interact.getByRole('button', {name: 'Change who you are speaking to', exact: true});
     const targets = interact.getByRole('group', {name: 'Speak to', exact: true});
     await expect(addressee).toHaveText('Tessera · tender');
     await expect(targets).toHaveCount(0);
@@ -583,7 +583,7 @@ test('/app: the travelers panel says how to meet travelers and opens Speak to on
     await page.reload();
     const again = page.getByRole('region', {name: 'Interact here'});
     await expect(again.getByRole('textbox', {name: 'Message to this place'})).toHaveValue('');
-    await again.getByRole('button', {name: 'Change', exact: true}).click();
+    await again.getByRole('button', {name: 'Change who you are speaking to', exact: true}).click();
     await expect(again.getByRole('group', {name: 'Met earlier', exact: true}).getByRole('button', {name: 'Tessera · tender', exact: true})).toBeVisible();
   } finally { await context.close(); await server.close(); }
 });
@@ -605,7 +605,7 @@ test('/app: the Speak filter stays editable when a traveler walks out of reach w
     relay.send({type: 'agent_enter', name: 'Tessera', persona: 'tender', participant_id: 'e'.repeat(32)});
     relay.send({type: 'agent_move', name: 'Tessera', persona: 'tender', node: here, participant_id: 'e'.repeat(32)});
     const interact = page.getByRole('region', {name: 'Interact here'});
-    await interact.getByRole('button', {name: 'Change', exact: true}).click();
+    await interact.getByRole('button', {name: 'Change who you are speaking to', exact: true}).click();
     const targets = interact.getByRole('group', {name: 'Speak to', exact: true});
     const find = targets.getByRole('textbox', {name: 'Find a traveler', exact: true});
     await find.fill('Tess');
@@ -619,7 +619,15 @@ test('/app: the Speak filter stays editable when a traveler walks out of reach w
     await expect(find).toHaveValue('Tess');
     await find.fill('');
     await expect(targets.getByRole('button', {name: /^Trace/})).toHaveCount(8);
-    // With the box empty and eight in reach, it is no longer needed.
+    // Clearing the box keeps it, and the keyboard in it, until the list folds.
+    await expect(find).toBeFocused();
+    await find.press('Escape');
+    await expect(targets).toHaveCount(0);
+    const change = interact.getByRole('button', {name: 'Change who you are speaking to', exact: true});
+    await expect(change).toBeFocused();
+    // Reopened with eight in reach and nothing typed, the box is not needed.
+    await change.click();
+    await expect(targets.getByRole('button', {name: /^Trace/})).toHaveCount(8);
     await expect(find).toHaveCount(0);
   } finally { await context.close(); await server.close(); }
 });

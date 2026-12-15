@@ -114,7 +114,11 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
   // one height however many travelers are in reach.
   const [picking, setPicking] = useState(false);
   const [filter, setFilter] = useState("");
+  // Once the filter box has shown in an open list it stays until the list
+  // folds, so a shrinking roster never removes the box from under the keyboard.
+  const [filterShown, setFilterShown] = useState(false);
   const box = useRef(null);
+  const change = useRef(null);
   // The traveler being addressed stays offered after they walk on, so the
   // player can see who the line goes to and switch back without losing it.
   const presences = speakTargets(agentsHere, traces, target !== "node" ? target : undefined, met);
@@ -175,6 +179,11 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
     if (heard.kind !== "reply" && exchange.current === waiting) setMessage(current => current || text);
   }, [message, node, seed, playerName, loading, target]);
 
+  useEffect(() => {
+    if (!picking) setFilterShown(false);
+    else if (presences.length > 8) setFilterShown(true);
+  }, [picking, presences.length]);
+
   const addressed = presences.find(p => p.name === target);
   const wanted = filter.trim().toLowerCase();
   const groups = speakGroups(wanted ? presences.filter(p => `${p.name} ${p.persona}`.toLowerCase().includes(wanted)) : presences, traces);
@@ -185,14 +194,13 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
         <div style={s.addressee}>
           <span style={s.hint}>Speaking to</span>
           <strong id="speak-addressee" style={s.addressed}>{target === "node" ? "this place" : `${target}${addressed?.persona ? ` · ${addressed.persona}` : ""}`}</strong>
-          <button style={s.target} aria-expanded={picking} aria-controls="speak-targets" onClick={() => { setPicking(open => !open); setFilter(""); }}>Change</button>
+          <button ref={change} style={s.target} aria-label="Change who you are speaking to" aria-expanded={picking} aria-controls={picking ? "speak-targets" : undefined} onClick={() => { setPicking(open => !open); setFilter(""); }}>Change</button>
         </div>
       )}
       {presences.length > 0 && picking && (
-        <div id="speak-targets" style={s.targets} role="group" aria-label="Speak to">
-          {/* The box stays while it holds text: a roster that shrinks under the
-              player must not leave a filter they can no longer see or clear. */}
-          {(presences.length > 8 || filter) && (
+        <div id="speak-targets" style={s.targets} role="group" aria-label="Speak to"
+          onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); setPicking(false); setFilter(""); change.current?.focus(); } }}>
+          {filterShown && (
             <input aria-label="Find a traveler" placeholder="Find a traveler" value={filter} onChange={e => setFilter(e.target.value)} />
           )}
           <div style={s.targetList}>
@@ -266,7 +274,7 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0 }) {
       const data = await r.json();
       if (read !== reads.current) return;
       if (!r.ok || data.error) { setStatus(data.error || "The question could not be reached. Try again."); setRetryable(true); return; }
-      if (!data.found) { setStatus("No puzzle at this node."); return; }
+      if (!data.found) { setStatus("No puzzle at this place."); return; }
       setPuzzle(data);
       setAttempt(data.attempt ?? 0);
       setResult(data.solved ? {

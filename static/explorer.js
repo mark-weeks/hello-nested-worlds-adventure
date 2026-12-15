@@ -1046,7 +1046,7 @@ function observe() {
       return;
     }
     if (d.done) {
-      setStatus(`Observer visited ${d.nodes_visited} node(s).`);
+      setStatus(`A traveler visited ${d.nodes_visited} places.`);
       observeES.close();
       observeES = null;
       return;
@@ -1711,7 +1711,7 @@ function renderPlayers() {
     rows.push(
       `<div class="traveler-controls"><button class="player-row traveler-row" data-node="${escHtml(a.node || '')}" data-address="${escHtml(a.address || '')}"${a.node ? '' : ' disabled'} ` +
       `title="follow ${escHtml(name)}">` +
-      `<span class="player-dot" style="color:${AGENT_RING_COLOR}" aria-label="Inhabitant">✦</span>` +
+      `<span class="player-dot" style="color:${AGENT_RING_COLOR}" aria-label="Traveler">✦</span>` +
       `<span class="player-name">${escHtml(name)}` +
       (a.persona ? ` <span style="color:var(--muted)">· ${escHtml(a.persona)}</span>` : '') +
       `</span>` +
