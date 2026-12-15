@@ -1532,7 +1532,10 @@ class Handler(BaseHTTPRequestHandler):
         # Media revisions follow material state, not the number of interactions.
         sig = imageprompt.style_signature(node.level, node.properties, history,
                                           ripple_score=node.ripple_score)
-        return node, history, f"{seed_int}:{node.name}:sensory-v1:{sig}"
+        # The places born inside this one are drawn into its scene. They are
+        # fixed at birth, so they take no part in the picture key.
+        node.children = store.children_of(seed_int, node)
+        return node, history, f"{seed_int}:{node.name}:{imageprompt.PROMPT_REVISION}:{sig}"
 
     def _do_controlled_image(self, body: dict, user_key: str) -> None:
         """One picture through the policy's image route, priced in the USD ledger."""
@@ -1557,7 +1560,7 @@ class Handler(BaseHTTPRequestHandler):
         node, history, node_key = subject
         prompt = imageprompt.assemble_prompt(
             node.level, node.name, node.properties, history,
-            ripple_score=node.ripple_score,
+            ripple_score=node.ripple_score, children=node.children,
         )
         ceilings = (permit.daily_calls, permit.participant_daily_calls)
 
@@ -1645,7 +1648,7 @@ class Handler(BaseHTTPRequestHandler):
 
         prompt = imageprompt.assemble_prompt(
             node.level, node.name, node.properties, history,
-            ripple_score=node.ripple_score,
+            ripple_score=node.ripple_score, children=node.children,
         )
 
         try:
