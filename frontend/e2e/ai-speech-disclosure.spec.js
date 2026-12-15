@@ -35,12 +35,17 @@ for (const entry of ['/', '/map']) {
       const message = panel.getByLabel(/^Message to /);
 
       await message.fill('What do you remember?');
-      await panel.getByRole('button', {name: /^Speak to node$/i}).click();
+      await panel.getByRole('button', {name: 'Speak to this place', exact: true}).click();
       await expect(response.getByText(placeLine, {exact: true})).toBeVisible();
       await expect(disclosure).toBeVisible();
 
       const targetAgent = panel.getByRole('button', {name: 'Tessera · tender'});
-      await targetAgent.click();
+      // The scene folds its addressees behind Change; the explorer lists them.
+      const address = async target => {
+        if (entry !== '/map') await panel.getByRole('button', {name: 'Change', exact: true}).click();
+        await target.click();
+      };
+      await address(targetAgent);
       await expect(response).toBeEmpty();
       const speakToAgent = panel.getByRole('button', {name: 'Speak to Tessera'});
       await message.fill('What brought you here?');
@@ -57,9 +62,9 @@ for (const entry of ['/', '/map']) {
       ]);
       await expect(response).toHaveText('…');
       await expect(disclosure).toBeHidden();
-      await panel.getByRole('button', {name: 'the place', exact: true}).click();
+      await address(panel.getByRole('button', {name: 'This place', exact: true}));
       await expect(response).toBeEmpty();
-      await targetAgent.click();
+      await address(targetAgent);
       await expect(response).toBeEmpty();
       await message.fill('Are you human?');
       const [identityReply] = await Promise.all([
@@ -102,6 +107,7 @@ test('/ a late failed reply does not put its line back for a different addressee
     const panel = page.getByRole('region', {name: 'Interact here'});
     const response = panel.getByRole('status');
     const box = panel.getByLabel(/^Message to /);
+    await panel.getByRole('button', {name: 'Change', exact: true}).click();
     await panel.getByRole('button', {name: 'Tessera · tender'}).click();
     await expect(box).toHaveAccessibleName('Message to Tessera');
     await box.fill('A question for the traveler only.');
@@ -112,10 +118,11 @@ test('/ a late failed reply does not put its line back for a different addressee
     // The sent line leaves the box and stays readable above the reply.
     await expect(box).toHaveValue('');
     await expect(panel.locator('#speak-said')).toHaveText('You: A question for the traveler only.');
-    await panel.getByRole('button', {name: 'the place', exact: true}).click();
+    await panel.getByRole('button', {name: 'Change', exact: true}).click();
+    await panel.getByRole('button', {name: 'This place', exact: true}).click();
     await expect(box).toHaveAccessibleName('Message to this place');
     await box.fill('What do you remember?');
-    await panel.getByRole('button', {name: /^Speak to node$/i}).click();
+    await panel.getByRole('button', {name: 'Speak to this place', exact: true}).click();
     await expect(response.getByText(placeLine, {exact: true})).toBeVisible();
     await expect(box).toHaveValue('');
     fail();

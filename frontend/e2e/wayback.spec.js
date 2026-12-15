@@ -41,7 +41,7 @@ test("explorer scrubs a node from present to birth", async ({ page }) => {
     if (new URL(request.url()).pathname === "/wayback") waybackRequests += 1;
   });
   await page.goto("/map");
-  await expect(page.locator("#node-name")).not.toHaveText("Select a node");
+  await expect(page.locator("#node-name")).not.toHaveText("Select a place");
   await expect.poll(()=>page.evaluate(()=>ws?.readyState)).toBe(1);
   await waitForFirstWitness(page);
 
@@ -190,7 +190,7 @@ test("explorer clears an old snapshot before a failed reopen", async ({ page }) 
   });
   const errors = collectErrors(page);
   await page.goto("/map");
-  await expect(page.locator("#node-name")).not.toHaveText("Select a node");
+  await expect(page.locator("#node-name")).not.toHaveText("Select a place");
   await waitForFirstWitness(page);
 
   await disclose(page,"History & journal");

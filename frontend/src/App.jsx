@@ -427,7 +427,7 @@ export default function App() {
       setAgents(cast);
       if (others.length) {
         pushEvent({ type: "system",
-                    text: `${others.length} explorer${others.length > 1 ? "s" : ""} already here` });
+                    text: `${others.length} traveler${others.length > 1 ? "s" : ""} already here` });
       }
     },
     onBlocksChanged: (msg) => {
@@ -528,7 +528,7 @@ export default function App() {
       }
     },
     onAgentDone: (msg) => {
-      if (!blockIds.current.has(msg.participant_id)) pushEvent({ type: "system", liveParticipant: msg.participant_id, text: `Agent visited ${msg.nodes_visited} nodes from ${displayName(msg.node)}` });
+      if (!blockIds.current.has(msg.participant_id)) pushEvent({ type: "system", liveParticipant: msg.participant_id, text: `A traveler visited ${msg.nodes_visited} places from ${displayName(msg.node)}` });
     },
     onIntervention: (msg) => {
       pushEvent({type: 'system', text: msg.flavor || 'A new arrangement arrives.'});
@@ -931,9 +931,9 @@ function Intro({ onBegin }) {
         </div>
         <ul style={s.introList}>
           <li style={s.introItem}><b style={s.introVerb}>Explore</b> — step through the passages; every place contains worlds.</li>
-          <li style={s.introItem}><b style={s.introVerb}>Speak</b> — talk to a place or an inhabitant. AI can write the reply.</li>
+          <li style={s.introItem}><b style={s.introVerb}>Speak</b> — speak to a place or a traveler. AI can write the reply.</li>
           <li style={s.introItem}><b style={s.introVerb}>Act</b> — change what matters to you. Each scale offers different possibilities; combine actions and follow their consequences.</li>
-          <li style={s.introItem}><b style={s.introVerb}>Solve</b> — crack a node's puzzle; the ripple settles places far above and below.</li>
+          <li style={s.introItem}><b style={s.introVerb}>Solve</b> — crack a place's puzzle; the ripple settles places far above and below.</li>
         </ul>
         <p style={s.introBody}>Some travelers you meet are AI. You won't always be able to tell, but if you ask one, it will tell you the truth.</p>
         <button onClick={onBegin} style={{ ...s.nameButton, alignSelf: "flex-start" }}>Begin</button>
@@ -968,7 +968,7 @@ function NameEntry({ onSubmit }) {
     <div style={s.nameWrap}>
       <div style={s.nameBox}>
         <div style={s.nameTitle}>Enfolded</div>
-        <div style={s.nameDesc}>Choose a name for your explorer</div>
+        <div style={s.nameDesc}>Choose a name for your traveler</div>
         <input
           autoFocus
           type="text"

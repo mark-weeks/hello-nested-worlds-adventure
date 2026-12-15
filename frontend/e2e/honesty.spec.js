@@ -29,14 +29,14 @@ test('the scene view says some travelers are AI and a place says it is not a per
     const message = page.getByLabel('Message to this place', {exact: true});
     await message.fill('Are you human?');
     let [reply] = await Promise.all([speakReply(page),
-      page.getByRole('button', {name: 'Speak to node', exact: true}).click()]);
+      page.getByRole('button', {name: 'Speak to this place', exact: true}).click()]);
     expect(await reply.json()).toEqual({response: PLACE_ANSWER, ai: false});
     await expect(page.getByText(PLACE_ANSWER, {exact: true})).toBeVisible();
 
     // An ordinary line still meets the switched-off voice.
     await message.fill('Are you afraid of humans?');
     [reply] = await Promise.all([speakReply(page),
-      page.getByRole('button', {name: 'Speak to node', exact: true}).click()]);
+      page.getByRole('button', {name: 'Speak to this place', exact: true}).click()]);
     expect(await reply.json()).toEqual({response: QUIET, ai: false});
     expect(errors).toEqual([]);
   } finally {
@@ -55,7 +55,7 @@ test('the map view and the guide carry the same notice, and the map gets the sam
     await page.click('#btn-begin');
     await page.fill('#player-name-input', 'Iris');
     await page.click('#btn-join');
-    await expect(page.locator('#node-name')).not.toHaveText('Select a node');
+    await expect(page.locator('#node-name')).not.toHaveText('Select a place');
 
     await page.fill('#message', 'r u a bot?');
     const [reply] = await Promise.all([speakReply(page), page.click('#btn-do-speak')]);

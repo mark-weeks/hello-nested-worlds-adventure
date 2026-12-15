@@ -409,7 +409,7 @@ for (const route of ['/map', '/app']) test(`${route}: a live notice revision res
     await page.getByLabel('Message to this place', { exact: true }).fill('A line refused by the revised notice');
     await server.command('revise');
     const refused = page.waitForResponse(response => new URL(response.url()).pathname === '/speak');
-    await page.getByRole('button', { name: /^Speak to [Nn]ode$/, exact: true }).click();
+    await page.getByRole('button', { name: 'Speak to this place', exact: true }).click();
     expect((await refused).status()).toBe(428);
     await server.command('sweep');
     await expect(page.getByText('Retention and deletion, including backups: Revised fixture retention: remove this world and backups tomorrow.', { exact: true })).toBeVisible();

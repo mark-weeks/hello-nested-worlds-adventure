@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rememberTravelers, speakTargets } from "../speakTargets.js";
+import { rememberTravelers, speakGroups, speakTargets } from "../speakTargets.js";
 
 describe("who can be addressed from Speak", () => {
   it("offers travelers standing here before those known only by a trace, once each", () => {
@@ -12,11 +12,24 @@ describe("who can be addressed from Speak", () => {
     ]);
   });
 
-  it("always offers the traveler the player asked for, beyond the four shown", () => {
-    const traces = ["A", "B", "C", "D", "E"].map(name => ({ name, persona: "" }));
-    expect(speakTargets([], traces, "E").map(p => p.name)).toEqual(["A", "B", "C", "D", "E"]);
+  it("offers every traveler in reach, however many, and the one asked for from elsewhere", () => {
+    const traces = Array.from({ length: 40 }, (_, i) => ({ name: `T${i}`, persona: "" }));
+    expect(speakTargets([], traces, "T39")).toHaveLength(40);
     expect(speakTargets([], traces, "Zed").at(-1)).toEqual({ name: "Zed", persona: "", here: false });
-    expect(speakTargets([], traces, "B")).toHaveLength(4);
+    const met = Array.from({ length: 8 }, (_, i) => ({ name: `M${i}`, persona: "wanderer" }));
+    expect(speakTargets([], traces, undefined, met)).toHaveLength(48);
+  });
+
+  it("sorts the picker into here, traces, met and elsewhere, leaving out empty sections", () => {
+    const traces = [{ name: "Vael", persona: "scholar" }, { name: "Tessera", persona: "" }];
+    const targets = speakTargets([{ name: "Tessera", persona: "tender" }], traces, "Zed", [{ name: "Sela", persona: "wanderer" }]);
+    expect(speakGroups(targets, traces).map(g => [g.label, g.people.map(p => p.name)])).toEqual([
+      ["Here now", ["Tessera"]],
+      ["Left a trace here", ["Vael"]],
+      ["Met earlier", ["Sela"]],
+      ["Elsewhere", ["Zed"]],
+    ]);
+    expect(speakGroups(speakTargets([], [], undefined), [])).toEqual([]);
   });
 
   it("keeps the traveler being addressed offered after they walk on, beside the place", () => {

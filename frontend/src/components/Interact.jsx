@@ -4,7 +4,7 @@ import "../../../static/clientlogic.js";
 import { betaKey, withKey } from "../auth.js";
 import Interventions from "./Interventions.jsx";
 import { displayName } from "../names.js";
-import { speakTargets } from "../speakTargets.js";
+import { speakGroups, speakTargets } from "../speakTargets.js";
 
 // The rule both clients use for what a player reads after speaking: the
 // server's reply, or an authored line in place of a raw refusal or error.
@@ -97,7 +97,7 @@ function Evidence({ seed, node, epoch }) {
   );
 }
 
-// ── Speak to node (POST /speak) ─────────────────────────────────────────────
+// ── Speak to a place or a traveler (POST /speak, /agent/voice) ─────────────────────────────────────────────
 
 function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarget }) {
   const [message, setMessage] = useState("");
@@ -110,6 +110,11 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
   // traces are in this node's history — the presences you found evidence of.
   const [target, setTarget] = useState(initialTarget || "node");
   const [traces, setTraces] = useState([]);
+  // The list of addressees stays folded until asked for, so the panel keeps
+  // one height however many travelers are in reach.
+  const [picking, setPicking] = useState(false);
+  const [filter, setFilter] = useState("");
+  const box = useRef(null);
   // The traveler being addressed stays offered after they walk on, so the
   // player can see who the line goes to and switch back without losing it.
   const presences = speakTargets(agentsHere, traces, target !== "node" ? target : undefined, met);
@@ -129,6 +134,9 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
   }, [node?.name, seed]);
 
   function chooseTarget(nextTarget) {
+    // The choice is made: the list folds away and the keyboard returns to the line.
+    setPicking(false); setFilter("");
+    box.current?.focus();
     if (nextTarget === target) return;
     setTarget(nextTarget);
     setResponse(null); setSaid(""); exchange.current = null;
@@ -167,28 +175,49 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
     if (heard.kind !== "reply" && exchange.current === waiting) setMessage(current => current || text);
   }, [message, node, seed, playerName, loading, target]);
 
+  const addressed = presences.find(p => p.name === target);
+  const wanted = filter.trim().toLowerCase();
+  const groups = speakGroups(wanted ? presences.filter(p => `${p.name} ${p.persona}`.toLowerCase().includes(wanted)) : presences, traces);
+
   return (
     <div style={s.panel}>
       {presences.length > 0 && (
-        <div style={s.targetRow} role="group" aria-label="Speak to">
-          <span style={s.hint}>Speak to</span>
-          <button
-            style={target === "node" ? s.targetActive : s.target}
-            aria-pressed={target === "node"}
-            onClick={() => chooseTarget("node")}
-          >the place</button>
-          {presences.map(p => (
+        <div style={s.addressee}>
+          <span style={s.hint}>Speaking to</span>
+          <strong id="speak-addressee" style={s.addressed}>{target === "node" ? "this place" : `${target}${addressed?.persona ? ` · ${addressed.persona}` : ""}`}</strong>
+          <button style={s.target} aria-expanded={picking} aria-controls="speak-targets" onClick={() => { setPicking(open => !open); setFilter(""); }}>Change</button>
+        </div>
+      )}
+      {presences.length > 0 && picking && (
+        <div id="speak-targets" style={s.targets} role="group" aria-label="Speak to">
+          {presences.length > 8 && (
+            <input aria-label="Find a traveler" placeholder="Find a traveler" value={filter} onChange={e => setFilter(e.target.value)} />
+          )}
+          <div style={s.targetList}>
             <button
-              key={p.name}
-              style={target === p.name ? s.targetActive : s.target}
-              aria-pressed={target === p.name}
-              title={p.here ? "walking here now" : p.met ? "met on your travels" : p.persona ? `a ${p.persona} whose traces are here` : "traces found here"}
-              onClick={() => chooseTarget(p.name)}
-            >{p.name}{p.persona ? ` · ${p.persona}` : ""}</button>
-          ))}
+              style={target === "node" ? s.targetActive : s.targetItem}
+              aria-pressed={target === "node"}
+              onClick={() => chooseTarget("node")}
+            >This place</button>
+            {groups.map(group => (
+              <div key={group.label} role="group" aria-label={group.label} style={s.targetGroup}>
+                <span style={s.hint}>{group.label}</span>
+                {group.people.map(p => (
+                  <button
+                    key={p.name}
+                    style={target === p.name ? s.targetActive : s.targetItem}
+                    aria-pressed={target === p.name}
+                    onClick={() => chooseTarget(p.name)}
+                  >{p.name}{p.persona ? <span style={s.persona}> · {p.persona}</span> : null}</button>
+                ))}
+              </div>
+            ))}
+            {wanted && !groups.length && <span style={s.hint}>No traveler by that name is in reach.</span>}
+          </div>
         </div>
       )}
       <textarea
+        ref={box}
         aria-label={target === "node" ? "Message to this place" : `Message to ${target}`}
         style={s.textarea}
         maxLength={1024}
@@ -199,7 +228,7 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
       />
       {/* Never disabled while waiting: a disabled button drops keyboard focus to the page. */}
       <button style={s.btn} onClick={send} aria-disabled={loading}>
-        {loading ? "…" : (target === "node" ? "Speak to node" : `Speak to ${target}`)}
+        {loading ? "…" : (target === "node" ? "Speak to this place" : `Speak to ${target}`)}
       </button>
       {/* What was sent stays readable above its reply, outside the announced reply itself. */}
       {response && said && <p id="speak-said" className="quiet" style={{margin: 0}}>You: {said}</p>}
@@ -374,9 +403,15 @@ const s = {
   panel: { display:"flex", flexDirection:"column", gap:12 },
   hint: { fontSize:".875rem", color:"var(--muted)" },
   seal: { margin:0, padding:"8px 12px", borderLeft:"3px solid var(--attention)", color:"var(--text)" },
-  targetRow: { display:"flex", gap:8, flexWrap:"wrap" },
+  addressee: { display:"flex", gap:8, alignItems:"baseline" },
+  addressed: { flex:1, minWidth:0, overflowWrap:"anywhere" },
   target: { fontSize:".875rem" },
-  targetActive: { color:"var(--accent)", borderColor:"var(--accent)", fontWeight:650 },
+  targets: { display:"flex", flexDirection:"column", gap:8 },
+  targetList: { display:"flex", flexDirection:"column", gap:6, maxHeight:"14rem", overflowY:"auto", padding:2 },
+  targetGroup: { display:"flex", flexDirection:"column", gap:6 },
+  targetItem: { fontSize:".875rem", textAlign:"left" },
+  targetActive: { fontSize:".875rem", textAlign:"left", color:"var(--accent)", borderColor:"var(--accent)", fontWeight:650 },
+  persona: { color:"var(--muted)", fontWeight:400 },
   textarea: { width:"100%" },
   btn: { width:"100%" },
   resp: { color:"var(--text)", whiteSpace:"pre-wrap", lineHeight:1.6 },

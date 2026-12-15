@@ -277,7 +277,7 @@ test("the original explorer says how to return without a key, opens from the inv
 
     await page.goto(server.url + inviteLink("/map"));
     await expect(page.locator("#status")).toContainText("shared world");
-    await expect(page.locator("#node-name")).not.toHaveText("Select a node");
+    await expect(page.locator("#node-name")).not.toHaveText("Select a place");
     expect(await page.evaluate(() => localStorage.getItem("nw_beta_key"))).toBe(KEY);
 
     await page.route(url => ["/speak", "/agent/voice"].includes(url.pathname),
@@ -402,8 +402,8 @@ test("the original explorer answers a refused or failed speech with authored lin
   try {
     await returning(page, KEY);
     await page.goto(server.url + "/map");
-    await expect(page.locator("#status")).toContainText("nodes · shared world");
-    await expect(page.locator("#node-name")).not.toHaveText("Select a node");
+    await expect(page.locator("#status")).toContainText("places · shared world");
+    await expect(page.locator("#node-name")).not.toHaveText("Select a place");
     await answerSpeech(page);
     const box = page.locator("#speak-response");
     const status = page.locator("#status");
