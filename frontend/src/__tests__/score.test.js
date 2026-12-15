@@ -337,11 +337,32 @@ describe('loading',()=>{
       expect(Object.keys(score.buffers).sort()).toEqual(['bassoon','bassoon_c2','bassoon_c4','cello','cello_f2','horn']);
       expect(fetched).toHaveLength(Object.keys(SCORE_SAMPLES).length);
       for(const level of LEVELS) {score.pending={level};await score.load(level);expect(Object.keys(score.buffers).length,level).toBeLessThanOrEqual(15);}
-      // A load that finishes after the listener has moved on does not evict the new scale.
+      // A load for a scale the listener has left neither evicts the new scale nor keeps its own recordings.
       score.pending={level:'Atom'};await score.load('Atom');const atom=Object.keys(score.buffers).sort();
       await score.load('Room');
-      expect(Object.keys(score.buffers)).toEqual(expect.arrayContaining(atom));
+      expect(Object.keys(score.buffers).sort()).toEqual(atom);
     } finally {restore();}
+  });
+  it('ends with exactly the current scale decoded when slow loads for earlier scales finish late',async()=>{
+    const score=new NodeAmbience(), release=[], original=globalThis.fetch;
+    score.ctx={decodeAudioData:async()=>({numberOfChannels:0})};
+    // Every download waits until released, except marimba and glockenspiel, as in the reviewer's run.
+    globalThis.fetch=url=>new Promise(resolve=>{
+      const answer=()=>resolve({ok:true,arrayBuffer:async()=>new ArrayBuffer(0)});
+      if(/marimba|glock/.test(url)) answer(); else release.push(answer);
+    });
+    try {
+      const loads=[];
+      for(const level of ['Galaxy','Region','Universe','SubatomicParticle']) {score.pending={level};loads.push(score.load(level));}
+      await Promise.resolve();release.forEach(answer=>answer());await Promise.all(loads);
+      expect(Object.keys(score.buffers).sort()).toEqual(['glock','glock_c6','glock_g4','marimba','marimba_f5','marimba_g2']);
+      // A recording shared with the current scale is kept even though an earlier load began its decode.
+      const shared=new NodeAmbience();shared.ctx=score.ctx;release.length=0;
+      shared.pending={level:'Planet'};const planet=shared.load('Planet');
+      shared.pending={level:'Room'};const room=shared.load('Room');
+      await Promise.resolve();release.forEach(answer=>answer());await Promise.all([planet,room]);
+      expect(Object.keys(shared.buffers).sort()).toEqual(['cello','cello_f2','harp','harp_d6','harp_f4','harp_high']);
+    } finally {globalThis.fetch=original;}
   });
   it('tries a recording again after a failed download',async()=>{
     const score=new NodeAmbience();score.ctx={decodeAudioData:async()=>({numberOfChannels:0})};
@@ -357,7 +378,7 @@ describe('loading',()=>{
     const node=()=>({connect(){},disconnect(){},gain:{value:0,setValueAtTime(){},linearRampToValueAtTime(){},setTargetAtTime(){}},
       frequency:{},Q:{},pan:{},start(){},stop(){}});
     const score=new NodeAmbience();score.enabled=true;score.master=node();score.room=node();
-    score.ctx={sampleRate:44100,createOscillator:()=>{made.push('voice');return node();},createGain:node,createBiquadFilter:node,createStereoPanner:node};
+    score.ctx={currentTime:9,sampleRate:44100,createOscillator:()=>{made.push('voice');return node();},createGain:node,createBiquadFilter:node,createStereoPanner:node};
     const play=(options={})=>score.note('sine',60,10,5,.1,options);
     for(let i=0;i<14;i++) play();
     play({extra:true});expect(made).toHaveLength(14);
@@ -366,6 +387,22 @@ describe('loading',()=>{
     play({bed:true});expect(made).toHaveLength(25);
     // Once the earlier notes have ended by the written clock, there is room again.
     score.note('sine',60,16,5,.1,{extra:true});expect(made).toHaveLength(26);
+  });
+  it('still counts notes that are sounding when an echo was written ahead of them',()=>{
+    const made=[];
+    const node=()=>({connect(){},disconnect(){},gain:{value:0,setValueAtTime(){},linearRampToValueAtTime(){},setTargetAtTime(){}},
+      frequency:{},Q:{},pan:{},start(){},stop(){}});
+    const score=new NodeAmbience();score.enabled=true;score.master=node();score.room=node();
+    score.ctx={currentTime:9,sampleRate:44100,createOscillator:()=>{made.push('voice');return node();},createGain:node,createBiquadFilter:node,createStereoPanner:node};
+    for(let i=0;i<14;i++) score.note('sine',60,10,5,.1);         // fourteen notes sound from 10 to 15
+    score.note('sine',60,16,1,.1,{extra:true});                   // an echo written ahead, after they end
+    expect(made).toHaveLength(15);
+    score.note('sine',60,11,1,.1,{extra:true});                   // an earlier start: the fourteen still overlap it
+    expect(made).toHaveLength(15);
+    score.note('sine',60,15.5,1,.1,{extra:true});expect(made).toHaveLength(16);
+    // Intervals are forgotten only when the transport itself has passed them.
+    score.ctx.currentTime=15.2;score.note('sine',60,15.3,1,.1,{extra:true});
+    expect(score.sounding.every(([,end])=>end>15.2)).toBe(true);expect(made).toHaveLength(17);
   });
 });
 

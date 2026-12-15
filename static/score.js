@@ -435,8 +435,11 @@ export class NodeAmbience {
   // scale being heard stays decoded. Every recording's compressed bytes (2.9 MB in
   // all) are held instead, so arriving at another scale decodes without a download.
   async load(level) {
-    const wanted = new Set((FORM_VOICES[level] || []).flatMap(voice => ZONES[voice] || []));
-    await Promise.all([...wanted].map(async name => {
+    // What should be decoded is always judged against the scale being heard now, so a
+    // slow load for a scale the listener has already left stores nothing and evicts nothing.
+    const files = name => new Set((FORM_VOICES[name] || []).flatMap(voice => ZONES[voice] || []));
+    const current = () => files(this.pending?.level ?? level);
+    await Promise.all([...files(level)].map(async name => {
       if(this.buffers[name] || this.decoding.has(name)) return;
       this.decoding.add(name);
       try {
@@ -445,13 +448,13 @@ export class NodeAmbience {
         let peak=0;for(let c=0;c<buffer.numberOfChannels;c++) for(const x of buffer.getChannelData(c)) peak=Math.max(peak,Math.abs(x));
         const scale=peak>.001?.8/peak:1;
         for(let c=0;c<buffer.numberOfChannels;c++) { const data=buffer.getChannelData(c); for(let i=0;i<data.length;i++) data[i]*=scale; }
-        this.buffers[name] = buffer;
+        if (current().has(name)) this.buffers[name] = buffer;
       } catch (_) { /* The score remains silent until actual instruments are available. */ }
       this.decoding.delete(name);
     }));
     // Release what the scale now being heard does not play. Notes still sounding keep their own reference.
-    if (this.pending?.level === level || !this.pending)
-      for (const name of Object.keys(this.buffers)) if (!wanted.has(name)) delete this.buffers[name];
+    const wanted = current();
+    for (const name of Object.keys(this.buffers)) if (!wanted.has(name)) delete this.buffers[name];
   }
   bytes(name) {
     return this.encoded[name] ||= fetch(`/media/score/${name}.mp3`).then(response => {
@@ -518,9 +521,14 @@ export class NodeAmbience {
     const duration=recording?Math.min(length,this.buffers[recording].duration/rate):length;
     // Counted from the written score, not from playback callbacks, so the same
     // notes are kept on every device and in an offline render.
-    this.sounding=this.sounding.filter(end=>end>time);
-    if (!options.bed && this.sounding.length>=(options.extra?VOICE_LIMITS.extra:VOICE_LIMITS.all)) return;
-    this.sounding.push(time+duration);
+    // Echoes are written ahead of notes that start before them, so an interval is
+    // forgotten only once the transport has passed it, and the count is of the
+    // notes that overlap this one's start.
+    const now=ctx.currentTime ?? 0;
+    this.sounding=this.sounding.filter(([,end])=>end>now);
+    const overlapping=this.sounding.filter(([start,end])=>start<=time && end>time).length;
+    if (!options.bed && overlapping>=(options.extra?VOICE_LIMITS.extra:VOICE_LIMITS.all)) return;
+    this.sounding.push([time,time+duration]);
     const source=synthetic?ctx.createOscillator():ctx.createBufferSource();
     if(synthetic) {source.type='sine';source.frequency.value=440*2**((midi-69)/12)*tuning;}
     else if(air) {source.buffer=this.breath();source.loop=true;}

@@ -27,7 +27,7 @@ Status: checklist D5: the eleven forms are now generative and react to state; ar
   MIDI 91, and fifteen more CC0 recordings from the same pinned VSCO 2 CE commit give each instrument but
   the horn two to four recorded pitches, so no note is played more than an octave from its recording. The
   recordings grow from 1.60 MB to 2.85 MB; the scale being heard loads first. `static/score.js` grows
-  from 250 to 557 lines. Surprise: the first balance pass left Object 13 dB quieter than Universe and
+  from 250 to 565 lines. Surprise: the first balance pass left Object 13 dB quieter than Universe and
   Universe silent a quarter of the time, because held notes fade from 55% of their length; a staggered
   horn entry and a third gesture corrected both. A second pass, after the owner asked
   whether the design met game-scoring practice, matched loudness: integrated loudness of the calm renders
@@ -45,6 +45,11 @@ Status: checklist D5: the eleven forms are now generative and react to state; ar
   arrival at another scale decodes without a download. Simultaneous voices are budgeted from the written
   score: doublings and echoes stop at 14 sounding notes, everything but the sustained layer at 24, where
   the reviewer counted peaks near 25. Loudness of the calm renders did not move. No device was profiled.
+  Codex's second review found both limits leaky, and a fourth pass closed them: an echo written ahead of
+  an earlier-starting note made the counter forget notes still sounding (19 overlapping where it saw 12),
+  so intervals are now forgotten only when the transport passes them and overlaps are counted at the new
+  note's start; and overlapping loads for scales already left ended with all 26 recordings decoded
+  (60.4 MB against 12.2 MB), so each decode and each prune is now judged against the scale being heard.
   Not verified: nobody has listened. The renders were
   judged by measurement and spectrogram only, and a before-and-after listening page was given to the
   owner for the musical verdict.
@@ -55,7 +60,8 @@ Status: checklist D5: the eleven forms are now generative and react to state; ar
   `tests/test_frontend_contract.py`, bundle rebuilt and committed, installed-wheel smoke, and
   `frontend/e2e/expressive.spec.js` under Chromium (13 passed). The third pass reran the same set: Ruff clean, 355 Vitest
   passed (37 in `score.test.js`, 29 of them new), the 31 contract tests, bundle rebuilt and committed,
-  wheel smoke, and the 13 `expressive.spec.js` tests. The full Python suite was not repeated locally
+  wheel smoke, and the 13 `expressive.spec.js` tests. The fourth pass reran it again: 357 Vitest passed
+  (39 in `score.test.js`), contract, bundle, wheel and the 13 browser tests. The full Python suite was not repeated locally
   after the first pass, and the full Playwright suite was not run.
   **Irreversibility check:** none — no migration, no golden re-pin, no generator or era-bank edit, no new
   `world_mutations` write path and no world-meta pin; the diff is the browser score module, its tests,
