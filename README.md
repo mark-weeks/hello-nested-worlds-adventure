@@ -8,8 +8,9 @@ scripted route. Accepted retries recover the original receipt.
 
 Open `/` for the world map. Invitations, registration and return links open
 the living scene at `/app`. You can switch between these views while staying
-at the same place. The original explorer is available at `/map` through the
-cohort read-out. Device, accessibility and observed-newcomer checks remain
+at the same place. The map zooms out to the whole world. The address `/map`
+now opens this map as well; the original explorer was retired on the owner's
+2026-12-15 decision. Device, accessibility and observed-newcomer checks remain
 open. [Client decision](docs/decisions/ADR-005-launch-operations.md#3-browser-entry-and-the-original-explorer)
 
 `/journal` holds private notes, a home bookmark, return recaps, and a selectively

@@ -28,7 +28,7 @@ const MAX_HISTORY   = 12;  // how much of the world's past backfills the feed
 const NAME_KEY      = "nw_player_name";
 const LAST_NODE_KEY = "nw_last_node";   // resume: the node the player last stood on
 const LAST_DEPTH_KEY = "nw_view_depth"; // resume: enough of the prefix to contain it
-const INTRO_SEEN    = "nw_seen_intro";  // shared with the D3 explorer
+const INTRO_SEEN    = "nw_seen_intro";  // also read by the no-build pages
 const SOUND_KEY     = "nw_sound_preference";
 
 // The world's recent past is rendered into the event feed on load (via the
@@ -770,7 +770,7 @@ export default function App() {
 
   const enablePreferredSound = useCallback(() => {
     if (!soundPreferred || !currentNode) return;
-    if (!ambienceRef.current) ambienceRef.current = new NodeAmbience();
+    if (!ambienceRef.current) ambienceRef.current = window._nwAmbience = new NodeAmbience();
     const amb = ambienceRef.current;
     if (!amb.enabled) amb.enable(seed, currentNode);
     setSoundOn(amb.enabled);
@@ -795,7 +795,7 @@ export default function App() {
   const previewWaybackSound = useCallback((historicalNode) => {
     if (historicalNode) {
       setWaybackSoundPreview(true);
-      if (!ambienceRef.current) ambienceRef.current = new NodeAmbience();
+      if (!ambienceRef.current) ambienceRef.current = window._nwAmbience = new NodeAmbience();
       const amb = ambienceRef.current;
       if (amb.enabled) amb.setNode(seed, historicalNode);
       else amb.enable(seed, historicalNode);
@@ -815,7 +815,7 @@ export default function App() {
   // by the node's served senses (static/score.js). The toggle click is the
   // activation gesture browsers require for audio.
   const toggleSound = useCallback(() => {
-    if (!ambienceRef.current) ambienceRef.current = new NodeAmbience();
+    if (!ambienceRef.current) ambienceRef.current = window._nwAmbience = new NodeAmbience();
     const amb = ambienceRef.current;
     const node = nodeStack[nodeStack.length - 1];
     if (amb.enabled) {

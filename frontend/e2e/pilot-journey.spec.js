@@ -145,21 +145,21 @@ test('self-service entry and auxiliary-page returns keep the registered pilot id
 
     await disclose(page, 'Sound & help');
     await page.getByRole('link', {name: "Player's Guide ↗", exact: true}).click();
-    await expect(page.getByRole('navigation', {name: 'World navigation'}).getByRole('link', {name: 'Original explorer'})).toHaveAttribute('href', '/map');
+    await expect(page.getByRole('navigation', {name: 'World navigation'}).getByRole('link', {name: 'World map'})).toHaveAttribute('href', '/');
     await page.getByRole('link', {name: /back to (the )?world/i}).click();
     await expect(page.locator('#node-name')).toHaveAttribute('title', place);
     await arrived(page, sockets);
     expect((await identity(page, 'Clara', key)).participant).toEqual(first.participant);
 
     await openJournal(page);
-    await expect(page.getByRole('link', {name: 'Original explorer'})).toHaveAttribute('href', '/map');
+    await expect(page.getByRole('link', {name: 'World map'})).toHaveAttribute('href', '/');
     await page.getByRole('link', {name: 'Back to world', exact: true}).click();
     await expect(page.locator('#node-name')).toHaveAttribute('title', place);
     await arrived(page, sockets);
     await disclose(page, 'Sound & help');
     await page.getByRole('link', {name: 'Ideas', exact: true}).click();
     await expect(page).toHaveURL(url => url.pathname === '/ideas');
-    await expect(page.getByRole('link', {name: 'Original explorer'})).toHaveAttribute('href', '/map');
+    await expect(page.getByRole('link', {name: 'World map'})).toHaveAttribute('href', '/');
     await page.getByRole('link', {name: 'Enfolded — back to world', exact: true}).click();
     await expect(page.locator('#node-name')).toHaveAttribute('title', place);
     await arrived(page, sockets);
@@ -306,7 +306,7 @@ test('the guide’s World map link opens a fresh map at the traveler’s place a
 
     await disclose(page, 'Sound & help');
     await page.getByRole('link', {name: "Player's Guide ↗", exact: true}).click();
-    await page.getByRole('link', {name: 'World map', exact: true}).click();
+    await page.getByLabel('World navigation').getByRole('link', {name: 'World map', exact: true}).click();
     await expect(page).toHaveURL(server.url + '/');
     const map = page.getByRole('group', {name: 'World map'});
     await expect(map.getByRole('button', {name: /Broken Ember Gallery/})).toHaveAttribute('aria-current', 'location');
@@ -322,8 +322,9 @@ test('a legacy map invitation returns through the journal to the scene without a
   try {
     await page.goto(server.url + server.invites.ada.replace(/^\/app/, '/map'));
     await agreeToStudy(page);
-    await page.locator('#btn-begin').click();
-    await expect(page.locator('#graph svg')).toBeVisible();
+    await page.getByRole('button', {name: 'Begin', exact: true}).click();
+    // The retired address opens the World map of the one client.
+    await expect(page.getByRole('group', {name: 'World map'})).toBeVisible();
     await expect(page).toHaveURL(server.url + '/map');
     await expect(page.locator('#node-name')).toHaveAttribute('title', /\S/);
     await expect.poll(() => sockets.welcomes.length).toBeGreaterThan(0);

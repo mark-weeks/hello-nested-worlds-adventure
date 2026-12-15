@@ -129,7 +129,7 @@ async function savedByNameAlone(page) {
   }, [NAME, DEEP]);
 }
 
-for (const route of ['/app', '/map']) test(`${route}: a name-only destination held by the participation notice is reached after acknowledgement`, async ({ page }) => {
+for (const route of ['/app']) test(`${route}: a name-only destination held by the participation notice is reached after acknowledgement`, async ({ page }) => {
   const server = await serveBrowser({ preseed: 382, invite: KEY, player: NAME, env: noticeEnv });
   try {
     await returning(page);
@@ -142,7 +142,7 @@ for (const route of ['/app', '/map']) test(`${route}: a name-only destination he
       if (response.status() === 428) refusals.push(new URL(response.url()).pathname);
     });
     const link = route === '/app' ? `&node=${encodeURIComponent(DEEP)}` : '';
-    if (route === '/map') await savedByNameAlone(page);
+    
     await page.goto(`${server.url}${route}?key=${KEY}&name=${encodeURIComponent(NAME)}${link}`);
     await expect(page.getByRole('heading', { name: 'Temporary test world' })).toBeVisible();
     expect(refusals).toContain('/node');
@@ -158,7 +158,7 @@ for (const route of ['/app', '/map']) test(`${route}: a name-only destination he
   } finally { await page.unrouteAll({ behavior: 'wait' }).catch(() => {}); await server.close(); }
 });
 
-for (const route of ['/map', '/app']) {
+for (const route of ['/app']) {
   test(`${route}: a position saved by name alone is not replaced while its address cannot be read`, async ({ page }) => {
     const server = await serveBrowser({ preseed: 382 });
     try {
@@ -175,40 +175,13 @@ for (const route of ['/map', '/app']) {
       expect(held.refused).toBe(3);
 
       held.open = true;
-      if (route === '/map') {
-        // The map's own way to open the view again.
-        await page.locator('summary', { hasText: 'Sound & help' }).click();
-        await page.click('#btn-advanced');
-        await page.locator('#gen-btn').click();
-      } else {
-        await page.getByRole('button', { name: 'Open the view again', exact: true }).click();
-      }
+      await page.getByRole('button', { name: 'Open the view again', exact: true }).click();
       await expect(page.locator('#node-name')).toHaveAttribute('title', DEEP);
       expect(await page.evaluate(() => localStorage.getItem('nw_last_node'))).toBe(DEEP);
       expect(await page.evaluate(() => localStorage.getItem('nw_last_address'))).toBe(`${DEEP_ADDRESS} ${DEEP}`);
     } finally { await page.unrouteAll({ behavior: 'wait' }).catch(() => {}); await server.close(); }
   });
 }
-
-test('/map: a jump to a place whose address cannot be read selects no other place', async ({ page }) => {
-  const server = await serveBrowser({ preseed: 382 });
-  try {
-    await returning(page);
-    await page.addInitScript(name => localStorage.setItem('nw_player_name', name), NAME);
-    await page.goto(server.url + '/map');
-    await expect(page.locator('#node-name')).toHaveAttribute('title', /.+/);
-    const before = await page.locator('#node-name').getAttribute('title');
-    const held = await holdAddress(page, 503);
-    await page.evaluate(deep => jumpTo(deep), DEEP);
-    await expect(page.locator('#event-feed')).toContainText('could not be found just now');
-    expect(held.refused).toBeGreaterThan(0);
-    await expect(page.locator('#node-name')).toHaveAttribute('title', before);
-    held.open = true;
-    await page.evaluate(deep => jumpTo(deep), DEEP);
-    await expect(page.locator('#node-name')).toHaveAttribute('title', DEEP);
-    expect(before).not.toBe(DEEP);
-  } finally { await page.unrouteAll({ behavior: 'wait' }).catch(() => {}); await server.close(); }
-});
 
 // Refuse the first reads of /node, then let them through.
 async function refuseFirst(page, count) {
@@ -220,47 +193,6 @@ async function refuseFirst(page, count) {
   });
   return reads;
 }
-
-test('/map: "Apply view" pressed while the saved place is still being looked up waits for it', async ({ page }) => {
-  const server = await serveBrowser({ preseed: 382, invite: KEY, player: NAME });
-  try {
-    await acknowledgeCurrentStudy(server.url, KEY);
-    await returning(page);
-    await savedByNameAlone(page);
-    const saved = savedPositions(page);
-    const reads = await refuseFirst(page, 1);
-    await page.goto(`${server.url}/map?key=${KEY}&name=${encodeURIComponent(NAME)}`);
-    await expect.poll(() => reads.count).toBeGreaterThan(0);
-    await page.locator('summary', { hasText: 'Sound & help' }).click();
-    await page.click('#btn-advanced');
-    await page.locator('#gen-btn').click();
-    await expect(page.locator('#node-name')).toHaveAttribute('title', DEEP);
-    await expect.poll(async () => (await serverPosition(page, server))?.node).toBe(DEEP);
-    await page.waitForTimeout(1500);
-    expect(saved.every(node => node === DEEP)).toBe(true);
-    expect(await page.evaluate(() => localStorage.getItem('nw_last_node'))).toBe(DEEP);
-  } finally { await page.unrouteAll({ behavior: 'wait' }).catch(() => {}); await server.close(); }
-});
-
-test('/map: a view asked for during the first lookup of the saved place draws no other place', async ({ page }) => {
-  const server = await serveBrowser({ preseed: 382 });
-  try {
-    await returning(page);
-    await savedByNameAlone(page);
-    const held = await holdAddress(page, 503);
-    await page.goto(server.url + '/map');
-    await expect.poll(() => held.refused).toBeGreaterThan(0);
-    expect(await page.evaluate(() => document.getElementById('gen-btn').disabled)).toBe(true);
-    // A caller that does not go through the button meets the same answer.
-    await page.evaluate(() => { loadWorld(); });
-    await expect(page.getByText('The world could not be reached.', { exact: false }).first()).toBeVisible();
-    await page.waitForTimeout(2500);
-    expect(held.refused).toBe(3);
-    expect(await page.evaluate(() => localStorage.getItem('nw_last_node'))).toBe(DEEP);
-    expect(await page.evaluate(() => document.getElementById('node-name')?.getAttribute('title') || '')).toBe('');
-    expect(await page.evaluate(() => document.getElementById('gen-btn').disabled)).toBe(false);
-  } finally { await page.unrouteAll({ behavior: 'wait' }).catch(() => {}); await server.close(); }
-});
 
 // A jump that had to ask for its address is dropped when the player has
 // gone elsewhere by the time the answer arrives.
@@ -291,33 +223,6 @@ test('/app: a jump answered late does not pull the player back from where they w
   } finally { await page.unrouteAll({ behavior: 'wait' }).catch(() => {}); await server.close(); }
 });
 
-test('/map: a jump answered late does not pull the player back from where they went', async ({ page }) => {
-  const server = await serveBrowser({ preseed: 382, invite: KEY, player: NAME });
-  try {
-    await acknowledgeCurrentStudy(server.url, KEY);
-    await returning(page);
-    const saved = savedPositions(page);
-    await page.goto(`${server.url}/map?key=${KEY}&name=${encodeURIComponent(NAME)}`);
-    await expect(page.locator('#node-name')).toHaveAttribute('title', /.+/);
-    const reads = await refuseFirst(page, 2);
-    await page.evaluate(deep => { jumpTo(deep); }, DEEP);
-    await expect.poll(() => reads.count).toBeGreaterThan(0);
-    const moved = await page.evaluate(() => {
-      const other = hierLayout.descendants().find(n => n.data.name !== selected.name && n.depth > 0);
-      selectNode(other.data);
-      return other.data.name;
-    });
-    await expect.poll(() => reads.count).toBe(3);
-    await page.waitForTimeout(1500);
-    await expect(page.locator('#node-name')).toHaveAttribute('title', moved);
-    expect(saved).not.toContain(DEEP);
-    expect(await page.evaluate(() => localStorage.getItem('nw_last_node'))).toBe(moved);
-
-    await page.evaluate(deep => jumpTo(deep), DEEP);
-    await expect(page.locator('#node-name')).toHaveAttribute('title', DEEP);
-  } finally { await page.unrouteAll({ behavior: 'wait' }).catch(() => {}); await server.close(); }
-});
-
 // Leaving and coming back is still having gone elsewhere: the late answer
 // must not move a player who is standing where they started.
 test('/app: a jump answered late does not move a player who left and came back', async ({ page }) => {
@@ -343,27 +248,3 @@ test('/app: a jump answered late does not move a player who left and came back',
   } finally { await page.unrouteAll({ behavior: 'wait' }).catch(() => {}); await server.close(); }
 });
 
-test('/map: a jump answered late does not move a player who left and came back', async ({ page }) => {
-  const server = await serveBrowser({ preseed: 382, invite: KEY, player: NAME });
-  try {
-    await acknowledgeCurrentStudy(server.url, KEY);
-    await returning(page);
-    const saved = savedPositions(page);
-    await page.goto(`${server.url}/map?key=${KEY}&name=${encodeURIComponent(NAME)}`);
-    await expect(page.locator('#node-name')).toHaveAttribute('title', /.+/);
-    const start = await page.locator('#node-name').getAttribute('title');
-    const reads = await refuseFirst(page, 2);
-    await page.evaluate(deep => { jumpTo(deep); }, DEEP);
-    await expect.poll(() => reads.count).toBeGreaterThan(0);
-    await page.evaluate(() => {
-      const home = selected;
-      const other = hierLayout.descendants().find(n => n.data.name !== home.name && n.depth > 0);
-      selectNode(other.data);
-      selectNode(home);
-    });
-    await expect.poll(() => reads.count).toBe(3);
-    await page.waitForTimeout(1500);
-    await expect(page.locator('#node-name')).toHaveAttribute('title', start);
-    expect(saved).not.toContain(DEEP);
-  } finally { await page.unrouteAll({ behavior: 'wait' }).catch(() => {}); await server.close(); }
-});

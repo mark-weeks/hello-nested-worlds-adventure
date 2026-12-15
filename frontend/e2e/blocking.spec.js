@@ -43,7 +43,7 @@ async function enter(page, server, route, credential=key, name='Ada') {
   await page.getByText('Travelers & chat',{exact:true}).click();
 }
 
-for (const route of ['/map', '/app']) test(`${route}: block chat and presence across tabs, reload, and unblock an offline traveler`, async ({browser})=>{
+for (const route of ['/app']) test(`${route}: block chat and presence across tabs, reload, and unblock an offline traveler`, async ({browser})=>{
   test.setTimeout(60_000);
   const server=await start();
   const owner=await browser.newContext();
@@ -53,20 +53,24 @@ for (const route of ['/map', '/app']) test(`${route}: block chat and presence ac
     const sibling=await owner.newPage();
     const bea=await other.newPage();
     await enter(page,server,route);
-    await enter(sibling,server,route==='/map'?'/app':'/map');
+    await enter(sibling,server,'/app');
     await enter(bea,server,'/app',otherKey,'Bea');
+    await more(page, 'Bea');
     await expect(page.getByRole('button',{name:'Block Bea',exact:true})).toBeVisible();
+    await more(sibling, 'Bea');
     await expect(sibling.getByRole('button',{name:'Block Bea',exact:true})).toBeVisible();
     await bea.getByLabel('Message to travelers').fill('A live line before blocking');
     await bea.getByRole('button',{name:'Send',exact:true}).click();
     const feed=page.getByLabel('Recent events');
     await expect(feed).toContainText('A live line before blocking');
     // The roster and the buffered chat both offer the same private preference.
+    await more(page, 'Bea');
     await page.getByRole('button',{name:'Block Bea',exact:true}).first().click();
     await expect(page.getByRole('button',{name:'Block Bea',exact:true})).toHaveCount(0);
     await expect(sibling.getByRole('button',{name:'Block Bea',exact:true})).toHaveCount(0);
     await expect(feed).not.toContainText('A live line before blocking');
     // Blocking is one-way: Bea still sees Ada and receives Ada's chat.
+    await more(bea, 'Ada');
     await expect(bea.getByRole('button',{name:'Block Ada',exact:true}).first()).toBeVisible();
     await bea.getByLabel('Message to travelers').fill('A live line after blocking');
     await bea.getByRole('button',{name:'Send',exact:true}).click();
@@ -83,7 +87,9 @@ for (const route of ['/map', '/app']) test(`${route}: block chat and presence ac
     other=await browser.newContext();
     const returned=await other.newPage();
     await enter(returned,server,'/app',otherKey,'Bea');
+    await more(page, 'Bea');
     await expect(page.getByRole('button',{name:'Block Bea',exact:true})).toBeVisible();
+    await more(sibling, 'Bea');
     await expect(sibling.getByRole('button',{name:'Block Bea',exact:true})).toBeVisible();
     // The first tab's old HTTP reply must not undo a later choice in another tab.
     let releaseResponse, committed;
@@ -95,10 +101,12 @@ for (const route of ['/map', '/app']) test(`${route}: block chat and presence ac
       await heldResponse;
       await intercepted.fulfill({response});
     },{times:1});
+    await more(page, 'Bea');
     await page.getByRole('button',{name:'Block Bea',exact:true}).click();
     await committedResponse;
     await sibling.getByText('Blocked travelers (1)',{exact:true}).click();
     await sibling.getByRole('button',{name:'Unblock Bea',exact:true}).click();
+    await more(page, 'Bea');
     await expect(page.getByRole('button',{name:'Block Bea',exact:true})).toBeVisible();
     releaseResponse();
     await expect(page.getByText('Unblocked.',{exact:true})).toBeVisible();
@@ -108,8 +116,10 @@ for (const route of ['/map', '/app']) test(`${route}: block chat and presence ac
       if (intercepted.request().method()==='POST') await intercepted.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Your choice could not be saved. Try again.'})});
       else await intercepted.continue();
     });
+    await more(page, 'Bea');
     await page.getByRole('button',{name:'Block Bea',exact:true}).click();
     await expect(page.getByText('Your choice could not be saved. Try again.',{exact:true})).toBeVisible();
+    await more(page, 'Bea');
     await expect(page.getByRole('button',{name:'Block Bea',exact:true})).toBeEnabled();
   } finally {
     await owner.close(); await other.close(); await server.close();
@@ -133,7 +143,7 @@ function expectNamed(controls, verb) {
   }
 }
 
-for (const route of ['/map', '/app']) test(`${route}: a quoted traveler name stays text in roster, feed and blocked-list controls`, async ({browser})=>{
+for (const route of ['/app']) test(`${route}: a quoted traveler name stays text in roster, feed and blocked-list controls`, async ({browser})=>{
   test.setTimeout(60_000);
   const server=await start(quotedName);
   const owner=await browser.newContext();
@@ -153,6 +163,7 @@ for (const route of ['/map', '/app']) test(`${route}: a quoted traveler name sta
       .map(node=>node.getAttribute('title')).filter(title=>(title || '').startsWith('go to Bea')));
     for (const title of traveler) expect(title).toBe(`go to ${quotedName}`);
     const block=page.getByRole('button',{name:`Block ${quotedName}`,exact:true});
+    await more(page, quotedName);
     await block.first().click();
     await expect.poll(async()=>(await namedControls(page,'Block')).length).toBe(0);
     await page.getByText('Blocked travelers (1)',{exact:true}).click();
@@ -223,16 +234,25 @@ for command in sys.stdin:
     }};
 }
 
-for(const route of ['/map','/app'])test(`${route}: the same block controls hide an inhabitant's live speech and presence`,async({browser})=>{
+// Block and Report sit behind each traveler row's "More"; open it once per row.
+async function more(page, name) {
+  const summary = page.locator('details.traveler-more > summary').and(page.getByLabel(`More for ${name}`, {exact: true}));
+  await summary.waitFor();
+  if (!(await summary.evaluate(node => node.parentElement.open))) await summary.click();
+}
+
+
+for(const route of ['/app'])test(`${route}: the same block controls hide an inhabitant's live speech and presence`,async({browser})=>{
   test.setTimeout(60_000);
   const server=await startCast();
   const owner=await browser.newContext();
   try {
     const page=await owner.newPage(),sibling=await owner.newPage();
     await enter(page,server,route);
-    await enter(sibling,server,route==='/map'?'/app':'/map');
+    await enter(sibling,server,'/app');
     await disclose(page,'History & journal');
     const feed=page.getByLabel('Recent events');
+    await more(page, 'Tessera');
     await expect(page.getByRole('button',{name:'Block Tessera',exact:true})).toBeVisible();
     await server.command('1');
     await expect(feed).toContainText('A live Tessera line 1');
@@ -258,7 +278,9 @@ for(const route of ['/map','/app'])test(`${route}: the same block controls hide 
     await disclose(page,'Blocked travelers (1)');
     await page.getByRole('button',{name:'Unblock Tessera',exact:true}).click();
     await server.command('enter');
+    await more(page, 'Tessera');
     await expect(page.getByRole('button',{name:'Block Tessera',exact:true})).toBeVisible();
+    await more(sibling, 'Tessera');
     await expect(sibling.getByRole('button',{name:'Block Tessera',exact:true})).toBeVisible();
     await server.command('3');
     await expect(page.getByLabel('Recent events')).toContainText('A live Tessera line 3');

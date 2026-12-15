@@ -8,7 +8,7 @@ const agentLine = 'I mend the orchard paths after the rain.';
 const delayedQuestion = 'How did the path look yesterday?';
 const agentEndpoint = url => url.pathname === '/agent/voice';
 
-for (const entry of ['/', '/map']) {
+for (const entry of ['/']) {
   test(`${entry} identifies generated place and agent replies until the next exchange`, async ({page}) => {
     const server = await serveUX();
     let releaseEarlierReply;
@@ -42,7 +42,7 @@ for (const entry of ['/', '/map']) {
       const targetAgent = panel.getByRole('button', {name: 'Tessera · tender'});
       // The scene folds its addressees behind Change; the explorer lists them.
       const address = async target => {
-        if (entry !== '/map') await panel.getByRole('button', {name: 'Change who you are speaking to', exact: true}).click();
+        await panel.getByRole('button', {name: 'Change who you are speaking to', exact: true}).click();
         await target.click();
       };
       await address(targetAgent);

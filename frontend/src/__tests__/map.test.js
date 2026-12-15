@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapLayout, mapNeighbor, mapSealLabel } from "../components/MapView.jsx";
+import { fitTransform, fittingRow, mapLayout, mapNeighbor, mapSealLabel, worldLayout, WORLD_ROW } from "../components/MapView.jsx";
 
 // A place carries its name and, beside it, the address the server sent.
 function place(path, remaining) {
@@ -76,5 +76,52 @@ describe("browsing the shared world map", () => {
       expect(mapNeighbor(places.Vault, "ArrowRight")).toBe(places.Bowl);
       expect(mapNeighbor(places.Grain, "ArrowLeft")).toBe(places.Bowl);
     }
+  });
+});
+
+describe("seeing the whole world at once", () => {
+  const world = place("1", 4);
+  const here = "Harbor 1234";
+
+  it("lays out every place once, with the way back to the player's place marked", () => {
+    const map = worldLayout(world, here);
+    expect(map.nodes).toHaveLength(341);
+    expect(map.links).toHaveLength(340);
+    expect(map.leaves).toBe(256);
+    expect([...map.trail].map(node => node.name)).toEqual(
+      ["Harbor 1", "Harbor 12", "Harbor 123", "Harbor 1234"]);
+    // Every dot lies inside the box the view is fitted to.
+    for (const node of map.nodes) {
+      expect(node.y).toBeGreaterThanOrEqual(map.box.x);
+      expect(node.y).toBeLessThanOrEqual(map.box.x + map.box.width);
+      expect(node.x).toBeGreaterThanOrEqual(map.box.y);
+      expect(node.x).toBeLessThanOrEqual(map.box.y + map.box.height);
+    }
+  });
+
+  it("fits the whole box inside the view, centered, for wide and tall views", () => {
+    const { box } = worldLayout(world, here);
+    for (const [width, height] of [[1440, 700], [1024, 560], [390, 600]]) {
+      const { k, x, y } = fitTransform(box, width, height);
+      expect(box.x * k + x).toBeGreaterThanOrEqual(-1e-6);
+      expect((box.x + box.width) * k + x).toBeLessThanOrEqual(width + 1e-6);
+      expect(box.y * k + y).toBeGreaterThanOrEqual(-1e-6);
+      expect((box.y + box.height) * k + y).toBeLessThanOrEqual(height + 1e-6);
+      expect((box.x + box.width / 2) * k + x).toBeCloseTo(width / 2);
+      expect((box.y + box.height / 2) * k + y).toBeCloseTo(height / 2);
+    }
+  });
+
+  it("packs rows closer in a wide view and never wider than the standard row", () => {
+    const map = worldLayout(world, here);
+    const wide = fittingRow(map, 1440, 600), tall = fittingRow(map, 390, 700);
+    expect(wide).toBeGreaterThanOrEqual(4);
+    expect(wide).toBeLessThan(WORLD_ROW);
+    expect(tall).toBeGreaterThan(wide);
+    expect(tall).toBeLessThanOrEqual(WORLD_ROW);
+    // Above the closest packing, the fitted box takes the view's shape.
+    const small = place("1", 3), smallMap = worldLayout(small, "Harbor 1");
+    const fitted = worldLayout(small, "Harbor 1", fittingRow(smallMap, 1440, 600)).box;
+    expect(fitted.width / fitted.height).toBeGreaterThan(1440 / 600 * 0.8);
   });
 });

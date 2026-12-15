@@ -38,6 +38,14 @@ store.ensure_born(382)
   }
 }
 
+// Block and Report sit behind each traveler row's "More"; open it once per row.
+async function more(page, name) {
+  const summary = page.locator('details.traveler-more > summary').and(page.getByLabel(`More for ${name}`, {exact: true}));
+  await summary.waitFor();
+  if (!(await summary.evaluate(node => node.parentElement.open))) await summary.click();
+}
+
+
 async function enter(page, server, route, key = adaKey, name = 'Ada') {
   // Participation has its own browser journeys. Reporting fixtures explicitly
   // acknowledge the current notice and age requirement before opening a client.
@@ -76,7 +84,8 @@ async function twoTravelers(browser, server, route) {
   const other = await browser.newContext();
   const page = await context.newPage(), bea = await other.newPage();
   const relay = await enter(page, server, route);
-  await enter(bea, server, '/map', beaKey, 'Bea');
+  await enter(bea, server, '/app', beaKey, 'Bea');
+  await more(page, 'Bea');
   await expect(page.getByRole('button', {name: 'Report Bea', exact: true})).toBeVisible();
   return {page, bea, relay, async close() { await context.close(); await other.close(); }};
 }
@@ -99,7 +108,7 @@ async function expectChatDescription(page, paused = false) {
   else await expect(availability).toBeHidden();
 }
 
-for (const route of ['/map', '/app']) {
+for (const route of ['/app']) {
   test(`${route}: roster and chat reports use private server receipts and opaque evidence`, async ({browser}) => {
     const server = await fixture();
     let people;
@@ -114,6 +123,7 @@ for (const route of ['/map', '/app']) {
         await intercepted.fulfill({response});
       });
       const place = await page.locator('#node-name').getAttribute('title');
+      await more(page, 'Bea');
       await page.getByRole('button', {name: 'Report Bea', exact: true}).click();
       await fill(reportDialog(page));
       await reportDialog(page).getByRole('button', {name: 'Send report', exact: true}).click();
@@ -157,6 +167,7 @@ for (const route of ['/map', '/app']) {
         if (bodies.length === 1) await intercepted.abort('failed');
         else await intercepted.fulfill({response});
       });
+      await more(page, 'Bea');
       await page.getByRole('button', {name: 'Report Bea', exact: true}).click();
       await fill(reportDialog(page), 'Keep this private draft.');
       await reportDialog(page).getByRole('button', {name: 'Send report', exact: true}).click();
@@ -166,6 +177,7 @@ for (const route of ['/map', '/app']) {
       expect(bodies).toHaveLength(1);
       await reportDialog(page).getByRole('button', {name: 'Close', exact: true}).click();
       relay.send({type: 'agent_enter', name: 'Tessera', persona: 'tender', participant_id: 'e'.repeat(32)});
+      await more(page, 'Tessera');
       await page.getByRole('button', {name: 'Report Tessera', exact: true}).click();
       await expect(reportDialog(page)).toContainText('About Bea');
       await expect(reportDialog(page)).toContainText('awaiting confirmation');
@@ -201,6 +213,7 @@ for (const route of ['/map', '/app']) {
       await expect(opener).toBeFocused();
 
       relay.send({type: 'agent_enter', name: 'Tessera', persona: 'tender', participant_id: 'e'.repeat(32)});
+      await more(page, 'Tessera');
       const agent = page.getByRole('button', {name: 'Report Tessera', exact: true});
       await agent.focus(); await agent.press('Space');
       await expect(reportDialog(page)).toContainText('About Tessera');
@@ -222,6 +235,7 @@ for (const route of ['/map', '/app']) {
         if (bodies.length === 1) await intercepted.abort('failed');
         else await intercepted.fulfill({response});
       });
+      await more(page, 'Bea');
       await page.getByRole('button', {name: 'Report Bea', exact: true}).click();
       await fill(reportDialog(page), 'Keep this report through the server restart.');
       await reportDialog(page).getByRole('button', {name: 'Send report', exact: true}).click();
@@ -253,6 +267,7 @@ for (const route of ['/map', '/app']) {
         if (bodies.length === 1) await intercepted.abort('failed');
         else await intercepted.fulfill({response});
       });
+      await more(page, 'Bea');
       await page.getByRole('button', {name: 'Report Bea', exact: true}).click();
       await fill(reportDialog(page), 'This pending report belongs to the original invitation.');
       await reportDialog(page).getByRole('button', {name: 'Send report', exact: true}).click();
@@ -281,6 +296,7 @@ for (const route of ['/map', '/app']) {
         bodies.push(intercepted.request().postDataJSON());
         await intercepted.continue();
       });
+      await more(page, 'Bea');
       await page.getByRole('button', {name: 'Report Bea', exact: true}).click();
       await fill(reportDialog(page), 'a'.repeat(2001));
       await reportDialog(page).getByRole('button', {name: 'Send report', exact: true}).click();
@@ -310,6 +326,7 @@ for (const route of ['/map', '/app']) {
         if (bodies.length === 1) { committed(); return; } // browser waits until its own abort
         await intercepted.fulfill({response});
       });
+      await more(page, 'Bea');
       await page.getByRole('button', {name: 'Report Bea', exact: true}).click();
       await fill(reportDialog(page), 'Keep the same receipt after a stalled connection.');
       await page.clock.install();
@@ -340,6 +357,7 @@ for (const route of ['/map', '/app']) {
         const response = await intercepted.fetch();
         committed(); await held; await intercepted.fulfill({response});
       });
+      await more(page, 'Bea');
       await page.getByRole('button', {name: 'Report Bea', exact: true}).click();
       await fill(reportDialog(page), 'A confirmed report must not freeze the next one.');
       await reportDialog(page).getByRole('button', {name: 'Send report', exact: true}).click();
@@ -348,6 +366,7 @@ for (const route of ['/map', '/app']) {
       const received = page.waitForResponse(response => new URL(response.url()).pathname === '/reports');
       release(); await (await received).finished();
       relay.send({type: 'agent_enter', name: 'Tessera', persona: 'tender', participant_id: 'e'.repeat(32)});
+      await more(page, 'Tessera');
       await page.getByRole('button', {name: 'Report Tessera', exact: true}).click();
       await expect(reportDialog(page)).toContainText('About Tessera');
       await expect(reportDialog(page)).not.toContainText('awaiting confirmation');
@@ -376,6 +395,7 @@ for (const route of ['/map', '/app']) {
       await expect(reportDialog(page).getByLabel('Details (optional)')).toBeEnabled();
       await expect(reportDialog(page).getByLabel('Details (optional)')).toBeFocused();
       await reportDialog(page).getByRole('button', {name: 'Cancel', exact: true}).click();
+      await more(page, 'Bea');
       await page.locator('details').filter({has: page.locator('summary').filter({hasText: /^Travelers & chat$/})})
         .getByRole('button', {name: 'Report Bea', exact: true}).click();
       await expect(reportDialog(page).getByLabel('Details (optional)')).toHaveValue('Details survive a stale reference.');
@@ -422,6 +442,7 @@ for (const route of ['/map', '/app']) {
       await expect(page.locator('#chat-availability')).toHaveText('Traveler chat is currently unavailable.');
       await expect(page.locator('#chat-recording-notice')).toContainText('Chat is recorded and operators can read it.');
       await expectChatDescription(page, true);
+      await more(page, 'Bea');
       await page.getByRole('button', {name: 'Report Bea', exact: true}).click();
       await expect(reportDialog(page)).toBeVisible();
       await page.keyboard.press('Escape');
@@ -455,19 +476,23 @@ for (const route of ['/map', '/app']) {
     try {
       people = await twoTravelers(browser, server, route);
       const {page, relay} = people;
+      await more(page, 'Bea');
       await page.getByRole('button', {name: 'Report Bea', exact: true}).click();
       await fill(reportDialog(page), 'A private draft about Bea.');
       await reportDialog(page).getByRole('button', {name: 'Cancel', exact: true}).click();
+      await more(page, 'Bea');
       await page.getByRole('button', {name: 'Report Bea', exact: true}).click();
       await expect(reportDialog(page).getByLabel('Details (optional)')).toHaveValue('A private draft about Bea.');
       await reportDialog(page).getByRole('button', {name: 'Cancel', exact: true}).click();
       relay.send({type: 'agent_enter', name: 'Tessera', persona: 'tender', participant_id: 'e'.repeat(32)});
+      await more(page, 'Tessera');
       await page.getByRole('button', {name: 'Report Tessera', exact: true}).click();
       await expect(reportDialog(page)).toContainText('About Tessera');
       await expect(reportDialog(page).getByLabel('Details (optional)')).toHaveValue('');
       await expect(reportDialog(page).getByLabel('Reason', {exact: true})).toHaveValue('');
       await fill(reportDialog(page), 'A different private draft.');
       await reportDialog(page).getByRole('button', {name: 'Cancel', exact: true}).click();
+      await more(page, 'Bea');
       await page.getByRole('button', {name: 'Report Bea', exact: true}).click();
       await expect(reportDialog(page).getByLabel('Details (optional)')).toHaveValue('');
     } finally { await people?.close(); await server.close(); }
@@ -482,6 +507,7 @@ for (const route of ['/map', '/app']) {
       await expectChatDescription(page);
       await page.route(url => url.pathname === '/community', intercepted =>
         intercepted.fulfill({status: 429, json: {error: 'Try again later.'}}));
+      await more(page, 'Bea');
       await page.getByRole('button', {name: 'Report Bea', exact: true}).click();
       await expect(reportDialog(page)).toBeVisible();
       await reportDialog(page).getByRole('button', {name: 'Cancel', exact: true}).click();
@@ -577,7 +603,7 @@ test('/app: the travelers panel says how to meet travelers and opens Speak to on
     relay.send({type: 'chat', name: 'Ada', text: 'A line that should be seen.', participant_id: 'a'.repeat(32), evidence_ref: null});
     await expect(log).toContainText('Ada: A line that should be seen.');
     await page.getByText('Sound & help', {exact: true}).click();
-    await expect(page.getByRole('link', {name: 'Original explorer', exact: true})).toHaveAttribute('href', '/map');
+    await expect(page.getByRole('link', {name: 'Original explorer', exact: true})).toHaveCount(0);
 
     // The meeting is remembered across a reload, and Speak starts with an empty box.
     await page.reload();
@@ -629,6 +655,11 @@ test('/app: the Speak filter stays editable when a traveler walks out of reach w
     await change.click();
     await expect(targets.getByRole('button', {name: /^Trace/})).toHaveCount(8);
     await expect(find).toHaveCount(0);
+    // Escape folds the list from the Change button too, and the keyboard stays on it.
+    await expect(change).toBeFocused();
+    await change.press('Escape');
+    await expect(targets).toHaveCount(0);
+    await expect(change).toBeFocused();
   } finally { await context.close(); await server.close(); }
 });
 

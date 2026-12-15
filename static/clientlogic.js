@@ -1,9 +1,8 @@
-// Browser-client rules shared by the no-build D3 explorer and the Vite app.
+// Browser-client rules for the Vite app, kept as a plain script.
 //
-// This file is deliberately a classic script rather than an ES module: `/`
-// loads it directly before explorer.js, while Vite imports it for its side
-// effect and the small frontend wrappers re-export the same functions. Keeping
-// the rules here removes the hand-mirrored entry, badge, and chronicle logic.
+// This file is deliberately a classic script rather than an ES module: Vite
+// imports it for its side effect and the small frontend wrappers re-export
+// the same functions.
 (function installClientLogic(root) {
   // A rotated key still belongs to the same named traveler. A different
   // invitation must not inherit the previous traveler's cached arrival.

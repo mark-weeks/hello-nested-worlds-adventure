@@ -7,7 +7,7 @@ import "./scene.css";
 export default function SceneView({world, node, transients = [], parent, onJump, passageLoadStatus, onPassageRetry, wrapPassage, onWrapCross, seed}) {
   const navigation = useRef(null);
   const [view, setView] = useState(() => ({
-    map: history.state?.worldMap ?? (location.pathname === "/"),
+    map: history.state?.worldMap ?? ["/", "/map"].includes(location.pathname),
     lastScene: null,
   }));
   useEffect(() => {

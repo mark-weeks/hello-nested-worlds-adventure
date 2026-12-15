@@ -194,7 +194,9 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
         <div style={s.addressee}>
           <span style={s.hint}>Speaking to</span>
           <strong id="speak-addressee" style={s.addressed}>{target === "node" ? "this place" : `${target}${addressed?.persona ? ` · ${addressed.persona}` : ""}`}</strong>
-          <button ref={change} style={s.target} aria-label="Change who you are speaking to" aria-expanded={picking} aria-controls={picking ? "speak-targets" : undefined} onClick={() => { setPicking(open => !open); setFilter(""); }}>Change</button>
+          <button ref={change} style={s.target} aria-label="Change who you are speaking to" aria-expanded={picking} aria-controls={picking ? "speak-targets" : undefined}
+            onKeyDown={e => { if (e.key === "Escape" && picking) { e.stopPropagation(); setPicking(false); setFilter(""); } }}
+            onClick={() => { setPicking(open => !open); setFilter(""); }}>Change</button>
         </div>
       )}
       {presences.length > 0 && picking && (
