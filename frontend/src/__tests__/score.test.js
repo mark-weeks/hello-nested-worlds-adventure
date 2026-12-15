@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import '../../../static/clientlogic.js'; // score.js hashes through the shared EnfoldedClient helper
-import {NodeAmbience,scoreDirection,scoreEvents,SCORE_PROFILES} from '../../../static/score.js';
+import {existsSync} from 'node:fs';
+import {NodeAmbience,scoreDirection,scoreEvents,cueEvents,SCORE_PROFILES,SCORE_SAMPLES} from '../../../static/score.js';
 const place=(name,senses)=>({name,senses});
 describe('continuous orchestration',()=>{
   it('shares a tonal family while material, polarity, memory and danger direct the music',()=>{
@@ -19,7 +20,7 @@ describe('continuous orchestration',()=>{
   it('adopts the pending harmony on a phrase boundary and skips suspended backlog',()=>{
     const score=new NodeAmbience();score.enabled=true;score.ctx={currentTime:100,state:'running'};score.step=8;score.next=1;
     score.pending=scoreDirection(place('Chain',{family:3,polarity:-1}));score.direction=scoreDirection(place('Orchard',{family:0}));
-    const notes=[];score.note=(...args)=>notes.push(args);score.air=()=>{};
+    const notes=[];score.note=(...args)=>notes.push(args);
     score.schedule();expect(score.step).toBe(9);expect(score.direction).toBe(score.pending);expect(notes.length).toBeLessThan(6);
     expect(notes.every(n=>n[2]>=100)).toBe(true);
   });
@@ -90,5 +91,209 @@ describe('audible scale and node identity',()=>{
     expect(()=>score.setNode(382,{name:'Atom',level:'Atom'})).not.toThrow();
     expect(calls).toEqual([['cancel',4],['hold',.4,4],['target',0,4,.35]]);
     expect(score.direction.level).toBe('Atom');expect(score.next).toBe(4.08);
+  });
+});
+
+const LEVELS=Object.keys(SCORE_PROFILES);
+const phrase=(d,index)=>Array.from({length:16},(_,i)=>scoreEvents(d,index*16+i));
+const heard=(d,phrases=8)=>Array.from({length:phrases*16},(_,i)=>scoreEvents(d,i)).flat();
+const at=(level,senses={},properties={})=>scoreDirection({name:'One place',key:'One place-1111',level,senses:{family:1,...senses},properties});
+
+describe('a generative score',()=>{
+  it('plays the same music for every listener of the same place and state',()=>{
+    for(const level of LEVELS) {
+      const a=at(level,{tension:.3,energy:.4,echo:4}), b=at(level,{tension:.3,energy:.4,echo:4});
+      expect(heard(a,6)).toEqual(heard(b,6));
+      // Reading a later phrase first does not change an earlier one.
+      const late=phrase(at(level),9), early=phrase(at(level),2), again=at(level);
+      expect([phrase(again,2),phrase(again,9)]).toEqual([early,late]);
+    }
+  });
+  it('varies every phrase instead of looping one bar',()=>{
+    for(const level of LEVELS) {
+      const d=at(level,{tension:.3,energy:.1});
+      const phrases=Array.from({length:16},(_,i)=>JSON.stringify(phrase(d,i).map(step=>step.map(e=>[e.instrument,e.midi,e.time]))));
+      expect(new Set(phrases).size,level).toBeGreaterThanOrEqual(12);
+      for(let i=1;i<16;i++) expect(phrases[i],`${level} phrase ${i}`).not.toBe(phrases[i-1]);
+    }
+  });
+  it('gives two places at one scale different motifs in the same form',()=>{
+    for(const level of LEVELS) {
+      const a=scoreDirection({name:'A',key:'Amber Hall-1111',level,senses:{family:1}});
+      const b=scoreDirection({name:'B',key:'Cold Stair-1112',level,senses:{family:1}});
+      const pitches=d=>heard(d,4).map(e=>e.midi);
+      expect(pitches(a),level).not.toEqual(pitches(b));
+      expect(new Set(heard(a,4).map(e=>e.instrument))).toEqual(new Set(heard(b,4).map(e=>e.instrument)));
+    }
+  });
+  it('keeps a sustained layer under every phrase, so no scale falls silent between notes',()=>{
+    for(const level of LEVELS.filter(level=>level!=='Object')) {
+      const d=at(level,{tension:.2});
+      for(let i=0;i<8;i++) expect(phrase(d,i).flat().some(e=>e.bed && e.length*1>=Math.min(3,8*d.beat)),`${level} phrase ${i}`).toBe(true);
+    }
+    // An object stays close and dry: its ground is a struck note, not a held one.
+    expect(heard(at('Object')).every(e=>!e.bed)).toBe(true);
+  });
+  it('leaves composed space at the end of a calm sentence and none in a tense one',()=>{
+    const tail=d=>phrase(d,3).slice(11).flat().filter(e=>!e.bed && !e.steady).length;
+    expect(tail(at('Region',{tension:.2}))).toBe(0);
+    expect(tail(at('Region',{tension:.8}))).toBeGreaterThan(0);
+  });
+});
+
+describe('no voice is pushed into a piercing register',()=>{
+  const states=[{}, {tension:.9,polarity:-1,energy:.9,echo:8,woven:true}, {scar:6,energy:.6}];
+  it('keeps every note inside its instrument\'s compass and under 1.6 kHz',()=>{
+    for(const level of LEVELS) for(const senses of states) for(const e of heard(at(level,senses,{ionized:true,spin:'superposed',surface:'mirror smooth',material:'glass'}))) {
+      if(e.instrument==='air') continue;
+      expect(e.midi,`${level} ${e.instrument}`).toBeLessThanOrEqual(91);
+      expect(e.midi,`${level} ${e.instrument}`).toBeGreaterThanOrEqual(34);
+      if(e.instrument==='sine') expect(e.midi,`${level} sine`).toBeLessThanOrEqual(86);
+    }
+  });
+  it('writes the smallest scales no higher than the old score wrote a Room\'s reflections',()=>{
+    for(const level of ['Atom','SubatomicParticle']) {
+      const tones=heard(at(level)).filter(e=>e.instrument==='sine' && !e.bed);
+      for(const e of tones) expect(440*2**((e.midi-69)/12),level).toBeLessThan(1200);
+      expect(SCORE_PROFILES[level].cutoff).toBeLessThanOrEqual(6500);
+    }
+  });
+  it('plays each note from the nearest recorded pitch, never far from where it was performed',()=>{
+    const score=new NodeAmbience();
+    for(const name of Object.keys(SCORE_SAMPLES)) {
+      score.buffers[name]={};
+      expect(existsSync(new URL(`../../../static/media/score/${name}.mp3`,import.meta.url)),name).toBe(true);
+    }
+    expect(score.sample('harp',50)).toBe('harp');expect(score.sample('harp',70)).toBe('harp_high');
+    expect(score.sample('harp',88)).toBe('harp_d6');expect(score.sample('glock',85)).toBe('glock_c6');
+    for(const level of LEVELS) for(const e of heard(at(level,{energy:.9,woven:true}))) {
+      if(e.instrument==='sine' || e.instrument==='air') continue;
+      const recorded=SCORE_SAMPLES[score.sample(e.instrument,e.midi)];
+      expect(Math.abs(e.midi-recorded),`${level} ${e.instrument} ${e.midi}`).toBeLessThanOrEqual(12);
+    }
+    // Before every recording has arrived, the nearest one already decoded is used.
+    const partial=new NodeAmbience();partial.buffers.harp={};
+    expect(partial.sample('harp',88)).toBe('harp');expect(partial.sample('flute',70)).toBeUndefined();
+  });
+});
+
+describe('the state of a place is heard',()=>{
+  it('darkens the mode by degrees as danger rises, and brightens it for a calm crystalline place',()=>{
+    const mode=senses=>at('Room',senses).mode.join();
+    const calm=mode({tension:.1}), uneasy=mode({tension:.5}), grave=mode({tension:.7}), dire=mode({tension:.9});
+    expect(new Set([calm,uneasy,grave,dire]).size).toBe(4);
+    expect(at('Room',{tension:.7}).third).toBe(3);expect(at('Room',{tension:.5}).third).toBe(4);
+    expect(mode({tension:.1,texture:'crystalline'})).not.toBe(calm);
+    expect(mode({tension:.1,polarity:-1})).not.toBe(calm);
+  });
+  it('clouds the sustained layer and leans on notes when a place is dangerous',()=>{
+    for(const level of ['Multiverse','Planet','Room','Atom']) {
+      const calm=heard(at(level,{tension:.2})).filter(e=>e.bed).length;
+      const tense=heard(at(level,{tension:.9})).filter(e=>e.bed).length;
+      expect(tense,level).toBeGreaterThan(calm);
+    }
+  });
+  it('sings in two parts when woven, and returns as echoes what has been done',()=>{
+    for(const level of ['Planet','Region','Room','Galaxy']) {
+      const plain=heard(at(level)), woven=heard(at(level,{woven:true})), echoing=heard(at(level,{echo:6}));
+      expect(woven.length,level).toBeGreaterThan(plain.length);
+      expect(woven.every(e=>e.wet>=plain[0].wet)).toBe(true);
+      const delayed=events=>events.filter(e=>e.time>=.2 && !e.bed).length;
+      expect(delayed(echoing),level).toBeGreaterThan(delayed(plain)+10);
+    }
+    const lead=heard(at('Room',{echo:6})).filter(e=>e.instrument==='harp');
+    const levels=[...new Set(lead.map(e=>e.level))].sort((a,b)=>b-a);
+    expect(levels[1]).toBeLessThan(levels[0]); // each return is quieter than the note it repeats
+  });
+  it('doubles the line and quickens a little when recent acts have charged the place',()=>{
+    for(const level of LEVELS) {
+      const rest=at(level,{energy:.1}), charged=at(level,{energy:.8});
+      expect(charged.beat,level).toBeLessThan(rest.beat);
+      expect(heard(charged).length,level).toBeGreaterThan(heard(rest).length);
+      expect(Math.max(...heard(charged).map(e=>e.level))).toBeGreaterThan(Math.max(...heard(rest).map(e=>e.level)));
+    }
+  });
+  it('detunes and drops notes where a place is scarred, damaged or fraying',()=>{
+    for(const [level,senses,properties] of [['Object',{},{condition:'damaged'}],['Room',{scar:6},{}],['Multiverse',{},{stability:'collapsing'}]]) {
+      const whole=heard(at(level)), worn=heard(at(level,senses,properties));
+      expect(whole.every(e=>!e.detune),level).toBe(true);
+      expect(worn.some(e=>Math.abs(e.detune)>5),level).toBe(true);
+      expect(worn.every(e=>Math.abs(e.detune ?? 0)<=40),level).toBe(true);
+    }
+    const notes=d=>heard(d,16).filter(e=>!e.bed).length;
+    expect(notes(at('Object',{},{condition:'corrupted'}))).toBeLessThan(notes(at('Object')));
+  });
+  it('lets weather into every scale, not only the three that had air',()=>{
+    for(const level of LEVELS) {
+      expect(heard(at(level,{atmosphere:'still'})).some(e=>e.instrument==='air'),level).toBe(false);
+      const rain=heard(at(level,{atmosphere:'rain'})).filter(e=>e.instrument==='air');
+      const dust=heard(at(level,{atmosphere:'dust'})).filter(e=>e.instrument==='air');
+      expect(rain.length,level).toBeGreaterThan(0);expect(rain[0].cutoff).toBeGreaterThan(dust[0].cutoff);
+    }
+  });
+  it('lets light shape the timbre of every scale',()=>{
+    for(const level of LEVELS) {
+      expect(at(level,{lighting:'dark'}).cutoff,level).toBeLessThan(at(level,{lighting:'ambient'}).cutoff);
+      expect(at(level,{lighting:'bright'}).cutoff,level).toBeGreaterThan(at(level,{lighting:'ambient'}).cutoff);
+    }
+  });
+  it('turns each scale\'s own properties into its own kind of change',()=>{
+    const voices=(d,name)=>heard(d).filter(e=>e.instrument===name).length;
+    const orbiting=n=>new Set(heard(at('Planetary System',{},{planet_count:n})).filter(e=>e.steady).map(e=>e.pan)).size;
+    expect(orbiting(6)).toBeGreaterThan(orbiting(2));
+    expect(voices(at('Galaxy',{},{star_density:900}),'glock')).toBeGreaterThan(voices(at('Galaxy',{},{star_density:40}),'glock'));
+    expect(voices(at('Region',{},{terrain:'waterways'}),'harp')).toBeGreaterThan(0);
+    expect(voices(at('Region',{},{terrain:'overgrown'}),'harp')).toBe(0);
+    expect(voices(at('Atom',{},{ionized:true}),'glock')).toBeGreaterThan(voices(at('Atom',{},{ionized:false}),'glock'));
+    const ring=bonds=>new Set(heard(at('Molecule',{},{bond_count:bonds}),1).filter(e=>e.lead!==undefined || e.pan).map(e=>e.midi)).size;
+    expect(ring(8)).toBeGreaterThan(ring(2));
+    const sparks=spin=>heard(at('SubatomicParticle',{},{spin})).filter(e=>e.instrument==='sine' && !e.bed).length;
+    expect(sparks('superposed')).toBeGreaterThan(sparks('up'));expect(sparks('up')).toBeGreaterThan(sparks(undefined));
+  });
+});
+
+describe('a change where you stand is heard at once',()=>{
+  const room=(senses)=>scoreDirection({name:'Gallery',level:'Room',senses:{family:1,...senses}});
+  it('rises in the scale\'s own voice when a place gains energy, and falls when it loses it',()=>{
+    const up=cueEvents(room({revision:'a',energy:.1}),room({revision:'b',energy:.6}));
+    const down=cueEvents(room({revision:'b',energy:.6}),room({revision:'c',energy:.1}));
+    expect(up).toHaveLength(4);expect(up.every(e=>e.instrument==='harp')).toBe(true);
+    expect(up[3].midi).toBeGreaterThan(up[0].midi);expect(down[3].midi).toBeLessThan(down[0].midi);
+    expect(up[1].time).toBeGreaterThan(up[0].time);
+    for(const level of LEVELS) {
+      const cue=cueEvents(at(level,{revision:'a'}),at(level,{revision:'b',echo:3}));
+      expect(cue.every(e=>e.instrument===SCORE_PROFILES[level].voice && Number.isInteger(e.midi) && e.midi<=91),level).toBe(true);
+    }
+  });
+  it('stays silent on arrival somewhere else and when nothing changed',()=>{
+    expect(cueEvents(undefined,room({revision:'a'}))).toEqual([]);
+    expect(cueEvents(room({revision:'a'}),room({revision:'a'}))).toEqual([]);
+    expect(cueEvents(room({revision:'a'}),scoreDirection({name:'Stair',level:'Room',senses:{revision:'b'}}))).toEqual([]);
+  });
+  it('plays the cue through the live score without disturbing the transport',()=>{
+    const score=new NodeAmbience();score.enabled=true;score.step=19;score.next=14;score.ctx={currentTime:4};
+    const notes=[];score.note=(...args)=>notes.push(args);
+    score.setNode(382,{name:'Gallery',level:'Room',senses:{revision:'a',energy:.1}});
+    expect(notes).toHaveLength(0);
+    score.setNode(382,{name:'Gallery',level:'Room',senses:{revision:'b',energy:.6}});
+    expect(notes).toHaveLength(4);expect(notes.every(n=>n[0]==='harp' && n[2]>4)).toBe(true);
+    expect(score.step).toBe(19);expect(score.next).toBe(14);
+  });
+});
+
+describe('loading',()=>{
+  it('fetches the scale being heard first, each recording once',async()=>{
+    const fetched=[];
+    const score=new NodeAmbience();
+    score.ctx={decodeAudioData:async()=>({numberOfChannels:0})};
+    const original=globalThis.fetch;
+    globalThis.fetch=async url=>{fetched.push(url);return {ok:true,arrayBuffer:async()=>new ArrayBuffer(0)};};
+    try {
+      const first=score.load('Room');score.load('Room');await first;
+      expect(fetched.sort()).toEqual(['cello','cello_f2','harp','harp_d6','harp_f4','harp_high'].map(n=>`/media/score/${n}.mp3`));
+      await score.load();
+      expect(new Set(fetched).size).toBe(fetched.length);
+      expect(fetched).toHaveLength(Object.keys(SCORE_SAMPLES).length);
+    } finally {globalThis.fetch=original;}
   });
 });

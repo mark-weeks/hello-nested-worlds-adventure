@@ -1,0 +1,42 @@
+Section: Changed
+Status: checklist Y6: the evidence cites `static/score.js:25` and `static/score.js:191-192`; the minor mode is now chosen in `scoreDirection` and the change cue is `cueEvents`, both still without a text equivalent
+Status: checklist D5: the eleven forms are now generative and react to state; artistic acceptance is still unverified by a listener
+
+- **The score is generative and answers the state of each place, and the two smallest scales no longer sit in the ear's most sensitive band** (`static/score.js`,
+  `static/media/score/`, `scripts/render_score_audition.mjs`, `frontend/src/__tests__/score.test.js`,
+  `frontend/e2e/expressive.spec.js`, `docs/media/expressive-world.md`, `scripts/verify_wheel.py`).
+  Owner direction after the 15 December staging test: the score was "simple and repetitive", with shrill
+  voices reported on 13 December. The old score gave each scale one fixed sixteen-step rhythm over four
+  shared eight-note shapes, had no sustained layer, and answered a change with a single harp note. Each
+  place now owns a motif derived from its identity key, and every phrase is a variation of it (statement,
+  answer, development, return) over a harmony that changes every four phrases; at least 12 of the first
+  16 phrases differ at every scale and no two neighbours are equal. Every choice is a pure function of the
+  place, its served state and the phrase counter, so the same place in the same state still plays the same
+  music for every listener and in Replay History. The eleven forms, lead voices and titles are unchanged,
+  as is the rule that the family is minor when polarity is negative or tension exceeds 0.6, so the place
+  voices still describe what is heard. State is now continuous: tension picks among three modes in each
+  family, clouds the sustained layer and removes the closing rest; energy shortens the beat by up to 11%
+  and doubles the line; echo returns up to three fading repeats; woven adds a second part; scar, damage
+  or a fraying membrane detune notes by up to 40 cents and drop some; lighting shapes the filter and
+  weather adds an air layer at all eleven scales, where three had one. A change at the current place plays
+  a four-note rising or falling figure in that scale's lead voice. Measured on 40-second offline renders
+  of one calm place, old against new: the share of energy between 1 and 4 kHz fell from 91.1% to 7.1% at
+  Atom, 90.3% to 9.3% at Subatomic Particle and 71.9% to 41.7% at Region; half-second windows below
+  -50 dBFS fell from 43% to 0% at Room, 44% to 0% at Atom and 28% to 0% at Universe. Atom and Subatomic Particle are each written one
+  octave lower, every voice is folded into a stated compass with a ceiling of
+  MIDI 91, and fifteen more CC0 recordings from the same pinned VSCO 2 CE commit give each instrument but
+  the horn two to four recorded pitches, so no note is played more than an octave from its recording. The
+  recordings grow from 1.60 MB to 2.85 MB; the scale being heard loads first. `static/score.js` grows
+  from 250 to 514 lines. Surprise: the first balance pass left Object 13 dB quieter than Universe and
+  Universe silent a quarter of the time, because held notes fade from 55% of their length; a staggered
+  horn entry and a third gesture corrected both. Not verified: nobody has listened. The renders were
+  judged by measurement and spectrogram only, and a before-and-after listening page was given to the
+  owner for the musical verdict.
+  **Verified:** `./scripts/check.sh` passed before the browser-test edit: Ruff clean, 4,676 Python passed
+  and 4 skipped, 347 Vitest passed (29 in `score.test.js`, 21 of them new), bundle fresh, installed-wheel
+  smoke passed. `frontend/e2e/expressive.spec.js` then ran alone under Chromium: 13 passed. The full
+  Playwright suite was not run.
+  **Irreversibility check:** none — no migration, no golden re-pin, no generator or era-bank edit, no new
+  `world_mutations` write path and no world-meta pin; the diff is the browser score module, its tests,
+  fifteen audio files, a developer render script and the text those make untrue. Reverting it restores
+  the previous score.
