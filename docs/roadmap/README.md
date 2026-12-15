@@ -1,12 +1,11 @@
 # Roadmap index — what governs now
 
-*Verified on 2026-11-21 against `main` at #190 (`00fa804`, 2026-11-21).
-The text changed in this pass was re-read at that commit, and the shipped
-list below runs through #190. No `v0.1.2*` tag exists; the newest tag is
-`v0.1.1-qa.2`. Hosted state was not re-checked in this pass. The last check,
-on 2026-11-11, went through GitHub only (releases and workflow runs); the Fly
-account and enfolded.world were not reachable then. So "not deployed" below
-rests on the record on `main` and is otherwise unverified.*
+*Updated on 2026-12-14 against `main` at #211 (`0340024`, 2026-12-14). The
+text changed in this pass was re-read at that commit, and the shipped list
+below runs through #211. No `v0.1.2*` tag exists; the newest tag is
+`v0.1.1-qa.2`. The staging twin's state is as the owner reported it while
+setting it up on 13 December; it cannot be checked from the repository.
+Sections this pass did not change were last verified on 2026-11-21 at #190.*
 This is the one place that says which roadmap documents are live, which
 decisions are open, and which plans are archived. Update it whenever a plan
 ships, a decision is ratified, or a document moves to
@@ -32,9 +31,9 @@ do not supply cohort exceptions.
 This records admission direction, not completion of a watch or the start of a
 cohort. No deployment, recruitment or hosted verification is established here.
 The owner rejected explorer retirement in #173. Consolidation is now directed
-(item 2, O10): X1 put the world map inside `/app` (#190). X2 (#191, open, not merged)
-would switch `/` to the React app and move the current map to `/map` until
-the cohort read-out.
+(item 2, O10): X1 put the world map inside `/app` (#190), and X2 (#191, merged) serves the
+React map at `/` and keeps the original explorer at `/map` until the cohort
+read-out.
 
 ## Owner decisions, 2026-11-18
 
@@ -53,31 +52,86 @@ spend amounts, backup bucket, people and dates, and the defaults to bring to the
 read-out. The plan names the next parallel batch. Neither merges, deploys or
 spends anything.
 
+## Owner decisions, 2026-12-13
+
+The [13 December owner decisions](owner-decisions-2026-12-13.md) (L1 to L7)
+cut the newcomer watch to a solo, lean scope and amend the 20 November record
+for the watch only: the owner is the only operator, the disposable twin runs
+without off-host backups, the notice promises no destroy date, and the owner's
+own judgment is the watch's admission decision. Off-host backups, alerts, the
+restore rehearsal and the remaining drills are due before the first cohort
+invitation (L5). L7 directs agents to add no review layer, sign-off or
+rehearsal without naming the harm it prevents at the project's scale.
+
 ## Where the project stands
 
-- **Not deployed.** The hosted world at enfolded.world has never run, the
-  chronicle is empty, and there are no external players. Three QA prereleases
-  were cut for local QA (`v0.1.0-qa.1` and `v0.1.1-qa.1` on 2026-08-30,
-  `v0.1.1-qa.2` on 2026-08-31); no production release has been cut. The
-  [beta readiness record](../evaluation/2026-10-03-beta-readiness.md) (#109)
-  named October 31 as a conditional target for an 8–12 person invited study.
-  **That date has lapsed.** The re-plan
-  ([packet decision 6](decision-packet-2026-11.md#6-re-plan-date-q4-decision-a))
-  is now set: watch sessions on Tuesday 8 December (two testers) and
-  Thursday 10 December 2026 (a third tester, if there is one), with Friday
-  11 December spare; if G3 has not merged by 2 December, the 8 December
-  session moves to the 10 and 11 December slots (O8). The read-out is on
-  Monday 14 December. The
-  January targets are withdrawn (item 39). The cohort start is still set at
-  the read-out, so no cohort date is set (O8, O17). The hosted and human
-  gates the readiness record lists are
-  still open on the record: backup activation, hosted restore, freshness
-  alerting, live models, hosted runtime and devices, first-session
-  observations, the seven-day return.
+- **Production is not deployed.** The hosted world at enfolded.world has never
+  run and its chronicle is empty. Three QA prereleases were cut for local QA
+  (`v0.1.0-qa.1` and `v0.1.1-qa.1` on 2026-08-30, `v0.1.1-qa.2` on
+  2026-08-31); no production release has been cut.
+- **A disposable staging twin is live.** On 13 December 2026 the owner set up
+  the Fly app `enfolded-staging` by the
+  [staging setup checklist](../infrastructure/staging-setup-checklist.md):
+  phases A, B, D and E are done and phase C (off-host backups and alerts) is
+  deferred (L2, L5). The invite gate is closed, the participation notice is
+  served, and AI replies run under a controlled model policy through an
+  OpenAI-compatible endpoint; the kill switch was checked both ways. Scene
+  image generation is merged (#209) and off on the twin. Later deploys go
+  through the Deploy staging workflow.
+- **Agent play tests, no human testers yet.** Claude, Codex and Grok Bot each
+  played the twin on 13 December, in two rounds. The two rounds led to fixes in
+  #206, #207, #208 and #211. The round 2 reports found nothing that stops
+  play. Some observations are left open, listed in the #211 entry of the
+  [changelog](../CHANGELOG.md) (a doubled intention row and the map's clipped
+  left edge at 1024 pixels among them); two-player checks, a first-ever
+  arrival and sound by ear were not tested. The owner invites human testers after these fixes.
+- **Dates.** The watch sessions of 8, 10 and 11 December and the 14 December
+  read-out in O8 did not happen (L6). The owner sets new session dates; the
+  read-out follows the last session, and the cohort start is set there. The
+  October 31 target in the
+  [beta readiness record](../evaluation/2026-10-03-beta-readiness.md) lapsed
+  earlier, and the January targets are withdrawn (item 39). Still open for the
+  cohort: backup activation, hosted restore, freshness alerting, device
+  checks, first-session observations and the seven-day return.
 - **Shipped on `main` since `0.1.0-beta`** (the `[Unreleased]` section of
   [`docs/CHANGELOG.md`](../CHANGELOG.md) holds the measured record). Since
-  the readiness record, #110–#182, #184, #185, #187, #188 and #190, by
-  subject and newest first within each:
+  the readiness record, #110–#211, by subject and newest first within each.
+  Since #190:
+  - *Play and players:* what the second agent play test found in locks, Act,
+    Speak, chat and the Guide, with feedback pointed at Share an idea (#211);
+    what the first found: seal state, own actions first, due times, travelers
+    reachable from Speak (#208); each scale drawn in its own form when no
+    painted background exists (#207); sealed places, the Act panel, chat
+    recording terms and travelers explained where the player is looking
+    (#206); both clients and the Guide say which replies and backgrounds are
+    AI-generated (#194); the React map opens at `/` and the original explorer
+    moves to `/map` (X2, #191); places are born with a three-word name unique
+    in the world and the path as a separate address, generator version 3,
+    migration `0034_world_node_names_unique` (ADR-041, #183).
+  - *Safety, moderation and integrity:* a name scrub holds across overlapping
+    redactions, and `main.py speak` prints a reply only once it is recorded
+    (#203); hosted play and speak say why they stop while moderation is off
+    (#201); `main.py speak` into the hosted world needs a checked `--name`
+    and screens its line before recording (#197, #200); on a hosted world every
+    shared line on Speak, agent voice, Ideas and a published profile is
+    classified before it is published, while chat, puzzle text, CLI speech and
+    registration names keep the local screen first (C1, #196).
+  - *Providers and models:* a model policy can permit generated scene images
+    through an OpenAI-compatible image endpoint, priced in the same dollar
+    ledger and stored on the server, off by default (#209); an authenticated
+    live-route probe for success, hold and failure (#189); the written
+    procedure for clearing a latched accounting stop on the twin (#186).
+  - *Operations:* the world database is found by `NESTED_WORLDS_DATA_DIR`, so
+    operator commands over `fly ssh console` reach the served database (#205);
+    `fly.toml` declares its health check in the form flyctl accepts (#202);
+    the backup freshness proof and dispatcher handoff (#195); the Pages build
+    skips the changelog and browser tests get a read budget (#198).
+  - *Records:* the solo, lean watch and the cut staging checklist (#204); the
+    staging setup checklist (#199); the watch-twin records (C2, #193); the
+    status pull request for #190 (#192); a browser test made repeatable
+    (#210).
+
+  Through #190:
   - *Play and players:* the world map opens inside the `/app` client beside
     the same Speak, Puzzle, Act and Travelers panel; arrow keys browse places
     and activating a marker travels there (X1, #190);
@@ -177,7 +231,7 @@ spends anything.
   and Apache-2.0 (#99); M1–M4 delivery, delayed choices, history narration and
   responsive inhabitants (#94–#97); the four pre-launch batches (#77–#81).
 - **Open:** M7 (pilot cohort) and M8; deployment and its launch gates; the
-  cohort start date, set at the 14 December read-out, and the other undecided
+  cohort start date, set at the watch read-out (L6), and the other undecided
   items in the [November decision packet](decision-packet-2026-11.md);
   ratification of the bounded parts of ADR-013 and ADR-014 realised under
   ADR-024/025, whose code is merged while their status is still Proposed;
@@ -197,8 +251,9 @@ spends anything.
   (B1 and B2), adopted in principle on 2026-11-18 and, by the owner's answer
   of 2026-11-19, due before the first production boot (item 22); two
   questions the 18 November record leaves open for the owner (section 5,
-  entries 16 and 17): the exact golden-pin diff of the naming change, and
-  later of the puzzle redesign, each approved in its own pull request, and
+  entries 16 and 17): the exact golden-pin diff of the puzzle redesign,
+  approved in its own pull request (the naming change's diff went to the owner
+  in #183, now merged), and
   three `AGENTS.md` wordings approved in the working-rules pull request ("live
   presence may distinguish", the agent-solve covenant and ADR-038's D8
   wording); the decision agenda below.
@@ -230,8 +285,10 @@ spends anything.
 | [Community retention and reporting](../development/community-reporting.md) | Offline community-policy checks, private report and chat-deletion commands, complaint holds, end-of-study review, backup limits and queue polling | Implementation guidance. No policy file means new traveler chat and reports are disabled in hosted and local modes. Until-deleted chat and the documented report windows supply no deployment defaults, live staffing commitment or external notifications |
 | ADR-019 to ADR-022 ([019](../decisions/ADR-019-m1-sqlite-delivery.md), [020](../decisions/ADR-020-m2-delayed-actions.md), [021](../decisions/ADR-021-m3-history-narration.md), [022](../decisions/ADR-022-m4-responsive-inhabitants.md)) | M1–M4: delivery, delayed actions, history narration and inhabitant attention | ADR-019, ADR-020 and ADR-021 accepted as implemented on 2026-11-18 (item 43). ADR-022 accepted as implemented except its puzzle-eligibility paragraph, which the owner's 2026-11-06 decision overruled |
 | [Owner decisions, 2026-11-18](owner-decisions-2026-11-18.md) | The owner's answers to 47 items and his words D-A to D-J: the AI-on watch, natural names, agents in the first cohort, puzzles, spend, backups, people and dates | Adopted by the owner's merge. Builds, deploys and recruits nothing. Of its open questions for the owner, entries 16 and 17 remain; entry 18 was answered on 2026-11-20 (O16(c)) |
-| [ADR-041: natural, unique names](../decisions/ADR-041-natural-unique-names.md) | Names are labels and the path is the address: no cast or place name carries appended characters, and a cast name used in production stays reserved forever, even after retirement (D5); place names are unique within each world (D2) | Accepted 2026-11-18 (D-B). Changes no code; the naming pull request carries the build, and the owner approves its exact pin diff there |
+| [ADR-041: natural, unique names](../decisions/ADR-041-natural-unique-names.md) | Names are labels and the path is the address: no cast or place name carries appended characters, and a cast name used in production stays reserved forever, even after retirement (D5); place names are unique within each world (D2) | Accepted 2026-11-18 (D-B) and implemented in #183: generator version 3, migration `0034_world_node_names_unique`, with the golden-pin diff shown old against new in that pull request, which the owner merged |
 | [Owner decisions, 2026-11-20](owner-decisions-2026-11-20.md) | The owner's batch, O1 to O17: the watch route and data-use note, dollar amounts, call caps, notice values, the backup bucket, people and dates, the old map's path, merge order, rehearsals, alerts and the read-out defaults | Adopted by the owner's merge. Performs no act and supplies no owner-held value; the read-out declarations are not made in advance |
+| [Owner decisions, 2026-12-13](owner-decisions-2026-12-13.md) | The solo, lean watch, L1 to L7: one operator, no off-host backups on the disposable twin, a short retention statement, six remaining watch requirements, and the list deferred to before the first cohort invitation | Adopted by the owner's merge (#204). Amends the 20 November record for the watch only; changes nothing for the cohort or a kept world |
+| [Staging setup checklist](../infrastructure/staging-setup-checklist.md) | The owner's ordered steps for the Fly staging twin | Phases A, B, D and E done 2026-12-13; C deferred (L2, L5); tester keys wait for the owner |
 | [Batch plan, 2026-11-20](batch-plan-2026-11-20.md) | The next parallel batch for the three coding agents, its single-writer holds and merge order, and the owner's items that O1 to O17 decide | Plan; authorizes no merge, deployment or spend |
 
 The owner's 2026-10-04 provider/model optionality direction is recorded in
@@ -274,7 +331,7 @@ pages link to it.
 | D4 Budgeted inhabitant cognition and an open agent roster | [ADR-032](../decisions/ADR-032-inhabitant-cognition.md) | Yes, after pilot evidence |
 | D5 A scale registry and lateral kinds; no twelfth depth | [ADR-033](../decisions/ADR-033-scale-registry.md) | Yes to the registry; keep ADR-008 |
 | D6 What must precede first production history | none | Only the identity/alias and provenance schema. Decided 2026-11-18 (item 17): the identity/alias migration comes before the first structural operation, not before the pilot |
-| D7 One client | [ADR-005](../decisions/ADR-005-launch-operations.md) | Pilot `/app` default approved 2026-11-04 for consistent first arrival and return. Device and human gates remain. The current explorer moves to `/map` until the cohort read-out, and the shared React Map view lands at `/` (O10). The in-session World map is in `/app` beside the living scene (X1, #190); the public entry switch and the legacy `/map` alias follow in X2 |
+| D7 One client | [ADR-005](../decisions/ADR-005-launch-operations.md) | Pilot `/app` default approved 2026-11-04 for consistent first arrival and return. Device and human gates remain. The current explorer moves to `/map` until the cohort read-out, and the shared React Map view lands at `/` (O10). The in-session World map is in `/app` beside the living scene (X1, #190). Since X2 (#191) the shared React map is at `/`, the living scene at `/app` and the original explorer at `/map` |
 | D8 Budget posture | none | Dollars per day, not calls per day |
 | D9 Process re-tune | none | Keep five covenants; demote the rest to guidance. Closed as stale, 2026-11-18; no covenant is demoted, and three `AGENTS.md` wordings wait for the working-rules pull request (item 44) |
 
@@ -282,15 +339,13 @@ pages link to it.
 
 Migration numbers are assigned at merge time. The first batch to merge takes
 the next free number. Drafts must not reserve numbers. The current top
-migration on `main` is `0033_private_chat_reports` (private traveler chat and
-reports, [ADR-040](../decisions/ADR-040-private-chat-and-reporting.md), #174).
-Before it, `0032_model_spend` merged with the controlled-model batch
-([ADR-039](../decisions/ADR-039-controlled-model-spend.md), #172); neither
-number is provisional now, and neither migration enables a provider. ADR-029
+migration on `main` is `0034_world_node_names_unique` (a unique index on place
+names within a world, [ADR-041](../decisions/ADR-041-natural-unique-names.md),
+#183). Before it, `0033_private_chat_reports` (#174) and `0032_model_spend`
+(#172) merged; none of these numbers is provisional, and none enables a
+provider. ADR-029
 through ADR-033 each describe a migration they would add; whichever of those
-batches merges first takes the next free number. The open draft #183, the
-ADR-041 naming change, may add one; if it merges first, it takes the next free
-number.
+batches merges first takes the next free number.
 
 ### Known open conflicts (unresolved; pending owner decision)
 
@@ -412,9 +467,8 @@ kept so the archived text can be cross-read.
 - **4.2** The `/app` device, accessibility and onboarding checks before using
   the cohort's devices. The owner selected `/app` as the pilot default on
   2026-11-04 (ADR-005); that choice does not supply the missing device or human
-  evidence. Until X2 (#191) merges, `/` remains the world-map alternate
-  (decision D7). After X2, `/` serves the React app and the old map moves to
-  `/map` until the cohort read-out (O10).
+  evidence. Since X2 (#191), `/` serves the React map and the original
+  explorer is at `/map` until the cohort read-out (decision D7, O10).
 - **4.3** The world-speaks-first experiment, now subsumed by the ADR-032 draft.
 - **4.4** A task-specific comparison of suitable providers, models and versions
   under [ADR-034](../decisions/ADR-034-provider-and-model-optionality.md). The

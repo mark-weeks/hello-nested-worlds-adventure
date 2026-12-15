@@ -1,6 +1,8 @@
 # Infrastructure Stack
 
-The as-built stack, refreshed against `main` at #109 (2026-10-03). It diverges
+The as-built stack, refreshed against `main` at #109 (2026-10-03); the image,
+persistence, model and requirement rows were brought up to #211 on 2026-12-14.
+It diverges
 from the original ADRs in three places (FastAPI → stdlib `http.server`, Redis →
 SQLite, Cloudflare R2 → fal.ai-hosted URL caching). See ADR-001 and ADR-002 for
 the rationale and revisit triggers, and ADR-003 for the persistence contract.
@@ -15,10 +17,10 @@ the rationale and revisit triggers, and ADR-003 for the persistence contract.
 | WebSocket protocol | Hand-rolled framing via `struct` (`server/protocol.py`) | Full RFC 6455 framing — masking enforcement, fragmentation reassembly, ping/pong, close handshake; conformance-tested against a real client |
 | Multiplayer state | In-memory rooms (`server/rooms.py`) | Per-world presence, broadcast, chat, pooled co-op puzzle sessions |
 | Background work | In-process daemon threads (`server/heartbeat.py`) | The world heartbeat (FSM agents, zero API spend) and the pump that drains staged causal hops, matured verbs, situation consequences and expressive work from durable SQLite queues |
-| Image generation | fal.ai (`fal-ai/fast-sdxl`) via `urllib` | Optional enhancement wash over the local renderers; pay-as-you-go, no SDK dependency |
-| Image cache + storage | SQLite (`persistence.cache_image`) | Cache key includes a coarse interaction-history bucket and a style signature so visuals refresh as the node evolves |
-| Persistence | SQLite, WAL mode (`persistence/`, 27 additive migrations) | World identity (`world_nodes`, `world_meta`), chronicle and chronicled deltas, agent runs and memory, puzzle results and stored first-use puzzle content, invite keys and registration, participants/journal/profile, situations, Ideas, delivery queues, cost budgets, image cache |
-| LLM | Anthropic (Claude) via the official SDK | Four call sites: node voice, agent voice, moderation classify and intention interpretation; prompt-cached bibles; authored fallbacks when no key or budget |
+| Image generation | Optional and off by default. Under a model policy: the `images` route, an OpenAI-compatible image endpoint (`consciousness/openai_images.py`, `server/scene_image_api.py`, #209). Without a policy, on a local world: fal.ai (`fal-ai/fast-sdxl`) via `urllib` | Replaces the drawn scene with a generated background. The policy route is priced in the same dollar ledger as text and has its own call ceilings; no SDK dependency |
+| Image cache + storage | Policy route: JPEG files in `scene-images/` beside the database, served at `/media/generated/`, capped at 256 MiB and not in the database backup. fal path: provider URLs cached in SQLite (`persistence.cache_image`) | A place's picture is reused until its material state changes |
+| Persistence | SQLite, WAL mode (`persistence/`, 34 additive migrations) | World identity (`world_nodes`, `world_meta`), chronicle and chronicled deltas, agent runs and memory, puzzle results and stored first-use puzzle content, invite keys and registration, participants/journal/profile, situations, Ideas, delivery queues, cost budgets, image cache |
+| LLM | Anthropic (Claude) via the official SDK by default; `openai_compatible` Chat Completions by configuration (the staging twin runs it under a [model policy](../development/model-policy.md)) | Four call sites: node voice, agent voice, moderation classify and intention interpretation; prompt-cached bibles; authored fallbacks when no key or budget |
 | Deployment | Fly.io, one VM, one persistent volume (`Dockerfile`, `fly.toml`, `scripts/deploy.sh`) | Runbook in `docs/infrastructure/fly-deployment.md`; deploys refuse to run over an unbacked chronicle. Same-schema rollback is `scripts/deploy.sh --rollback`. The disposable staging twin can be redeployed from `main` by manual dispatch of `.github/workflows/deploy-staging.yml`, which names no other app. Its token is meant to be scoped to `enfolded-staging` and held by a main-only `staging` environment; neither scope has been verified. Production deploys stay manual. Incidents: [incident-response.md](incident-response.md). Not yet deployed |
 | Off-host backup | GitHub Actions schedule plus a private S3-compatible bucket (`.github/workflows/backup.yml`, `scripts/backup_gate.sh`, `scripts/backup_store.py`, `scripts/validate_backup.py`, `scripts/backup_health.py`). Cloudflare R2 is the store, recorded on 2026-11-20 (O7) | Every 30 minutes: online SQLite backup pulled off-host, integrity/schema-validated (failures are stored under a quarantine key and fail the run). Retention is 30 days, written in the workflow, and the newest validated object is still kept. The database is not published as a GitHub artifact. `backup_health.py` checks the newest validated object independently against ADR-005's one-hour bound. The job runs in the main-only `backup` environment and uploads nothing until that environment's bucket secrets and Fly token are set. The token can SSH to the named app and can add a WireGuard peer on that app's organization. Activation is gated by `ENFOLDED_BACKUP_REQUIRED`; continuous replication remains the first post-launch batch |
 | Error reporting | Sentry (`sentry-sdk`, default dependency) | Active when `SENTRY_DSN` is set |
@@ -32,8 +34,9 @@ the current integration portable across providers.
 
 - Python 3.11 (pinned by `pyproject.toml`, `.python-version`, the Dockerfile and CI, for deterministic world birth; stdlib server, no external HTTP framework)
 - Node 20.19 (pinned by `.nvmrc`, CI and the Dockerfile; only for building the React frontend, not required to run the server)
-- `ANTHROPIC_API_KEY` for live voices and intention interpretation (the world degrades in character without it)
-- `FAL_KEY` for AI scene backgrounds (optional — both clients render without it)
+- A text-provider credential for live voices and intention interpretation: `ANTHROPIC_API_KEY` by default, or the `NESTED_WORLDS_OPENAI_COMPATIBLE_*` settings (the world degrades in character without one)
+- A hosted world also needs a [model policy](../development/model-policy.md) before any paid call
+- AI scene backgrounds are optional: the policy's `images` route, or `FAL_KEY` on a local world without a policy. Both clients render without them
 
 ## Migration triggers
 
