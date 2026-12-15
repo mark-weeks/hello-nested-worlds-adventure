@@ -27,13 +27,24 @@ Status: checklist D5: the eleven forms are now generative and react to state; ar
   MIDI 91, and fifteen more CC0 recordings from the same pinned VSCO 2 CE commit give each instrument but
   the horn two to four recorded pitches, so no note is played more than an octave from its recording. The
   recordings grow from 1.60 MB to 2.85 MB; the scale being heard loads first. `static/score.js` grows
-  from 250 to 523 lines. Surprise: the first balance pass left Object 13 dB quieter than Universe and
+  from 250 to 557 lines. Surprise: the first balance pass left Object 13 dB quieter than Universe and
   Universe silent a quarter of the time, because held notes fade from 55% of their length; a staggered
   horn entry and a third gesture corrected both. A second pass, after the owner asked
   whether the design met game-scoring practice, matched loudness: integrated loudness of the calm renders
   ran from -19.7 LUFS (Universe) to -26.2 LUFS (Atom), and a per-form `gain` now holds all eleven between
   -21.7 and -22.6 LUFS. The same pass gives every struck note a seeded variation in weight (plus or minus
   12%), filter (plus or minus 8%) and tuning (up to 4 cents), so a repeated recording is never identical.
+  A third pass answered the two reviews of `f361063`. The change cue kept neither its direction nor its
+  meaning: fitting each pitch separately folded the top note down in 12 of 44 scale and family
+  combinations (Codex), and any change that raised neither energy nor echo played the falling figure
+  (Claude Code). The figure is now moved by octaves as a whole, narrowed where an octave will not fit the
+  voice, and a change that moves neither value plays a level two-note figure. The danger grace note is
+  fitted to its voice's compass (it fell one semitone under it for six voices). For low-end devices only
+  the scale being heard stays decoded, at most 15 of the 26 recordings where the second pass held all 26
+  (about 66 MB of PCM by the reviewer's estimate); the compressed bytes of all 26 (2.9 MB) are held so
+  arrival at another scale decodes without a download. Simultaneous voices are budgeted from the written
+  score: doublings and echoes stop at 14 sounding notes, everything but the sustained layer at 24, where
+  the reviewer counted peaks near 25. Loudness of the calm renders did not move. No device was profiled.
   Not verified: nobody has listened. The renders were
   judged by measurement and spectrogram only, and a before-and-after listening page was given to the
   owner for the musical verdict.
@@ -42,8 +53,10 @@ Status: checklist D5: the eleven forms are now generative and react to state; ar
   changed only `static/score.js`, its test, the render script and the rebuilt bundle, the affected checks
   were rerun: Ruff clean, 349 Vitest passed (31 in `score.test.js`, 23 of them new), the 31 tests of
   `tests/test_frontend_contract.py`, bundle rebuilt and committed, installed-wheel smoke, and
-  `frontend/e2e/expressive.spec.js` under Chromium (13 passed). The full Python suite was not repeated
-  locally after the second pass, and the full Playwright suite was not run.
+  `frontend/e2e/expressive.spec.js` under Chromium (13 passed). The third pass reran the same set: Ruff clean, 355 Vitest
+  passed (37 in `score.test.js`, 29 of them new), the 31 contract tests, bundle rebuilt and committed,
+  wheel smoke, and the 13 `expressive.spec.js` tests. The full Python suite was not repeated locally
+  after the first pass, and the full Playwright suite was not run.
   **Irreversibility check:** none — no migration, no golden re-pin, no generator or era-bank edit, no new
   `world_mutations` write path and no world-meta pin; the diff is the browser score module, its tests,
   fifteen audio files, a developer render script and the text those make untrue. Reverting it restores

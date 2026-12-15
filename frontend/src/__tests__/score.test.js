@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import '../../../static/clientlogic.js'; // score.js hashes through the shared EnfoldedClient helper
 import {existsSync} from 'node:fs';
-import {NodeAmbience,scoreDirection,scoreEvents,cueEvents,SCORE_PROFILES,SCORE_SAMPLES} from '../../../static/score.js';
+import {NodeAmbience,scoreDirection,scoreEvents,cueEvents,SCORE_PROFILES,SCORE_SAMPLES,SCORE_RANGES} from '../../../static/score.js';
 const place=(name,senses)=>({name,senses});
 describe('continuous orchestration',()=>{
   it('shares a tonal family while material, polarity, memory and danger direct the music',()=>{
@@ -148,6 +148,10 @@ describe('no voice is pushed into a piercing register',()=>{
       if(e.instrument==='air') continue;
       expect(e.midi,`${level} ${e.instrument}`).toBeLessThanOrEqual(91);
       expect(e.midi,`${level} ${e.instrument}`).toBeGreaterThanOrEqual(34);
+      // Every note, grace notes and doublings included, stays inside its own voice's compass.
+      const [low,high]=SCORE_RANGES[e.instrument];
+      expect(e.midi,`${level} ${e.instrument}`).toBeGreaterThanOrEqual(low);
+      expect(e.midi,`${level} ${e.instrument}`).toBeLessThanOrEqual(high);
       if(e.instrument==='sine') expect(e.midi,`${level} sine`).toBeLessThanOrEqual(86);
     }
   });
@@ -265,6 +269,32 @@ describe('a change where you stand is heard at once',()=>{
       expect(cue.every(e=>e.instrument===SCORE_PROFILES[level].voice && Number.isInteger(e.midi) && e.midi<=91),level).toBe(true);
     }
   });
+  it('keeps its direction at every scale and in every tonal family and mode',()=>{
+    for(const level of LEVELS) for(const family of [0,1,2,3]) for(const tension of [.1,.5,.7,.9]) {
+      const [low,high]=SCORE_RANGES[SCORE_PROFILES[level].voice];
+      const d=senses=>scoreDirection({name:'One place',level,senses:{family,tension,...senses}});
+      const up=cueEvents(d({revision:'a',energy:.1}),d({revision:'b',energy:.6})).map(e=>e.midi);
+      const down=cueEvents(d({revision:'b',energy:.6,echo:4}),d({revision:'c',energy:.6,echo:1})).map(e=>e.midi);
+      expect(up).toHaveLength(4);expect(down).toHaveLength(4);
+      for(let i=1;i<4;i++) {expect(up[i],`${level} ${family} up`).toBeGreaterThan(up[i-1]);expect(down[i],`${level} ${family} down`).toBeLessThan(down[i-1]);}
+      for(const midi of [...up,...down]) {expect(midi).toBeGreaterThanOrEqual(low);expect(midi).toBeLessThanOrEqual(high);}
+    }
+  });
+  it('plays a level two-note figure when neither energy nor echo moved',()=>{
+    for(const change of [{lighting:'dark'},{woven:true},{tension:.9}]) {
+      const cue=cueEvents(room({revision:'a',energy:.3,echo:2}),room({revision:'b',energy:.3,echo:2,...change}));
+      expect(cue,JSON.stringify(change)).toHaveLength(2);
+      expect(cue[1].midi-cue[0].midi).toBe(7);
+    }
+    // A gain in one and a loss in the other still reads as a gain.
+    const mixed=cueEvents(room({revision:'a',energy:.6,echo:1}),room({revision:'b',energy:.2,echo:3})).map(e=>e.midi);
+    expect(mixed[3]).toBeGreaterThan(mixed[0]);
+  });
+  it('treats a different place with the same name as an arrival',()=>{
+    const one=scoreDirection({name:'Gallery',key:'Gallery-11',level:'Room',senses:{revision:'a'}});
+    const other=scoreDirection({name:'Gallery',key:'Gallery-12',level:'Room',senses:{revision:'b'}});
+    expect(cueEvents(one,other)).toEqual([]);
+  });
   it('stays silent on arrival somewhere else and when nothing changed',()=>{
     expect(cueEvents(undefined,room({revision:'a'}))).toEqual([]);
     expect(cueEvents(room({revision:'a'}),room({revision:'a'}))).toEqual([]);
@@ -282,19 +312,60 @@ describe('a change where you stand is heard at once',()=>{
 });
 
 describe('loading',()=>{
-  it('fetches the scale being heard first, each recording once',async()=>{
+  const fake=score=>{
     const fetched=[];
-    const score=new NodeAmbience();
     score.ctx={decodeAudioData:async()=>({numberOfChannels:0})};
     const original=globalThis.fetch;
-    globalThis.fetch=async url=>{fetched.push(url);return {ok:true,arrayBuffer:async()=>new ArrayBuffer(0)};};
+    globalThis.fetch=async url=>{fetched.push(url.replace('/media/score/','').replace('.mp3',''));return {ok:true,arrayBuffer:async()=>new ArrayBuffer(0)};};
+    return {fetched,restore:()=>{globalThis.fetch=original;}};
+  };
+  it('fetches the scale being heard first, each recording once',async()=>{
+    const score=new NodeAmbience(), {fetched,restore}=fake(score);
     try {
       const first=score.load('Room');score.load('Room');await first;
-      expect(fetched.sort()).toEqual(['cello','cello_f2','harp','harp_d6','harp_f4','harp_high'].map(n=>`/media/score/${n}.mp3`));
-      await score.load();
-      expect(new Set(fetched).size).toBe(fetched.length);
+      expect(fetched.sort()).toEqual(['cello','cello_f2','harp','harp_d6','harp_f4','harp_high']);
+    } finally {restore();}
+  });
+  it('keeps only the scale being heard decoded, and holds the rest as compressed bytes',async()=>{
+    const score=new NodeAmbience(), {fetched,restore}=fake(score);
+    try {
+      await score.load('Room');await score.warm();
+      expect(Object.keys(score.buffers).sort()).toEqual(['cello','cello_f2','harp','harp_d6','harp_f4','harp_high']);
+      expect(fetched).toHaveLength(Object.keys(SCORE_SAMPLES).length);expect(new Set(fetched).size).toBe(fetched.length);
+      // Arriving at another scale decodes from the held bytes: no further download.
+      score.pending={level:'Universe'};await score.load('Universe');
+      expect(Object.keys(score.buffers).sort()).toEqual(['bassoon','bassoon_c2','bassoon_c4','cello','cello_f2','horn']);
       expect(fetched).toHaveLength(Object.keys(SCORE_SAMPLES).length);
+      for(const level of LEVELS) {score.pending={level};await score.load(level);expect(Object.keys(score.buffers).length,level).toBeLessThanOrEqual(15);}
+      // A load that finishes after the listener has moved on does not evict the new scale.
+      score.pending={level:'Atom'};await score.load('Atom');const atom=Object.keys(score.buffers).sort();
+      await score.load('Room');
+      expect(Object.keys(score.buffers)).toEqual(expect.arrayContaining(atom));
+    } finally {restore();}
+  });
+  it('tries a recording again after a failed download',async()=>{
+    const score=new NodeAmbience();score.ctx={decodeAudioData:async()=>({numberOfChannels:0})};
+    const original=globalThis.fetch;let ok=false;
+    globalThis.fetch=async()=>({ok,arrayBuffer:async()=>new ArrayBuffer(0)});
+    try {
+      await score.load('Room');expect(Object.keys(score.buffers)).toHaveLength(0);
+      ok=true;await score.load('Room');expect(Object.keys(score.buffers)).toHaveLength(6);
     } finally {globalThis.fetch=original;}
+  });
+  it('holds a budget of simultaneous voices: echoes and doublings go first, the sustained layer never',()=>{
+    const made=[];
+    const node=()=>({connect(){},disconnect(){},gain:{value:0,setValueAtTime(){},linearRampToValueAtTime(){},setTargetAtTime(){}},
+      frequency:{},Q:{},pan:{},start(){},stop(){}});
+    const score=new NodeAmbience();score.enabled=true;score.master=node();score.room=node();
+    score.ctx={sampleRate:44100,createOscillator:()=>{made.push('voice');return node();},createGain:node,createBiquadFilter:node,createStereoPanner:node};
+    const play=(options={})=>score.note('sine',60,10,5,.1,options);
+    for(let i=0;i<14;i++) play();
+    play({extra:true});expect(made).toHaveLength(14);
+    for(let i=0;i<10;i++) play();
+    play();expect(made).toHaveLength(24);
+    play({bed:true});expect(made).toHaveLength(25);
+    // Once the earlier notes have ended by the written clock, there is room again.
+    score.note('sine',60,16,5,.1,{extra:true});expect(made).toHaveLength(26);
   });
 });
 

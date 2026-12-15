@@ -83,7 +83,7 @@ const ZONES = {cello:['cello','cello_f2'],violin:['violin','violin_d5'],harp:['h
   marimba:['marimba','marimba_g2','marimba_f5'],glock:['glock','glock_g4','glock_c6'],pizzicato:['pizzicato','pizzicato_d3','pizzicato_d5']};
 // The compass each voice is written in. Notes outside it are moved by octaves,
 // so no voice is pushed into a register where it turns thin or piercing.
-const RANGES = {cello:[36,62],horn:[41,60],bassoon:[34,65],tremolo:[55,79],violin:[55,86],flute:[60,88],harp:[43,91],
+export const SCORE_RANGES = {cello:[36,62],horn:[41,60],bassoon:[34,65],tremolo:[55,79],violin:[55,86],flute:[60,88],harp:[43,91],
   marimba:[41,86],glock:[65,91],pizzicato:[48,84],sine:[45,84]};
 const FORM_VOICES = {Multiverse:['cello','horn'],Universe:['bassoon','horn','cello'],Galaxy:['tremolo','horn','violin','glock'],
   'Planetary System':['marimba','harp','pizzicato','glock','cello'],Planet:['horn','flute','cello'],
@@ -94,7 +94,7 @@ const PARTIALS=[0,12,19,24,28,31,34,36,38];
 const ORBITS=[[3,'marimba',0,0],[4,'harp',4,1],[5,'marimba',2,0],[7,'pizzicato',7,0],[8,'harp',9,1],[11,'glock',4,1],[13,'marimba',0,-1]];
 const AIR={rain:3300,electric:1700,dust:900,heat:380};
 const fit = (instrument,midi) => {
-  const [low,high]=RANGES[instrument] || [0,127];
+  const [low,high]=SCORE_RANGES[instrument] || [0,127];
   while(midi<low) midi+=12;
   while(midi>high) midi-=12;
   return midi;
@@ -341,14 +341,14 @@ function compose(d,phrase) {
       const interval=degrees=>pitch(d,chord+e.lead+degrees)-pitch(d,chord+e.lead);
       // Danger leans on a note from below before it sounds.
       if(unit(d.seed,phrase,29,beat,index)<d.tension*.3) {
-        events.push({...e,midi:e.midi-1,length:Math.min(e.length,.18),level:e.level*.6,lead:undefined});
+        events.push({...e,midi:fit(e.instrument,e.midi-1),length:Math.min(e.length,.18),level:e.level*.6,lead:undefined,extra:true});
         e.time+=Math.min(.09,d.beat*.4);
       }
       // A woven place sings in two parts; a charged one doubles its line above.
-      if(d.woven) events.push({...e,midi:fit(e.instrument,e.midi+interval(2)),level:e.level*.5,pan:-e.pan,lead:undefined});
-      if(d.energy>.5) events.push({...e,midi:fit(e.instrument,e.midi+12),level:e.level*.3,lead:undefined});
+      if(d.woven) events.push({...e,midi:fit(e.instrument,e.midi+interval(2)),level:e.level*.5,pan:-e.pan,lead:undefined,extra:true});
+      if(d.energy>.5) events.push({...e,midi:fit(e.instrument,e.midi+12),level:e.level*.3,lead:undefined,extra:true});
       // What has been done here comes back: each echo is quieter and further away.
-      for(let i=1;i<=echoes;i++) events.push({...e,time:e.time+i*gap,level:e.level*.5**i,wet:Math.min(.95,e.wet+.2),pan:-e.pan,lead:undefined});
+      for(let i=1;i<=echoes;i++) events.push({...e,time:e.time+i*gap,level:e.level*.5**i,wet:Math.min(.95,e.wet+.2),pan:-e.pan,lead:undefined,extra:true});
     }
     if(d.atmosphere!=='still' && beat%4===0)
       events.push({instrument:'air',midi:0,time:0,length:Math.min(d.beat*4,3),level:.03,pan:0,wet:.2,cutoff:AIR[d.atmosphere] || 380,bed:true});
@@ -363,17 +363,32 @@ export function scoreEvents(d,step) {
 }
 const SLOW=new Set(['cello','bassoon','horn','tremolo']);
 // A change at the place you are in is heard at once, in that scale's own voice:
-// rising when the place gains energy or memory, falling when it loses them.
+// rising when the place gains energy or echo, falling when it loses them, and a
+// level two-note figure for any other change (light, weave, danger alone).
 export function cueEvents(previous,next) {
-  if(!previous || previous.name!==next.name || previous.revision===next.revision) return [];
-  const rising=next.energy>previous.energy || next.echo>previous.echo;
-  const voice=next.voice, slow=SLOW.has(voice), degrees=rising?[0,2,4,7]:[7,4,2,0];
-  return degrees.map((degree,i)=>({instrument:voice,midi:fit(voice,pitch(next,degree,Math.round(next.register/12))),
+  if(!previous || previous.name!==next.name || previous.seed!==next.seed || previous.revision===next.revision) return [];
+  const gained=next.energy>previous.energy || next.echo>previous.echo;
+  const lost=next.energy<previous.energy || next.echo<previous.echo;
+  const voice=next.voice, slow=SLOW.has(voice), [low,high]=SCORE_RANGES[voice];
+  // The figure is moved by octaves as a whole, so its direction always survives.
+  // Where an octave-wide figure cannot sit inside the voice, a narrower one is used.
+  const place=degrees=>{
+    let pitches=degrees.map(degree=>pitch(next,degree,Math.round(next.register/12)));
+    while(Math.max(...pitches)>high) pitches=pitches.map(midi=>midi-12);
+    while(Math.min(...pitches)<low) pitches=pitches.map(midi=>midi+12);
+    return Math.max(...pitches)>high?null:pitches;
+  };
+  const rise=place([0,2,4,7]) || place([0,1,2,4]);
+  const pitches=gained?rise:lost?[...rise].reverse():place([0,4]);
+  return pitches.map((midi,i)=>({instrument:voice,midi,
     time:.03+i*(slow?.5:.14),length:slow?3:1.6,level:.16*next.gain*(1-i*.1),pan:(i-1.5)*.3,
     wet:Math.min(.9,next.wet+.2),cutoff:next.cutoff,attack:slow?.3:.005}));
 }
+// A phone has a budget of simultaneous voices. Past the first limit the score
+// drops doublings and echoes; past the second it keeps only the sustained layer.
+const VOICE_LIMITS={extra:14,all:24};
 export class NodeAmbience {
-  constructor() { this.enabled = false; this.buffers = {}; this.volume = .55; this.sources = new Set(); this.voices = new Set(); this.fetching = new Set(); }
+  constructor() { this.enabled = false; this.buffers = {}; this.volume = .55; this.sources = new Set(); this.voices = new Set(); this.decoding = new Set(); this.encoded = {}; this.sounding = []; }
   enable(seed, node) {
     if (this.enabled) { this.setNode(seed, node); return true; }
     const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
@@ -410,28 +425,43 @@ export class NodeAmbience {
     this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, .2);
     this.pending = this.direction = scoreDirection(node); this.phase = 0;
     this.step = 0; this.next = this.ctx.currentTime + .1;
-    // The scale being heard loads first; the rest follow so travel is not silent.
+    // The scale being heard loads first; the bytes of the rest follow so travel is not silent.
     this.loading = this.load(this.direction.level);
-    this.loading.then(() => this.load());
+    this.loading.then(() => this.warm());
     this.timer = setInterval(() => this.schedule(), 80);
     return true;
   }
-  load(level) {
-    const voices = level ? FORM_VOICES[level] || [] : Object.keys(ZONES);
-    return Promise.all(voices.flatMap(voice => ZONES[voice] || []).map(async name => {
-      if(this.buffers[name] || this.fetching.has(name)) return;
-      this.fetching.add(name);
+  // Decoded audio is large (about 2.5 MB of memory per recording), so only the
+  // scale being heard stays decoded. Every recording's compressed bytes (2.9 MB in
+  // all) are held instead, so arriving at another scale decodes without a download.
+  async load(level) {
+    const wanted = new Set((FORM_VOICES[level] || []).flatMap(voice => ZONES[voice] || []));
+    await Promise.all([...wanted].map(async name => {
+      if(this.buffers[name] || this.decoding.has(name)) return;
+      this.decoding.add(name);
       try {
-        const response = await fetch(`/media/score/${name}.mp3`);
-        if (!response.ok) throw new Error('sample unavailable');
-        const buffer = await this.ctx.decodeAudioData(await response.arrayBuffer());
+        const bytes = await this.bytes(name);
+        const buffer = await this.ctx.decodeAudioData(bytes.slice(0));
         let peak=0;for(let c=0;c<buffer.numberOfChannels;c++) for(const x of buffer.getChannelData(c)) peak=Math.max(peak,Math.abs(x));
         const scale=peak>.001?.8/peak:1;
         for(let c=0;c<buffer.numberOfChannels;c++) { const data=buffer.getChannelData(c); for(let i=0;i<data.length;i++) data[i]*=scale; }
         this.buffers[name] = buffer;
       } catch (_) { /* The score remains silent until actual instruments are available. */ }
-      this.fetching.delete(name);
+      this.decoding.delete(name);
     }));
+    // Release what the scale now being heard does not play. Notes still sounding keep their own reference.
+    if (this.pending?.level === level || !this.pending)
+      for (const name of Object.keys(this.buffers)) if (!wanted.has(name)) delete this.buffers[name];
+  }
+  bytes(name) {
+    return this.encoded[name] ||= fetch(`/media/score/${name}.mp3`).then(response => {
+      if (!response.ok) throw new Error('sample unavailable');
+      return response.arrayBuffer();
+    }).catch(error => { delete this.encoded[name]; throw error; });
+  }
+  // Fetch, without decoding, what the other scales will need.
+  warm() {
+    return Promise.all(Object.keys(SCORE_SAMPLES).map(name => this.bytes(name).catch(() => {})));
   }
   setVolume(value) {
     this.volume = Math.max(0, Math.min(1, Number(value) || 0));
@@ -453,6 +483,7 @@ export class NodeAmbience {
         g.setTargetAtTime(0,t,.35);
       }
       this.direction=next; this.phase=this.step; this.next=t+.08;
+      if (this.ctx.decodeAudioData) this.load(next.level);
     }
     // The change is heard immediately; harmony and the longer phrase stay intact.
     if (this.enabled) for(const event of cueEvents(previous,next))
@@ -482,15 +513,18 @@ export class NodeAmbience {
     const ctx=this.ctx, synthetic=instrument==='sine', air=instrument==='air';
     const recording=synthetic||air?null:this.sample(instrument,midi);
     if (!synthetic && !air && !recording) return;
-    const source=synthetic?ctx.createOscillator():ctx.createBufferSource();
     const tuning=2**(((options.detune || 0)+(options.drift || 0))/1200);
-    let duration=length;
+    const rate=recording?2**((midi-SCORE_SAMPLES[recording])/12)*tuning:1;
+    const duration=recording?Math.min(length,this.buffers[recording].duration/rate):length;
+    // Counted from the written score, not from playback callbacks, so the same
+    // notes are kept on every device and in an offline render.
+    this.sounding=this.sounding.filter(end=>end>time);
+    if (!options.bed && this.sounding.length>=(options.extra?VOICE_LIMITS.extra:VOICE_LIMITS.all)) return;
+    this.sounding.push(time+duration);
+    const source=synthetic?ctx.createOscillator():ctx.createBufferSource();
     if(synthetic) {source.type='sine';source.frequency.value=440*2**((midi-69)/12)*tuning;}
     else if(air) {source.buffer=this.breath();source.loop=true;}
-    else {
-      source.buffer=this.buffers[recording];source.playbackRate.value=2**((midi-SCORE_SAMPLES[recording])/12)*tuning;
-      duration=Math.min(length,source.buffer.duration/source.playbackRate.value);
-    }
+    else {source.buffer=this.buffers[recording];source.playbackRate.value=rate;}
     const envelope=ctx.createGain(),filter=ctx.createBiquadFilter(),pan=ctx.createStereoPanner(),send=ctx.createGain();
     filter.type=air?'bandpass':'lowpass';filter.frequency.value=Math.min(ctx.sampleRate*.45,options.cutoff || 9000);filter.Q.value=air?.5:.45;
     pan.pan.value=options.pan || 0;send.gain.value=options.wet ?? .3;
