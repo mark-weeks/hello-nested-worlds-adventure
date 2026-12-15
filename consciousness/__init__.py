@@ -415,11 +415,12 @@ def _cast_voice_line(agent_name: str) -> str:
 # other Room. The temperament is chosen by a keyed hash of the node's name —
 # a pure function of identity, read at voice time, so it touches no stored
 # row and no birth digest — and one line of present mood follows from the
-# marks causal events have left (`stabilized`, `disturbed`, `danger_level`).
+# marks causal events have left (`stabilized`, `disturbed`). `danger_level`
+# is drawn at birth, so it is not read as a mood.
 _PLACE_TEMPERAMENTS: tuple[tuple[str, str], ...] = (
     ("terse", "You are terse: few words, no ornament, and you stop early."),
     ("talkative", "You are talkative: glad of company, you use your full "
-                  "three sentences and add one detail nobody asked for."),
+                  "three sentences, and put one detail nobody asked for inside them."),
     ("formal", "You are formal: complete, courteous sentences, a host "
                "receiving a guest."),
     ("wry", "You are wry: dry understatement, a little amused by travelers "
@@ -444,10 +445,8 @@ def place_temperament(node_name: str) -> tuple[str, str]:
 def _temperament_line(node: "SpatialNode") -> str:
     _label, text = place_temperament(node.name)
     props = node.properties or {}
-    danger = props.get("danger_level", 0)
     mood = ""
-    if props.get("disturbed") or (isinstance(danger, (int, float))
-                                  and not isinstance(danger, bool) and danger >= 7):
+    if props.get("disturbed"):
         mood = (" Right now you are on edge: your sentences come shorter "
                 "than is natural for you.")
     elif props.get("stabilized"):

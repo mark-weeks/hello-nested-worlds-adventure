@@ -14,7 +14,7 @@ Section: Changed
   vocabulary, what it notices, its roster tic), sent in that traveler's own dynamic
   block. Places differed only by scale: `place_temperament` picks one of eight
   temperaments by a keyed hash of the node's name at voice time, with a mood line from
-  `disturbed`, `stabilized` and `danger_level`; across the 344 Rooms of seed 42 at
+  `disturbed` and `stabilized`; across the 344 Rooms of seed 42 at
   depth 7 the eight fall between 37 and 54 each. Every speaker was held to one
   sentence count and every exemplar ended on an aphorism: the archetypes and scales
   now carry their own cadences, six scale exemplars and three archetype exemplars were

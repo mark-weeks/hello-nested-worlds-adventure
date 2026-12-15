@@ -478,7 +478,9 @@ class TestPlaceTemperament:
             return captured_speak_call["system"][1]["text"]
 
         assert "on edge" in dyn({"disturbed": True})
-        assert "on edge" in dyn({"danger_level": 8})
+        # danger_level is drawn at birth, so on its own it is not a mark an
+        # event left: a Region born dangerous is not told it is on edge.
+        assert "on edge" not in dyn({"danger_level": 8})
         assert "settled" in dyn({"stabilized": True})
         # An alarm that has not finished leaving outranks an older calm.
         assert "on edge" in dyn({"stabilized": True, "disturbed": True})
