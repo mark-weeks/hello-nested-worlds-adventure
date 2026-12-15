@@ -588,6 +588,42 @@ test('/app: the travelers panel says how to meet travelers and opens Speak to on
   } finally { await context.close(); await server.close(); }
 });
 
+test('/app: the Speak filter stays editable when a traveler walks out of reach while the player types', async ({browser}) => {
+  const server = await fixture(); const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    // Eight travelers have left traces here; the filter box appears past eight.
+    await page.route(url => url.pathname === '/history' && url.searchParams.has('node_name'), async route => {
+      const response = await route.fetch(); const body = await response.json();
+      body.mutations = [...(body.mutations || []), ...Array.from({length: 8}, (_, i) => ({id: 9000 + i, data: {agent: `Trace${i}`, persona: 'scholar'}}))];
+      await route.fulfill({response, json: body});
+    });
+    const relay = await enter(page, server, '/app');
+    const here = await page.locator('#node-name').getAttribute('title');
+    const world = await (await page.request.get(server.url + '/world?depth=2', {headers: {'X-Beta-Key': adaKey}})).json();
+    const elsewhere = [world.world, ...world.world.children].find(place => place.name !== here);
+    relay.send({type: 'agent_enter', name: 'Tessera', persona: 'tender', participant_id: 'e'.repeat(32)});
+    relay.send({type: 'agent_move', name: 'Tessera', persona: 'tender', node: here, participant_id: 'e'.repeat(32)});
+    const interact = page.getByRole('region', {name: 'Interact here'});
+    await interact.getByRole('button', {name: 'Change', exact: true}).click();
+    const targets = interact.getByRole('group', {name: 'Speak to', exact: true});
+    const find = targets.getByRole('textbox', {name: 'Find a traveler', exact: true});
+    await find.fill('Tess');
+    await expect(targets.getByRole('button', {name: 'Tessera · tender', exact: true})).toBeVisible();
+    await expect(targets.getByRole('button', {name: /^Trace/})).toHaveCount(0);
+
+    // She walks on: nine in reach become eight, and nobody matches the text.
+    relay.send({type: 'agent_move', name: 'Tessera', persona: 'tender', node: elsewhere.name, participant_id: 'e'.repeat(32)});
+    await expect(targets.getByText('No traveler by that name is in reach.', {exact: true})).toBeVisible();
+    await expect(find).toBeVisible();
+    await expect(find).toHaveValue('Tess');
+    await find.fill('');
+    await expect(targets.getByRole('button', {name: /^Trace/})).toHaveCount(8);
+    // With the box empty and eight in reach, it is no longer needed.
+    await expect(find).toHaveCount(0);
+  } finally { await context.close(); await server.close(); }
+});
+
 test('/app: speaking with a traveler below the loaded horizon still addresses them on arrival', async ({browser}) => {
   const server = await fixture(); const context = await browser.newContext();
   const page = await context.newPage();

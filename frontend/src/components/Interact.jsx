@@ -190,7 +190,9 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
       )}
       {presences.length > 0 && picking && (
         <div id="speak-targets" style={s.targets} role="group" aria-label="Speak to">
-          {presences.length > 8 && (
+          {/* The box stays while it holds text: a roster that shrinks under the
+              player must not leave a filter they can no longer see or clear. */}
+          {(presences.length > 8 || filter) && (
             <input aria-label="Find a traveler" placeholder="Find a traveler" value={filter} onChange={e => setFilter(e.target.value)} />
           )}
           <div style={s.targetList}>
