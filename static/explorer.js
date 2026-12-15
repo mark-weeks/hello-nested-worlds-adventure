@@ -229,7 +229,7 @@ function setStatus(msg, source = null) {
 // line, a refused invitation or a retry). No place can be chosen until the
 // world opens, so a control that needs one leaves this line in place.
 let worldClosedLine = null;
-function needPlace() { setStatus(worldClosedLine || 'Select a node first.'); }
+function needPlace() { setStatus(worldClosedLine || 'Select a place first.'); }
 
 // The depth of the tree on screen, or null before one is drawn. A read that
 // does not open (refused, paced or unreachable) leaves the view at this
@@ -323,7 +323,7 @@ async function loadWorld() {
     wrapInfo = data.wrap || null;
     investigationEntry = data.entry_node || null;
     const sameWorld = previousSeed !== null && previousSeed === data.seed;
-    setStatus(`${data.node_count} nodes · shared world · depth ${depth}`);
+    setStatus(`${data.node_count} places · shared world · depth ${depth}`);
     renderTree(data.world, { preservePresence: sameWorld });
     drawnDepth = depth;
     if (playerName && !sameWorld) wsConnect(data.seed);
@@ -528,7 +528,7 @@ function selectNode(data, { refresh = false, announce = true } = {}) {
   const horizon=worldParams.depth<11 && data.level!=='SubatomicParticle' && !data.children?.length;
   document.getElementById('navigation').context={node:data,parent,seed:worldParams.seed,jump:jumpTo,
     wrap:wrapAffordance(data,wrapInfo),cross:passage=>crossWrap(passage.direction),
-    deepen:horizon?deepenSelected:null,view:'Scene view ↗',href:'/app'};
+    deepen:horizon?deepenSelected:null,view:'Living scene ↗',href:'/app'};
   document.getElementById('journal-link').href='/journal?seed='+worldParams.seed+'&node='+encodeURIComponent(data.name);
 
   // The node's own generative art: deterministic in (seed, name), shaped by
@@ -948,14 +948,14 @@ function _setSpeakTarget(name) {
     btn.setAttribute('aria-pressed', String(active));
   });
   document.getElementById('btn-do-speak').textContent =
-    name ? `Speak to ${name}` : 'Speak to Node';
+    name ? `Speak to ${name}` : 'Speak to this place';
 }
 
 async function loadPresences(nodeName) {
   const el = document.getElementById('speak-presences');
   el.innerHTML = '';
   speakTarget = null;
-  document.getElementById('btn-do-speak').textContent = 'Speak to Node';
+  document.getElementById('btn-do-speak').textContent = 'Speak to this place';
   try {
     const res = await fetch(withKey(
       `/history?seed=${worldParams.seed}&node_name=${encodeURIComponent(nodeName)}`));
@@ -976,7 +976,7 @@ async function loadPresences(nodeName) {
       btn.addEventListener('click', () => _setSpeakTarget(target));
       el.appendChild(btn);
     };
-    mk('the place', null);
+    mk('This place', null);
     let shown = 0;
     for (const [name, persona] of seen) {
       if (shown++ >= 4) break;
@@ -1032,7 +1032,7 @@ function observe() {
   const { seed, depth } = worldParams;
   const url = `/observe?seed=${seed}&depth=${depth}&node_name=${encodeURIComponent(selected.name)}`;
 
-  setStatus('Agent traversing…');
+  setStatus('A traveler is walking…');
   observeES = new EventSource(withKey(url));
 
   observeES.onmessage = e => {
@@ -1046,7 +1046,7 @@ function observe() {
       return;
     }
     if (d.done) {
-      setStatus(`Observer visited ${d.nodes_visited} node(s).`);
+      setStatus(`A traveler visited ${d.nodes_visited} places.`);
       observeES.close();
       observeES = null;
       return;
@@ -1593,7 +1593,7 @@ function handleWsMsg(msg) {
       break;
     }
     case 'agent_done':
-      if (!blockedIds.has(msg.participant_id)) pushFeed(`Agent: ${msg.nodes_visited} nodes from ${displayName(msg.node)}`, {liveParticipant: msg.participant_id});
+      if (!blockedIds.has(msg.participant_id)) pushFeed(`A traveler visited ${msg.nodes_visited} places from ${displayName(msg.node)}`, {liveParticipant: msg.participant_id});
       break;
     case 'chat': {
       if (blockedIds.has(msg.participant_id)) break;
@@ -1711,7 +1711,7 @@ function renderPlayers() {
     rows.push(
       `<div class="traveler-controls"><button class="player-row traveler-row" data-node="${escHtml(a.node || '')}" data-address="${escHtml(a.address || '')}"${a.node ? '' : ' disabled'} ` +
       `title="follow ${escHtml(name)}">` +
-      `<span class="player-dot" style="color:${AGENT_RING_COLOR}" aria-label="Inhabitant">✦</span>` +
+      `<span class="player-dot" style="color:${AGENT_RING_COLOR}" aria-label="Traveler">✦</span>` +
       `<span class="player-name">${escHtml(name)}` +
       (a.persona ? ` <span style="color:var(--muted)">· ${escHtml(a.persona)}</span>` : '') +
       `</span>` +

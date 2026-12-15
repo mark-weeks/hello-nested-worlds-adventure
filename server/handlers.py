@@ -38,7 +38,7 @@ from puzzles import gates
 from puzzles.engine import PuzzleEngine
 from server import guard, imageprompt, moderation, observability, participation
 from server.rooms import (
-    agent_enter, agent_leave, agent_move, agent_persona, broadcast, get_room,
+    agent_enter, agent_leave, agent_move, agent_persona, broadcast, company_at, get_room,
     puzzle_attempt, refresh_puzzle_session, will_store_guess,
 )
 from server.world_mechanics import (
@@ -49,6 +49,7 @@ from server.world_mechanics import (
     node_addresses as _node_addresses,
     resolve_entangled_twin as _resolve_entangled_twin,
     resolve_node as _resolve_node,
+    served_children as _served_children,
 )
 from server.websocket import handle_websocket
 
@@ -388,6 +389,28 @@ def _accepts_gzip(value: str) -> bool:
         # including q=0, takes precedence over the wildcard.
         weights[coding] = quality if 0 <= quality <= 1 else 0.0
     return weights.get('gzip', weights.get('*', 0.0)) > 0
+
+
+def _company(seed: int, node_name: str, player_name: str | None,
+             user_key: str | None) -> list[str] | None:
+    """The live roster a place may name to this asker (rooms.company_at).
+
+    The asker's stored blocks are read here, outside the room lock, so a
+    blocked traveler is not named when the asker has no live session. If the
+    blocks cannot be read the place is given no roster at all (None), as
+    before this line existed: a roster could name someone the asker chose
+    not to see.
+    """
+    participant, blocked = None, frozenset()
+    if user_key:
+        from persistence import blocks, participants
+        try:
+            participant = participants.identify(user_key)["id"]
+            blocked = frozenset(b["id"] for b in blocks.list_blocks(participant))
+        except (participants.Unauthorized, ValueError, sqlite3.Error):
+            return None
+    return company_at(get_room(seed), node_name, player_name,
+                      participant=participant, blocked=blocked)
 
 
 _RATE_LIMITED_PATHS = frozenset({
@@ -1386,6 +1409,7 @@ class Handler(BaseHTTPRequestHandler):
                         ripple_score=node.ripple_score,
                         speaker=player_name,
                         hinge=wrap.is_hinge(seed, node.name),
+                        company=_company(seed, node.name, player_name, user_key),
                         user_key=user_key,
                         voice_budget=True,
                     )
@@ -1532,7 +1556,12 @@ class Handler(BaseHTTPRequestHandler):
         # Media revisions follow material state, not the number of interactions.
         sig = imageprompt.style_signature(node.level, node.properties, history,
                                           ripple_score=node.ripple_score)
-        return node, history, f"{seed_int}:{node.name}:sensory-v1:{sig}"
+        # The places born inside this one are drawn into its scene, as they
+        # are served now. They take no part in the picture key: a picture
+        # shows them as they were when it was made, and a later change to a
+        # child does not buy the parent a new one.
+        node.children = _served_children(seed_int, node)
+        return node, history, f"{seed_int}:{node.name}:{imageprompt.PROMPT_REVISION}:{sig}"
 
     def _do_controlled_image(self, body: dict, user_key: str) -> None:
         """One picture through the policy's image route, priced in the USD ledger."""
@@ -1557,7 +1586,7 @@ class Handler(BaseHTTPRequestHandler):
         node, history, node_key = subject
         prompt = imageprompt.assemble_prompt(
             node.level, node.name, node.properties, history,
-            ripple_score=node.ripple_score,
+            ripple_score=node.ripple_score, children=node.children,
         )
         ceilings = (permit.daily_calls, permit.participant_daily_calls)
 
@@ -1645,7 +1674,7 @@ class Handler(BaseHTTPRequestHandler):
 
         prompt = imageprompt.assemble_prompt(
             node.level, node.name, node.properties, history,
-            ripple_score=node.ripple_score,
+            ripple_score=node.ripple_score, children=node.children,
         )
 
         try:

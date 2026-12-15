@@ -196,3 +196,20 @@ def resolve_node(seed: int, node_name: str) -> SpatialNode | None:
     if overlay:
         node.properties = apply_property_patch(node.properties, overlay)
     return node
+
+
+def served_children(seed: int, node: SpatialNode) -> list[SpatialNode]:
+    """The places born directly inside `node`, with their current property overlays.
+
+    For a node resolved with its ancestor chain, which carries no children.
+    A child changed since birth is returned as it is served now, not as born.
+    """
+    children = store.children_of(seed, node)
+    if not children:
+        return []
+    overlays = persistence.load_node_property_overrides(seed, [c.name for c in children])
+    for child in children:
+        overlay = overlays.get(child.name)
+        if overlay:
+            child.properties = apply_property_patch(child.properties, overlay)
+    return children

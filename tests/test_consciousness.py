@@ -389,3 +389,124 @@ class TestRecordedSpeechDelimiting:
         raw = "line one\nline two"
         assert consciousness._quoted(raw, 128) == "line one line two"
         assert raw == "line one\nline two"
+
+
+class TestCastVoices:
+    """Twelve travelers, twelve voices: the archetype gives four manners of
+    speech, and each traveler's own sheet rides only its own call."""
+
+    def test_every_cast_member_has_a_distinct_sheet(self):
+        assert set(consciousness.CAST_VOICES) == set(consciousness.WANDERER_CAST)
+        sheets = list(consciousness.CAST_VOICES.values())
+        assert all(sheet.strip() for sheet in sheets)
+        assert len(set(sheets)) == len(sheets)
+
+    def test_a_traveler_is_sent_its_own_sheet_and_no_one_elses(
+        self, captured_speak_call,
+    ):
+        node = SpatialNode(name="Vault-3", level="Room", properties={})
+        persona = types.SimpleNamespace(name="destabilizer")
+        seen = {}
+        for name in ("Vex", "Karst", "Aunt Entropy"):
+            consciousness.voice_agent(persona, name, node, "hello")
+            seen[name] = captured_speak_call["system"][1]["text"]
+        for name, dyn in seen.items():
+            assert consciousness.CAST_VOICES[name] in dyn
+            for other in consciousness.CAST_VOICES:
+                if other != name:
+                    assert consciousness.CAST_VOICES[other] not in dyn
+        # Same archetype, same place, same line: the prompts still differ.
+        assert len(set(seen.values())) == 3
+
+    def test_sheets_stay_out_of_the_cached_bible(self, captured_speak_call):
+        node = SpatialNode(name="Vault-3", level="Room", properties={})
+        consciousness.voice_agent(types.SimpleNamespace(name="scholar"),
+                                  "Halden", node, "hello")
+        system = captured_speak_call["system"]
+        assert system[0]["text"] == consciousness._AGENT_BIBLE
+        for sheet in consciousness.CAST_VOICES.values():
+            assert sheet not in system[0]["text"]
+
+    def test_a_name_off_the_cast_gets_no_sheet(self, captured_speak_call):
+        node = SpatialNode(name="Vault-3", level="Room", properties={})
+        consciousness.voice_agent(types.SimpleNamespace(name="wanderer"),
+                                  "Scout", node, "hello")
+        assert "Your own voice" not in captured_speak_call["system"][1]["text"]
+
+
+class TestPlaceTemperament:
+    """Scale sets a place's diction; temperament separates two places of one
+    scale. It is a pure function of the name, read when the place speaks."""
+
+    def test_temperament_is_stable_for_a_name(self):
+        assert (consciousness.place_temperament("Sanctum-7")
+                == consciousness.place_temperament("Sanctum-7"))
+
+    def test_a_born_world_uses_every_temperament_at_one_scale(self):
+        from multiverse.generator import generate_node_hierarchy
+        root = generate_node_hierarchy(seed=42, max_depth=7)
+        rooms, stack = [], [root]
+        while stack:
+            node = stack.pop()
+            stack.extend(node.children)
+            if node.level == "Room":
+                rooms.append(node.name)
+        labels = {consciousness.place_temperament(name)[0] for name in rooms}
+        assert labels == {label for label, _ in consciousness._PLACE_TEMPERAMENTS}
+
+    def test_two_rooms_are_told_to_speak_differently(self, captured_speak_call):
+        names = ["Sanctum-7", "Vault-3", "The Long Gallery", "Ember Hall"]
+        by_label = {}
+        for name in names:
+            by_label.setdefault(consciousness.place_temperament(name)[0], name)
+        assert len(by_label) >= 2, "pick names that hash apart"
+        first, second = list(by_label.values())[:2]
+        prompts = []
+        for name in (first, second):
+            consciousness.speak(SpatialNode(name=name, level="Room", properties={}),
+                                "Greet me.")
+            dyn = captured_speak_call["system"][1]["text"]
+            assert consciousness.place_temperament(name)[1] in dyn
+            assert "Room register" in dyn
+            prompts.append(dyn.replace(name, "<name>"))
+        assert prompts[0] != prompts[1]
+
+    def test_present_mood_follows_the_marks_events_left(self, captured_speak_call):
+        def dyn(props):
+            consciousness.speak(SpatialNode(name="Vault-3", level="Room",
+                                            properties=props), "Greet me.")
+            return captured_speak_call["system"][1]["text"]
+
+        assert "on edge" in dyn({"disturbed": True})
+        # danger_level is drawn at birth, so on its own it is not a mark an
+        # event left: a Region born dangerous is not told it is on edge.
+        assert "on edge" not in dyn({"danger_level": 8})
+        assert "settled" in dyn({"stabilized": True})
+        # An alarm that has not finished leaving outranks an older calm.
+        assert "on edge" in dyn({"stabilized": True, "disturbed": True})
+        calm = dyn({"danger_level": 3})
+        assert "on edge" not in calm and "Right now you are settled" not in calm
+
+    def test_temperament_stays_out_of_the_cached_bible(self, captured_speak_call):
+        consciousness.speak(SpatialNode(name="Vault-3", level="Room", properties={}),
+                            "Greet me.")
+        assert captured_speak_call["system"][0]["text"] == consciousness._WORLD_BIBLE
+        for _label, text in consciousness._PLACE_TEMPERAMENTS:
+            assert text not in consciousness._WORLD_BIBLE
+
+
+class TestCadenceIsNotShared:
+    def test_archetypes_are_given_different_cadences(self):
+        cadences = [text.split("Cadence:")[1]
+                    for text in consciousness._AGENT_ARCHETYPES.values()]
+        assert len(set(cadences)) == 4
+
+    def test_no_single_sentence_count_is_ordered_for_everyone(self):
+        for bible in (consciousness._WORLD_BIBLE, consciousness._AGENT_BIBLE):
+            assert "Keep responses to" not in bible
+            assert "Never more than three sentences" in bible
+            assert "show register, not a template" in bible
+
+    def test_travelers_are_told_the_scale_notes_are_not_their_voice(self):
+        assert "Do not take the voice" in consciousness._AGENT_BIBLE
+        assert "Do not take the voice" not in consciousness._WORLD_BIBLE

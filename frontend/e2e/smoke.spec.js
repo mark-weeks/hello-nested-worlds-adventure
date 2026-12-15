@@ -34,7 +34,7 @@ test("explorer (/map) renders the world and the node sigil", async ({ page }) =>
 
   // The D3 world graph mounts and a node gets auto-selected.
   await expect(page.locator("#graph svg")).toBeVisible();
-  await expect(page.locator("#node-name")).not.toHaveText("Select a node");
+  await expect(page.locator("#node-name")).not.toHaveText("Select a place");
 
   // The world itself is server-owned. The advanced affordance can change only
   // view depth; neither seed nor breadth/world-generation controls exist.

@@ -415,7 +415,7 @@
     switch (mutation.type) {
       case "PUZZLE_SOLVED": return `${who} solved a puzzle at ${place}`;
       case "PUZZLE_FAILED": return `a puzzle resisted ${who} at ${place}`;
-      case "PLAYER_SPEAK": return `${who} spoke with ${place}`;
+      case "PLAYER_SPEAK": return `${who} spoke to ${place}`;
       case "PLAYER_CHAT": return `${who} said something at ${place}`;
       case "AGENT_VISIT": return `${who} passed through ${place}`;
       case "DANGER_ALERT": return `danger stirred at ${place}`;
@@ -428,7 +428,7 @@
         ? `${place}: ${data.flavor}`
         : `A delayed ${data.verb || "act"} outcome was recorded at ${place}. The exact original action is unrecorded.`;
       case "AGENT_TALK": return `${data.a || "someone"} and ${data.b || "someone"} spoke at ${place}`;
-      case "AGENT_VOICE": return `${who} spoke with ${data.agent || "a wanderer"} at ${place}`;
+      case "AGENT_VOICE": return `${who} spoke to ${data.agent || "a traveler"} at ${place}`;
       case "PLAYER_JOIN": return `${who} arrived in the world`;
       case "PLAYER_LEAVE": return `${who} departed from ${place}`;
       case "PLAYER_MOVE": return `${who} passed into ${place}`;
@@ -529,7 +529,7 @@
 
   function waybackMomentLine(timeline) {
     const moment = (timeline && timeline.moment) || { kind: "birth" };
-    if (moment.kind === "birth") return "the node rests in its born state";
+    if (moment.kind === "birth") return "the place rests in its born state";
     if (moment.kind === "trace") return "a trace entered the record; its substance held";
     if (moment.kind === "ripple") {
       const strength = Number(moment.strength);
@@ -541,7 +541,7 @@
       `${key.replace(/_/g, " ")} ${_waybackValue(value)}`);
     return changes.length
       ? changes.join(" · ")
-      : "the node changed, though no visible property survived the fold";
+      : "the place changed, though no visible property survived the fold";
   }
 
   // ── Chat drafts ────────────────────────────────────────────────────────

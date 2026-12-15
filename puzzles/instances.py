@@ -18,7 +18,44 @@ def _decode(version, blob):
         raise ValueError("This question needs a compatible interpreter.")
     data = json.loads(blob)
     data["kind"] = PuzzleKind[data["kind"]]
+    data["prompt"] = _current_wording(data)
     return Puzzle(**data)
+
+
+_HIDDEN_SHIFT = "each letter turned forward through the alphabet: "
+# What a question once asked the player to "speak", which is the name of
+# another panel. Each is a whole phrase of one generated family.
+_SPOKEN = (
+    (": speak its ", ": name its "),
+    ("? Speak its number.", "? Give its number."),
+    (". Speak the three-letter sigil.", ". Give the three-letter sigil."),
+    (". Speak those ", ". Give those "),
+)
+
+
+def _current_wording(data):
+    """A question pinned under earlier wording, read as it is worded now.
+
+    The stored definition is never rewritten: its answer, hints, attempts
+    and evidence are served as pinned. Only phrases that changed after
+    questions were first opened are read forward, so two questions side by
+    side do not ask in two vocabularies. Some once said "speak"; a cipher
+    once hid its shift, which its pinned answer states.
+    """
+    prompt = data["prompt"]
+    if data["kind"] is PuzzleKind.CIPHER and _HIDDEN_SHIFT in prompt:
+        cipher = prompt.split(_HIDDEN_SHIFT, 1)[1].split(".", 1)[0].strip().lower()
+        answer = str(data.get("answer", "")).strip().lower()
+        if cipher and len(cipher) == len(answer) and cipher.isalpha() and answer.isalpha():
+            shifts = {(ord(c) - ord(a)) % 26 for c, a in zip(cipher, answer)}
+            if len(shifts) == 1 and 0 not in shifts:
+                return prompt.replace(
+                    _HIDDEN_SHIFT, "each letter turned forward "
+                    f"{generators._places(shifts.pop())} through the alphabet: ")
+        return prompt
+    for old, new in _SPOKEN:
+        prompt = prompt.replace(old, new)
+    return prompt
 
 
 def _live_node(seed, node):

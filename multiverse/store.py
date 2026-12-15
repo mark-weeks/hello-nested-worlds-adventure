@@ -232,6 +232,24 @@ def resolve_node_by_name(seed: int, name: str) -> SpatialNode | None:
     return _chain(seed, path, version)
 
 
+def children_of(seed: int, node: SpatialNode) -> list[SpatialNode]:
+    """The stored nodes born directly inside `node`, in sibling order.
+
+    For a node resolved with its ancestor chain, which carries no children.
+    The rows are as born: no overlay is applied and nothing is linked into
+    the caller's tree.
+    """
+    address = getattr(node, "address", None)
+    breadth = getattr(node, "_breadth", 0)
+    if not address or not isinstance(breadth, int) or breadth < 1:
+        return []
+    parent = dotted_of(address)
+    rows = persistence.get_world_node_chain(
+        seed, [f"{parent}.{i}" for i in range(1, breadth + 1)])
+    version = generator_version(seed)
+    return [_node_from_row(row, version) for row in rows]
+
+
 def node_at(seed: int, address: str) -> SpatialNode | None:
     """The stored node at `address` (digits or dot-joined form) with its
     ancestor chain, or None when nothing was born there. For code that holds

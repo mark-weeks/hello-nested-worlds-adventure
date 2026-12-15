@@ -511,7 +511,7 @@ for (const route of ['/map', '/app']) {
   });
 }
 
-test('/app: the travelers panel says how to meet travelers and opens Speak with one', async ({browser}) => {
+test('/app: the travelers panel says how to meet travelers and opens Speak to one', async ({browser}) => {
   const server = await fixture(); const context = await browser.newContext();
   const page = await context.newPage();
   try {
@@ -533,11 +533,19 @@ test('/app: the travelers panel says how to meet travelers and opens Speak with 
     await expect(panel).not.toContainText('No one is walking right now.');
     const interact = page.getByRole('region', {name: 'Interact here'});
     await interact.getByRole('button', {name: 'Puzzle', exact: true}).click();
-    await panel.getByRole('button', {name: 'Speak with Tessera', exact: true}).click();
+    await panel.getByRole('button', {name: 'Speak to Tessera', exact: true}).click();
     await expect(interact.getByRole('button', {name: 'Speak', exact: true})).toHaveAttribute('aria-pressed', 'true');
+    // The addressee is named on one line; the list of others stays folded until asked for.
+    const addressee = interact.locator('#speak-addressee');
+    const change = interact.getByRole('button', {name: 'Change who you are speaking to', exact: true});
     const targets = interact.getByRole('group', {name: 'Speak to', exact: true});
-    await expect(targets.getByRole('button', {name: 'Tessera · tender', exact: true})).toHaveAttribute('aria-pressed', 'true');
-    await expect(targets.getByRole('button', {name: 'the place', exact: true})).toHaveAttribute('aria-pressed', 'false');
+    await expect(addressee).toHaveText('Tessera · tender');
+    await expect(targets).toHaveCount(0);
+    await change.click();
+    await expect(targets.getByRole('group', {name: 'Here now', exact: true}).getByRole('button', {name: 'Tessera · tender', exact: true})).toHaveAttribute('aria-pressed', 'true');
+    await expect(targets.getByRole('button', {name: 'This place', exact: true})).toHaveAttribute('aria-pressed', 'false');
+    await change.click();
+    await expect(targets).toHaveCount(0);
     await expect(interact.getByRole('button', {name: 'Speak to Tessera', exact: true})).toBeVisible();
 
     // When the traveler walks on, the player still sees who the line goes to
@@ -549,12 +557,17 @@ test('/app: the travelers panel says how to meet travelers and opens Speak with 
     // A traveler the player has met stays listed and addressable after the walk ends.
     await expect(panel).toContainText('Met earlier');
     await expect(panel).not.toContainText('No one is walking right now.');
-    await expect(targets.getByRole('button', {name: /^Tessera/})).toHaveAttribute('aria-pressed', 'true');
-    await targets.getByRole('button', {name: 'the place', exact: true}).click();
-    await expect(interact.getByRole('button', {name: 'Speak to node', exact: true})).toBeVisible();
+    await expect(addressee).toHaveText('Tessera · tender');
+    await change.click();
+    await expect(targets.getByRole('group', {name: 'Met earlier', exact: true}).getByRole('button', {name: 'Tessera · tender', exact: true})).toHaveAttribute('aria-pressed', 'true');
+    await targets.getByRole('button', {name: 'This place', exact: true}).click();
+    // Choosing folds the list and returns the keyboard to the line being written.
+    await expect(targets).toHaveCount(0);
+    await expect(draft).toBeFocused();
+    await expect(addressee).toHaveText('this place');
+    await expect(interact.getByRole('button', {name: 'Speak to this place', exact: true})).toBeVisible();
     await expect(draft).toHaveValue('A line begun before they left.');
-    await expect(targets.getByRole('button', {name: 'Tessera · tender', exact: true})).toHaveAttribute('title', 'met on your travels');
-    await panel.getByRole('button', {name: 'Speak with Tessera', exact: true}).click();
+    await panel.getByRole('button', {name: 'Speak to Tessera', exact: true}).click();
     await expect(interact.getByRole('button', {name: 'Speak to Tessera', exact: true})).toBeVisible();
     await expect(page.locator('#node-name')).toHaveAttribute('title', here);
 
@@ -570,7 +583,52 @@ test('/app: the travelers panel says how to meet travelers and opens Speak with 
     await page.reload();
     const again = page.getByRole('region', {name: 'Interact here'});
     await expect(again.getByRole('textbox', {name: 'Message to this place'})).toHaveValue('');
-    await expect(again.getByRole('group', {name: 'Speak to', exact: true}).getByRole('button', {name: 'Tessera · tender', exact: true})).toBeVisible();
+    await again.getByRole('button', {name: 'Change who you are speaking to', exact: true}).click();
+    await expect(again.getByRole('group', {name: 'Met earlier', exact: true}).getByRole('button', {name: 'Tessera · tender', exact: true})).toBeVisible();
+  } finally { await context.close(); await server.close(); }
+});
+
+test('/app: the Speak filter stays editable when a traveler walks out of reach while the player types', async ({browser}) => {
+  const server = await fixture(); const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    // Eight travelers have left traces here; the filter box appears past eight.
+    await page.route(url => url.pathname === '/history' && url.searchParams.has('node_name'), async route => {
+      const response = await route.fetch(); const body = await response.json();
+      body.mutations = [...(body.mutations || []), ...Array.from({length: 8}, (_, i) => ({id: 9000 + i, data: {agent: `Trace${i}`, persona: 'scholar'}}))];
+      await route.fulfill({response, json: body});
+    });
+    const relay = await enter(page, server, '/app');
+    const here = await page.locator('#node-name').getAttribute('title');
+    const world = await (await page.request.get(server.url + '/world?depth=2', {headers: {'X-Beta-Key': adaKey}})).json();
+    const elsewhere = [world.world, ...world.world.children].find(place => place.name !== here);
+    relay.send({type: 'agent_enter', name: 'Tessera', persona: 'tender', participant_id: 'e'.repeat(32)});
+    relay.send({type: 'agent_move', name: 'Tessera', persona: 'tender', node: here, participant_id: 'e'.repeat(32)});
+    const interact = page.getByRole('region', {name: 'Interact here'});
+    await interact.getByRole('button', {name: 'Change who you are speaking to', exact: true}).click();
+    const targets = interact.getByRole('group', {name: 'Speak to', exact: true});
+    const find = targets.getByRole('textbox', {name: 'Find a traveler', exact: true});
+    await find.fill('Tess');
+    await expect(targets.getByRole('button', {name: 'Tessera · tender', exact: true})).toBeVisible();
+    await expect(targets.getByRole('button', {name: /^Trace/})).toHaveCount(0);
+
+    // She walks on: nine in reach become eight, and nobody matches the text.
+    relay.send({type: 'agent_move', name: 'Tessera', persona: 'tender', node: elsewhere.name, participant_id: 'e'.repeat(32)});
+    await expect(targets.getByText('No traveler by that name is in reach.', {exact: true})).toBeVisible();
+    await expect(find).toBeVisible();
+    await expect(find).toHaveValue('Tess');
+    await find.fill('');
+    await expect(targets.getByRole('button', {name: /^Trace/})).toHaveCount(8);
+    // Clearing the box keeps it, and the keyboard in it, until the list folds.
+    await expect(find).toBeFocused();
+    await find.press('Escape');
+    await expect(targets).toHaveCount(0);
+    const change = interact.getByRole('button', {name: 'Change who you are speaking to', exact: true});
+    await expect(change).toBeFocused();
+    // Reopened with eight in reach and nothing typed, the box is not needed.
+    await change.click();
+    await expect(targets.getByRole('button', {name: /^Trace/})).toHaveCount(8);
+    await expect(find).toHaveCount(0);
   } finally { await context.close(); await server.close(); }
 });
 
@@ -588,13 +646,12 @@ test('/app: speaking with a traveler below the loaded horizon still addresses th
     });
     relay.send({type: 'agent_enter', name: 'Tessera', persona: 'tender', participant_id: 'e'.repeat(32)});
     relay.send({type: 'agent_move', name: 'Tessera', persona: 'tender', node: deep.name, address, participant_id: 'e'.repeat(32)});
-    await page.getByRole('button', {name: 'Speak with Tessera', exact: true}).click();
+    await page.getByText('Travelers & chat', {exact: true}).locator('..').getByRole('button', {name: 'Speak to Tessera', exact: true}).click();
     await loaded;
     await expect(page.locator('#node-name')).toHaveAttribute('title', deep.name);
     const interact = page.getByRole('region', {name: 'Interact here'});
     await expect(interact.getByRole('button', {name: 'Speak to Tessera', exact: true})).toBeVisible();
-    await expect(interact.getByRole('group', {name: 'Speak to', exact: true}).getByRole('button', {name: /^Tessera/}))
-      .toHaveAttribute('aria-pressed', 'true');
+    await expect(interact.locator('#speak-addressee')).toHaveText(/^Tessera/);
     await expect(interact).toBeFocused();
   } finally { await context.close(); await server.close(); }
 });

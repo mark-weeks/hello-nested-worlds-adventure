@@ -139,8 +139,7 @@ for (const route of ['/map', '/app']) {
       const done = notices.find(m => m.type === 'agent_done');
       expect(done.nodes_visited).toBe(tick.work.visited);
       expect(done.nodes_visited).toBeGreaterThan(0);
-      const visitText = route === '/map' ? `Agent: ${done.nodes_visited} nodes from`
-        : `Agent visited ${done.nodes_visited} nodes from`;
+      const visitText = `A traveler visited ${done.nodes_visited} places from`;
       await expect(page.getByText(visitText, { exact: false }).first()).toBeVisible();
       await expect.poll(() => notices.find(m => m.type === 'scale_act' && m.actor === 'Tessera')).toBeTruthy();
       const accepted = notices.find(m => m.type === 'scale_act' && m.actor === 'Tessera');
