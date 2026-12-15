@@ -49,6 +49,7 @@ from server.world_mechanics import (
     node_addresses as _node_addresses,
     resolve_entangled_twin as _resolve_entangled_twin,
     resolve_node as _resolve_node,
+    served_children as _served_children,
 )
 from server.websocket import handle_websocket
 
@@ -1532,9 +1533,11 @@ class Handler(BaseHTTPRequestHandler):
         # Media revisions follow material state, not the number of interactions.
         sig = imageprompt.style_signature(node.level, node.properties, history,
                                           ripple_score=node.ripple_score)
-        # The places born inside this one are drawn into its scene. They are
-        # fixed at birth, so they take no part in the picture key.
-        node.children = store.children_of(seed_int, node)
+        # The places born inside this one are drawn into its scene, as they
+        # are served now. They take no part in the picture key: a picture
+        # shows them as they were when it was made, and a later change to a
+        # child does not buy the parent a new one.
+        node.children = _served_children(seed_int, node)
         return node, history, f"{seed_int}:{node.name}:{imageprompt.PROMPT_REVISION}:{sig}"
 
     def _do_controlled_image(self, body: dict, user_key: str) -> None:

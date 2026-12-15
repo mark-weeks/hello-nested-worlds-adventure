@@ -12,8 +12,9 @@ words; private operational chat never contributes.
 The prompt is fully deterministic given (level, properties, history,
 children); a short signature of the style-determining inputs is folded into
 the cache key so visuals regenerate when the style would visibly change, not
-just when raw history count crosses a 5-event bucket. Children are fixed at
-birth, so they take no part in the signature.
+just when raw history count crosses a 5-event bucket. Children are drawn as
+the caller serves them and take no part in the signature: a later change to a
+child does not retire its parent's picture.
 """
 from __future__ import annotations
 

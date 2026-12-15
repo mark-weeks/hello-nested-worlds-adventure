@@ -4,7 +4,7 @@ Status: checklist L4: the image prompt no longer carries the born name (only the
 
 - **A scene picture is now asked for in terms a picture can show, at the right scale, with
   the places inside it in the frame** (`server/imageprompt.py`, `server/handlers.py`,
-  `multiverse/store.py`, `tests/test_imageprompt.py`, `tests/test_image_route_policy.py`).
+  `server/world_mechanics.py`, `multiverse/store.py`, `tests/test_imageprompt.py`, `tests/test_image_route_policy.py`).
   Owner direction from the 15 December staging test: generated art did not reflect a
   place's conditions, drew things of the wrong size for the scale, and never showed the
   places inside the one pictured. Printing the prompts for one node per scale of world
@@ -19,8 +19,11 @@ Status: checklist L4: the image prompt no longer carries the born name (only the
   orbiting the star, objects standing in the room by kind, material and condition). The
   born name is left out except the kind word of a room or object (Gallery, Instrument).
   The untouched mood now says only that nobody has been there. Children come from a new
-  `store.children_of` (one indexed read of the born rows); they are fixed at birth and
-  take no part in the picture key. The key's revision moves from `sensory-v1` to
+  `store.children_of` (one indexed read of the born rows) with their current property
+  overlays applied by `world_mechanics.served_children`, so a child changed before the
+  picture is made is drawn as it is now (Codex's review reproduced a room describing a
+  fractured object by its born condition). Children take no part in the picture key: a
+  later change to a child does not buy the parent a new picture. The key's revision moves from `sensory-v1` to
   `sensory-v2`, so every stored picture is made again on the next visit to its place,
   within the route's existing daily and per-player ceilings; the old files and rows are
   left where they are and nothing deletes them. Measured over all 4,208 born nodes of

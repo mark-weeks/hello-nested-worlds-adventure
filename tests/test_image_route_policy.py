@@ -253,6 +253,26 @@ def test_the_prompt_sent_shows_the_places_born_inside_the_one_pictured(http, tmp
     assert store.children_of(382, store.resolve_node_by_name(382, leaf.name)) == []
 
 
+def test_a_child_changed_before_the_first_picture_is_drawn_as_it_is_now(http, tmp_path, monkeypatch,
+                                                                       provider):
+    from multiverse import store
+    _activate(tmp_path, monkeypatch)
+    room = store.world_tree(382, 8)
+    while room.level != "Room":
+        room = room.children[0]
+    thing = room.children[0]
+    assert thing.properties["condition"] == "damaged"
+    persistence.record_substance_change(382, thing.name, "TEST", None, {},
+                                        {"condition": "corrupted", "material": "cold iron"})
+    assert http("/image", body={"node_name": room.name})[0] == 200
+    prompt = json.loads(provider.sent[0][0].body)["prompt"]
+    assert "of cold iron, warped and corrupted" in prompt
+    assert "visibly cracked and damaged" not in prompt.split("Standing in the room")[1].split(";")[0]
+    # The born row is untouched: only the served view carries the change.
+    born = store.children_of(382, store.resolve_node_by_name(382, room.name))[0]
+    assert born.properties["condition"] == "damaged"
+
+
 def test_a_picture_made_from_the_earlier_wording_is_made_again(http, tmp_path, monkeypatch,
                                                                provider):
     from server import imageprompt
