@@ -329,7 +329,7 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
     const scale = k ?? Math.max(view.current.k, fit.current.full);
     show(scale, width / 2 - node.y * scale, height / 2 - node.x * mapSqueeze(scale, fit.current) * scale);
   }
-  live.current = { fitNow, fitted, onMoved, draw, measure };
+  live.current = { fitNow, fitted, onMoved, draw, measure, show };
 
   // One zoom behaviour for the life of the view: a drag in progress is never
   // torn down by a redraw.
@@ -356,11 +356,17 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
     });
     element.call(behavior.current).on("dblclick.zoom", null);
     // A fitted world stays fitted when the window or the text size changes.
+    let frame = svg.current.getBoundingClientRect();
     const resize = new ResizeObserver(() => {
+      const was = frame;
+      frame = svg.current.getBoundingClientRect();
       if (live.current.fitted) live.current.fitNow();
       else if (live.current.measure()) {
-        view.current = { ...view.current, q: mapSqueeze(view.current.k, fit.current) };
-        live.current.draw();
+        // A new frame changes the squeeze of the rows. The place that was at
+        // the centre of the old frame stays at the centre of the new one.
+        const { k, q, x, y } = view.current, next = mapSqueeze(k, fit.current);
+        live.current.show(k, x + (frame.width - was.width) / 2,
+          frame.height / 2 - (was.height / 2 - y) * next / q);
       }
     });
     resize.observe(svg.current);

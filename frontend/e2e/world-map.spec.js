@@ -278,3 +278,30 @@ test('/map/ with a trailing slash opens the World map too', async ({page}) => {
     await expect(page.getByRole('group', {name: 'World map', exact: true})).toBeVisible();
   } finally { await server.close(); }
 });
+
+test('resizing the window keeps the place at the centre of the map in view', async ({page}) => {
+  const server = await serveUX();
+  try {
+    await page.setViewportSize({width: 1280, height: 800});
+    await enterUX(page, server, '/', keeper);
+    const map = page.getByRole('group', {name: 'World map', exact: true});
+    const tools = map.getByRole('toolbar', {name: 'Map view', exact: true});
+    await tools.getByRole('button', {name: 'Whole world', exact: true}).click();
+    await expect.poll(() => outside(page)).toBe(0);
+    await tools.getByRole('button', {name: 'Find me', exact: true}).click();
+    // Where the player's dot sits, as a share of the frame.
+    const where = () => page.evaluate(() => {
+      const frame = document.querySelector('.map-world').getBoundingClientRect();
+      const dot = document.querySelector('.map-world .map-dot[aria-current="location"] circle').getBoundingClientRect();
+      return {x: (dot.left + dot.width / 2 - frame.left) / frame.width, y: (dot.top + dot.height / 2 - frame.top) / frame.height};
+    });
+    await expect.poll(async () => Math.abs((await where()).y - 0.5)).toBeLessThan(0.02);
+    for (const [width, height] of [[1600, 900], [1920, 1080], [1024, 700], [1280, 800]]) {
+      await page.setViewportSize({width, height});
+      await expect.poll(async () => Math.abs((await where()).y - 0.5)).toBeLessThan(0.03);
+      expect(Math.abs((await where()).x - 0.5)).toBeLessThan(0.03);
+    }
+    // The zoom itself is untouched, and the view was not handed back to the fitted world.
+    await expect(tools.getByRole('button', {name: 'Whole world', exact: true})).toHaveAttribute('aria-pressed', 'false');
+  } finally { await server.close(); }
+});
