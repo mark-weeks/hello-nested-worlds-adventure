@@ -186,6 +186,9 @@ export default function MapView({ world, currentNode, onJump, focusOnOpen = fals
   }
 
   const near = distance === "near";
+  // The dot view shows the whole world however it is opened, so opening it
+  // by zooming out reads the rest of the tree as the Whole world button does.
+  useEffect(() => { if (!near && !worldComplete) onLoadWhole?.(); }, [near]);
   return <div className="map-view" role="group" aria-label="World map">
     <div className="map-tools" role="toolbar" aria-label="Map view">
       <button type="button" aria-pressed={distance === "whole"} onClick={() => {
@@ -243,8 +246,8 @@ export default function MapView({ world, currentNode, onJump, focusOnOpen = fals
     <p className="map-hint" id={instructions}>
       Choose a place to travel. With a keyboard, browse with the arrow keys and travel with Enter.
     </p>
-    <p className="map-hint map-reading" role="status">
-      {distance !== "whole" || worldComplete ? ""
+    <p className={`map-hint map-reading${near ? "" : " map-reading-open"}`} role="status">
+      {near || worldComplete ? ""
         : wholeStatus === "error" ? "The rest of the world could not be read. These are the places already loaded. Choose Whole world to try again."
         : "Loading every place…"}
     </p>

@@ -305,3 +305,34 @@ test('resizing the window keeps the place at the centre of the map in view', asy
     await expect(tools.getByRole('button', {name: 'Whole world', exact: true})).toHaveAttribute('aria-pressed', 'false');
   } finally { await server.close(); }
 });
+
+test('zooming out from the cards loads every place too, and keeps the player\'s dot where it was', async ({page}) => {
+  const server = await serveUX();
+  try {
+    await page.setViewportSize({width: 1280, height: 800});
+    await enterFresh(page, server, '/map');
+    const map = page.getByRole('group', {name: 'World map', exact: true});
+    await expect(map.locator('.map-place[aria-current="location"]')).toBeVisible();
+    const headers = {'X-Beta-Key': 'nw_' + 'a'.repeat(32)};
+    const count = place => 1 + (place.children || []).reduce((sum, child) => sum + count(child), 0);
+    const full = count((await (await page.request.get(server.url + '/world?depth=11', {headers})).json()).world);
+    // Hold the full tree back so the partial view and its loading line can be seen.
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route(url => url.pathname === '/world' && url.searchParams.get('depth') === '11', async route => {
+      const response = await route.fetch(); await held; await route.fulfill({response});
+    });
+    await map.getByRole('button', {name: 'Zoom out', exact: true}).click();
+    const world = map.getByRole('group', {name: 'The whole world', exact: true});
+    await expect(map.getByRole('status')).toHaveText('Loading every place…');
+    const here = world.locator('.map-dot[aria-current="location"] circle').first();
+    const before = await here.boundingBox();
+    expect(await world.locator('.map-dot').count()).toBeLessThan(full);
+    release();
+    await expect(world.locator('.map-dot')).toHaveCount(full);
+    await expect(map.getByRole('status')).toHaveText('');
+    const after = await here.boundingBox();
+    expect(Math.abs(after.x + after.width / 2 - before.x - before.width / 2)).toBeLessThan(2);
+    expect(Math.abs(after.y + after.height / 2 - before.y - before.height / 2)).toBeLessThan(2);
+  } finally { await server.close(); }
+});

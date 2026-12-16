@@ -140,5 +140,7 @@
 .map-labels .map-you text { fill: var(--accent); font-weight: 650; }
 /* Kept in the page while empty so its first words are announced. */
 .map-reading:empty { margin: 0; padding: 0; min-height: 0; border: 0; }
+/* Beside the dot view the line keeps its height, so its words coming and going do not resize the map. */
+.map-reading.map-reading-open { margin: 0; padding: 0 1rem .5rem; min-height: 1.4em; box-sizing: content-box; }
 /* On a phone the map leaves page above and below it to scroll the page by. */
 @media (max-width: 700px) { .map-world { max-height: 60dvh; } }
