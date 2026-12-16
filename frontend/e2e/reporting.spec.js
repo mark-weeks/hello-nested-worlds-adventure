@@ -599,7 +599,7 @@ test('/app: the travelers panel says how to meet travelers and opens Speak to on
 
     // A sent chat line is seen to arrive beside the box it was typed in.
     const log = page.getByRole('log', {name: 'Recent chat', exact: true});
-    await expect(log).toContainText('No lines since you opened this page.');
+    await expect(log).toContainText('No lines in this tab yet.');
     relay.send({type: 'chat', name: 'Ada', text: 'A line that should be seen.', participant_id: 'a'.repeat(32), evidence_ref: null});
     await expect(log).toContainText('Ada: A line that should be seen.');
     await page.getByText('Sound & help', {exact: true}).click();

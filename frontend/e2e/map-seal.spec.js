@@ -59,7 +59,9 @@ test('a map jump under a seal opens the room’s puzzle and a late refusal leave
     await travelUnderSeal();
     await page.waitForFunction(() => window.sealFrame);
     const denial = await page.evaluate(() => window.sealFrame);
-    expect(displayName(denial.node)).toBe('Lucent Thorn Loom');
+    // The journey stops at the room the map shows as sealed, so the room is
+    // what the server is asked for and what it refuses.
+    expect(displayName(denial.node)).toBe('Mossbound Orchard Alcove');
     expect(displayName(denial.sealed_by)).toBe('Mossbound Orchard Alcove');
     const place = page.locator('#node-name');
     await expect(place).toHaveAttribute('title', denial.sealed_by);
@@ -81,7 +83,7 @@ test('a map jump under a seal opens the room’s puzzle and a late refusal leave
     const interact = page.getByRole('region', {name: 'Interact here'});
     await expect(interact.getByRole('button', {name: 'Puzzle', exact: true})).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#seal-notice')).toHaveText(
-      `This place is sealed. Type its key in the answer box below to enter. The key is written in ${displayName(denial.keeper)}. ${displayName(denial.node)} lies beyond the seal.`);
+      `Mossbound Orchard Alcove is sealed. Type its key in the answer box below to enter. The key is written in ${displayName(denial.keeper)}. Lucent Thorn Loom lies beyond the seal.`);
     await expect(page.getByRole('region', {name: 'Interact here'}).getByText(denial.prompt, {exact: true})).toBeVisible();
     // Refused at the seal, the player reads that they are outside, not the room's interior.
     await expect(page.locator('#node-level')).toHaveText('Room · sealed · you are outside');
@@ -94,6 +96,13 @@ test('a map jump under a seal opens the room’s puzzle and a late refusal leave
     await page.evaluate(() => { window.holdNextSeal = true; });
     await travelUnderSeal();
     await page.waitForFunction(() => typeof window.deliverSeal === 'function');
+    // The server's refusal has not been delivered, and the threshold is
+    // already drawn: neither the room's inside nor the place beyond it shows.
+    await expect(place).toHaveAttribute('title', denial.sealed_by);
+    await expect(page.locator('#node-level')).toHaveText('Room · sealed · you are outside');
+    await expect(page.locator('#seal-notice')).toContainText('Lucent Thorn Loom lies beyond the seal.');
+    await expect(interact.getByRole('button', {name: 'Puzzle', exact: true})).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('textbox', {name: 'Puzzle answer', exact: true})).toHaveValue('');
     await keeperMarker.click();
     await expect(place).toHaveAttribute('title', keeper);
     await page.evaluate(async () => {
@@ -289,3 +298,78 @@ for (const route of ['/app']) {
     } finally { release(); await page.unrouteAll({behavior: 'wait'}).catch(() => {}); await other.close(); await server.close(); }
   });
 }
+
+test('a place beyond a seal is never drawn, and a reload stays at the threshold', async ({page}) => {
+  const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
+  const keeper = samples[0].before.name;
+  const server = await serveUX();
+  try {
+    // Every heading the scene ever shows is recorded, so a place drawn for
+    // a fraction of a second is caught as surely as one that stays.
+    await page.addInitScript(() => {
+      window.headings = [];
+      new MutationObserver(() => {
+        const title = document.getElementById('node-name')?.getAttribute('title');
+        const level = document.getElementById('node-level')?.textContent;
+        if (title) window.headings.push(`${level} | ${title}`);
+      }).observe(document, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['title']});
+    });
+    await enterUX(page, server, '/app', keeper);
+    await expect(page.getByText('● Connected to the shared world')).toBeVisible();
+    await page.getByRole('button', {name: 'World map', exact: true}).click();
+    const map = page.getByRole('group', {name: 'World map'});
+    const roomMarker = map.getByRole('button', {name: /Mossbound Orchard Alcove/});
+    const childMarker = map.getByRole('button', {name: /Lucent Thorn Loom/});
+    await map.getByRole('button', {name: /Emberlit Orchard Terraces/}).focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
+    await expect(roomMarker).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(childMarker).toBeFocused();
+    await page.keyboard.press('Enter');
+    const place = page.locator('#node-name');
+    await expect(place).toHaveText('Mossbound Orchard Alcove');
+    await expect(page.locator('#node-level')).toHaveText('Room · sealed · you are outside');
+    await expect(page.locator('#seal-notice')).toContainText('Mossbound Orchard Alcove is sealed.');
+    await expect(page.locator('#seal-notice')).toContainText('Lucent Thorn Loom lies beyond the seal.');
+    // The lock says how hard it is in words.
+    await expect(page.locator('#puzzle-difficulty')).toHaveText(/^ ?Difficulty [1-4] of 4$/);
+    const room = await place.getAttribute('title');
+    const seen = await page.evaluate(() => window.headings);
+    expect(seen.filter(h => /Lucent Thorn Loom/.test(h))).toEqual([]);
+    // The room is only ever shown from outside.
+    expect(seen.filter(h => h.endsWith(`| ${room}`) && !h.startsWith('Room · sealed · you are outside'))).toEqual([]);
+
+    // Choosing the place beyond again from the threshold changes nothing on screen.
+    await page.evaluate(() => { window.headings = []; });
+    await roomMarker.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(childMarker).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#seal-notice')).toContainText('Lucent Thorn Loom lies beyond the seal.');
+    await expect(place).toHaveAttribute('title', room);
+    expect((await page.evaluate(() => window.headings)).filter(h => /Lucent Thorn Loom/.test(h))).toEqual([]);
+
+    // The server saved no position at the seal; the tab still returns to it.
+    const saved = await page.request.get(server.url + '/position', {headers: {'X-Beta-Key': key}});
+    expect((await saved.json()).position.node).toBe(keeper);
+    await page.reload();
+    await expect(place).toHaveAttribute('title', room);
+    await expect(page.locator('#node-level')).toHaveText('Room · sealed · you are outside');
+    await expect(page.locator('#seal-notice')).toContainText('Mossbound Orchard Alcove is sealed.');
+    const after = await page.evaluate(() => window.headings);
+    expect(after.filter(h => !h.endsWith(`| ${room}`))).toEqual([]);
+    expect(after.filter(h => !h.startsWith('Room · sealed · you are outside'))).toEqual([]);
+
+    // Walking away forgets the threshold: the next reload resumes where the player stands.
+    // (The map view itself is kept across a reload.)
+    await map.getByRole('button', {name: /Emberlit Orchard Terraces/}).click();
+    await expect(place).toHaveAttribute('title', keeper);
+    await expect(page.locator('#seal-notice')).toHaveCount(0);
+    await page.reload();
+    await expect(place).toHaveAttribute('title', keeper);
+    await expect(page.locator('#seal-notice')).toHaveCount(0);
+  } finally {
+    await server.close();
+  }
+});

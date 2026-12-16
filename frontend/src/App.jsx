@@ -13,6 +13,8 @@ import { createNodeRefresher } from "./nodeRefresh.js";
 import { createChatDraft, createChatRestore } from "./chatDraft.js";
 import { rememberTravelers } from "./speakTargets.js";
 import { arrivalScreen, openWorld, WORLD_UNREACHED_LINE } from "./arrival.js";
+import { readChatLog, restoredFor, writeChatLog } from "./chatLog.js";
+import { heldAfterReload, rememberThreshold, savedThreshold, thresholdOn } from "./seal.js";
 import { NodeAmbience } from "../../static/score.js";
 
 // Honor the OS-level motion preference: transient overlays (ripples,
@@ -171,7 +173,10 @@ export default function App() {
   const eventIds = useRef(0);
   // The last chat lines and replies, kept apart from the capped feed so
   // unrelated events cannot push them out from beside the chat box.
-  const [chatLines, setChatLines] = useState([]);
+  // They survive a reload of this tab (chatLog.js).
+  const [restoredChat] = useState(() => readChatLog(sessionStorage));
+  const restoredViewer = useRef(restoredChat.viewer);
+  const [chatLines, setChatLines] = useState(restoredChat.lines);
   const pushEvent = useCallback((evt) => {
     const row = { ...evt, id: ++eventIds.current };
     setEvents(ev => [row, ...ev].slice(0, MAX_EVENTS));
@@ -292,6 +297,9 @@ export default function App() {
         return node;
       });
       setNodeStack(path);
+      // A threshold remembered from before a reload holds only while the
+      // room just served is still sealed.
+      setSealNotice(notice => heldAfterReload(notice, path.at(-1)));
       placed = true;
       // A deep link selects this arrival once; later reloads resume actual travel.
       if (new URLSearchParams(location.search).has("node")) {
@@ -405,7 +413,9 @@ export default function App() {
       const previousViewer = liveViewerId.current;
       const viewer = msg.participant_id || null;
       setEvents(feed => globalThis.EnfoldedClient.liveEventsAfterWelcome(feed, previousViewer, viewer));
-      setChatLines(lines => globalThis.EnfoldedClient.liveEventsAfterWelcome(lines, previousViewer, viewer));
+      setChatLines(lines => globalThis.EnfoldedClient.liveEventsAfterWelcome(
+        restoredFor(lines, restoredViewer.current, viewer), previousViewer, viewer));
+      restoredViewer.current = null;
       // Another viewer in this tab does not inherit the travelers the last one met.
       if (previousViewer && viewer && previousViewer !== viewer) {
         setMet([]);
@@ -456,7 +466,10 @@ export default function App() {
             setNodeStack(nodeStack.slice(0, threshold + 1));
           }
         }
-        setSealNotice({ room, keeper: msg.keeper || "", beyond: msg.node !== room ? msg.node : "" });
+        // The refusal is the server's word. A place the player was heading
+        // for beyond this room stays named.
+        setSealNotice(prior => ({ room, keeper: msg.keeper || "",
+          beyond: msg.node !== room ? msg.node : prior?.room === room && !prior.opened ? prior.beyond || "" : "" }));
         pushEvent({ type: "system",
                     text: `▦ ${displayName(room)} is sealed — its key is written in ${displayName(msg.keeper) || "the scale above"}` });
         if (msg.prompt) pushEvent({ type: "system", text: msg.prompt });
@@ -582,10 +595,15 @@ export default function App() {
     if (cancelled()) return;
     const link = new URLSearchParams(location.search);
     const linked = link.get("node");
-    const targetNode = linked || position?.node || localStorage.getItem(LAST_NODE_KEY);
+    // A threshold this tab stood at is not a saved position (the server
+    // keeps none at a seal), so it is asked for here, ahead of the place
+    // before it. A link names its own destination.
+    const threshold = linked ? null : savedThreshold(sessionStorage);
+    const targetNode = linked || threshold?.room || position?.node || localStorage.getItem(LAST_NODE_KEY);
     // The address travels with the node it describes: the link's own, the
-    // server's saved position, or this browser's cache.
+    // threshold's, the server's saved position, or this browser's cache.
     const known = linked ? link.get("at")
+      : threshold ? threshold.address || null
       : position?.node ? position.address : savedAddress(localStorage);
     const destination = await destinationAddress(targetNode, known, readAddress);
     if (cancelled()) return;
@@ -605,6 +623,9 @@ export default function App() {
       INITIAL_WORLD_DEPTH,
       MAX_WORLD_DEPTH,
     );
+    // Drawn as a threshold from the first paint. The tree about to be read
+    // says whether the room is still sealed (loadWorld).
+    if (threshold) setSealNotice({ room: threshold.room, keeper: threshold.keeper, beyond: "", presumed: true });
     loadWorld({ depth: targetDepth, targetNode, targetAddress });
   }, [loadWorld]);
 
@@ -652,6 +673,12 @@ export default function App() {
       return choice.arrived || currentNodeName !== choice.from ? null : choice;
     });
   }, [currentNodeName]);
+  useEffect(() => { writeChatLog(sessionStorage, participantId, chatLines); }, [participantId, chatLines]);
+  // A reload returns to the threshold the player was standing at.
+  useEffect(() => {
+    if (!currentNodeName) return;
+    rememberThreshold(sessionStorage, sealNotice?.room === currentNodeName ? sealNotice : null, currentAddress);
+  }, [sealNotice, currentNodeName, currentAddress]);
   // The seal line belongs to the refused room; walking away retires it, and
   // a later refusal there raises it again.
   useEffect(() => { setSealNotice(notice => notice && notice.room !== currentNodeName ? null : notice); }, [currentNodeName]);
@@ -667,6 +694,23 @@ export default function App() {
     }
   }, [walkThrough, connected, currentNodeName, sendMessage]);
 
+  // Go where a path leads, stopping at the threshold of a room the map
+  // already shows as sealed (seal.js). The move for that room is still sent
+  // and the server's answer stands; the room is read again in case the seal
+  // opened since the tree was served.
+  const stackRef = useRef(nodeStack);
+  stackRef.current = nodeStack;
+  const sealRef = useRef(sealNotice);
+  sealRef.current = sealNotice;
+  const travel = useCallback((path) => {
+    const outside = sealRef.current && !sealRef.current.opened ? sealRef.current.room : null;
+    const stop = thresholdOn(path, stackRef.current, outside);
+    if (!stop) { setNodeStack(path); return; }
+    setSealNotice(stop.notice);
+    setNodeStack(stop.stack);
+    nodeRefresher.current(seedRef.current, stop.notice.room).catch(() => {});
+  }, []);
+
   // Jump to a place or a traveler: rebuild the real ancestry stack. A place
   // in the fetched tree is found by its name. One outside it is reached by
   // the address the server sent beside the name ("1121" lies under 1→1→2→1):
@@ -678,7 +722,7 @@ export default function App() {
     const serial = ++jumpSerial.current;
     const inView = findPath(root, nodeName);
     if (inView) {
-      setNodeStack(inView);
+      travel(inView);
       return;
     }
     // A place named without its address (a frame that carried only the
@@ -709,8 +753,8 @@ export default function App() {
       pushEvent({ type: "system",
                   text: `▼ ${displayName(nodeName)} lies enfolded beneath ${displayName(cur.name)}` });
     }
-    setNodeStack(path);
-  }, [loadWorld, pushEvent, worldDepth]);
+    travel(path);
+  }, [loadWorld, pushEvent, travel, worldDepth]);
 
   const speakWith = useCallback((name, traveler) => {
     // A traveler who has walked on is addressed from where the player stands.
@@ -961,6 +1005,7 @@ function Intro({ onBegin }) {
           <li style={s.introItem}><b style={s.introVerb}>Act</b> — change what matters to you. Each scale offers different possibilities; combine actions and follow their consequences.</li>
           <li style={s.introItem}><b style={s.introVerb}>Solve</b> — crack a place's puzzle; the ripple settles places far above and below.</li>
         </ul>
+        <p id="intro-first-step" style={s.introBody}>A first step, if you want one: open <b>Puzzle</b> where you arrive and answer the place's question. Nothing here has to be done in order.</p>
         <p style={s.introBody}>Some travelers you meet are AI. You won't always be able to tell, but if you ask one, it will tell you the truth.</p>
         <button onClick={onBegin} style={{ ...s.nameButton, alignSelf: "flex-start" }}>Begin</button>
       </div>

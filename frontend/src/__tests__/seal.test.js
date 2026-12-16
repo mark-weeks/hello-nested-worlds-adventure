@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { heldAfterReload, rememberThreshold, savedThreshold, thresholdOn } from "../seal.js";
+
+const place = (name, level = "Region", extra = {}) => ({ name, level, ...extra });
+const region = place("Fen");
+const room = place("Vault", "Room", { sealed: true });
+const object = place("Lamp", "Object");
+
+describe("a journey that meets a seal the map already shows", () => {
+  it("stops at the room and never draws what lies inside or beyond", () => {
+    const stop = thresholdOn([region, room, object], [region]);
+    expect(stop.stack).toEqual([region, room]);
+    expect(stop.notice).toEqual({ room: "Vault", keeper: "Fen", beyond: "Lamp", presumed: true });
+    expect(thresholdOn([region, room], [region]).notice.beyond).toBe("");
+  });
+
+  it("lets a traveler already inside the room move within it", () => {
+    expect(thresholdOn([region, room, object], [region, room])).toBeNull();
+    expect(thresholdOn([region, room, object], [region, room, object])).toBeNull();
+  });
+
+  it("holds a traveler who stands at the threshold, not inside", () => {
+    const stop = thresholdOn([region, room, object], [region, room], "Vault");
+    expect(stop.stack).toEqual([region, room]);
+    expect(stop.notice.beyond).toBe("Lamp");
+  });
+
+  it("stops at the outermost seal when one sealed room holds another", () => {
+    const inner = place("Cell", "Room", { sealed: true });
+    expect(thresholdOn([region, room, inner], [region]).notice.room).toBe("Vault");
+  });
+
+  it("passes an opened seal, an unmarked room, and a locked flag that is not a room's", () => {
+    expect(thresholdOn([region, place("Vault", "Room", { sealed: false }), object], [region])).toBeNull();
+    expect(thresholdOn([region, place("Hall", "Room"), object], [region])).toBeNull();
+    expect(thresholdOn([place("Fen", "Region", { sealed: true }), object], [])).toBeNull();
+  });
+});
+
+describe("the threshold a reload returns to", () => {
+  function storage() {
+    const kept = new Map();
+    return { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: k => kept.delete(k) };
+  }
+  it("is kept while the player stands outside and forgotten once the seal opens or they leave", () => {
+    const tab = storage();
+    rememberThreshold(tab, { room: "Vault", keeper: "Fen", beyond: "Lamp" }, "1213");
+    expect(savedThreshold(tab)).toEqual({ room: "Vault", keeper: "Fen", address: "1213" });
+    rememberThreshold(tab, { room: "Vault", keeper: "Fen", opened: true }, "1213");
+    expect(savedThreshold(tab)).toBeNull();
+    rememberThreshold(tab, { room: "Vault", keeper: "Fen" }, "1213");
+    rememberThreshold(tab, null, "12");
+    expect(savedThreshold(tab)).toBeNull();
+  });
+  it("reads nothing from damaged or unavailable storage", () => {
+    const tab = storage();
+    tab.setItem("nw_threshold", "{not json");
+    expect(savedThreshold(tab)).toBeNull();
+    tab.setItem("nw_threshold", JSON.stringify({ room: 7 }));
+    expect(savedThreshold(tab)).toBeNull();
+    const broken = { getItem() { throw new Error("denied"); }, setItem() { throw new Error("denied"); }, removeItem() {} };
+    expect(savedThreshold(broken)).toBeNull();
+    expect(() => rememberThreshold(broken, { room: "Vault" }, "1")).not.toThrow();
+  });
+});
+
+describe("a remembered threshold after the world is read again", () => {
+  const remembered = { room: "Vault", keeper: "Fen", beyond: "", presumed: true };
+  it("holds while the served room is sealed and gives way once it is open", () => {
+    expect(heldAfterReload(remembered, { name: "Vault", sealed: true })).toBe(remembered);
+    expect(heldAfterReload(remembered, { name: "Vault", sealed: false })).toBeNull();
+    expect(heldAfterReload(remembered, { name: "Vault" })).toBeNull();
+  });
+  it("leaves the server's own refusal, and a notice for another room, as they are", () => {
+    const refused = { room: "Vault", keeper: "Fen", beyond: "" };
+    expect(heldAfterReload(refused, { name: "Vault", sealed: false })).toBe(refused);
+    expect(heldAfterReload(remembered, { name: "Fen" })).toBe(remembered);
+    expect(heldAfterReload(null, { name: "Vault" })).toBeNull();
+  });
+});

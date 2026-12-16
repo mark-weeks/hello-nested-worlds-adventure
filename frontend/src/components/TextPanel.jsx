@@ -4,7 +4,7 @@ import Interact from "./Interact.jsx";
 import Wayback from "./Wayback.jsx";
 import { causalFeedLine, displayName, nodeAddress } from "../names.js";
 import { restoreChatInput } from "../chatDraft.js";
-import { conditionRows, uniqueTravelers } from "../panelRows.js";
+import { conditionRows, TERMS, uniqueTravelers } from "../panelRows.js";
 
 export default function TextPanel({ node, players, blocks = [], participantId, onBlock, blockBusy, blockStatus, onReport, community, agents = {}, connected, events, seed, depth, playerName, onChat, chatRestore, onJump, onSolved, onNodeChanged, onEnsurePosition, soundOn, onToggleSound, onWaybackListen, scoreVolume, onScoreVolume, sealed = null, answered = 0, speakTo = null, onSpeakWith, met = [], chatLines: recentChat = [] }) {
   const [chatInput, setChatInput] = useState("");
@@ -38,6 +38,10 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
       <p className="quiet">{globalThis.EnfoldedInterface.cue(node)}</p>
       {conditionRows(node).map(([label,value])=><div className="prop" key={label}><span>{label}</span><span>{value}</span></div>)}
       {node.ripple_score>0 && <div className="prop"><span>Causal pressure</span><span>{node.ripple_score.toFixed(2)}</span></div>}
+      {/* Folded inside a folded panel: there for the player who asks, out of the way otherwise. */}
+      <details id="terms" className="terms"><summary>What these words mean</summary>
+        <dl>{TERMS.map(([term, meaning]) => <div key={term}><dt>{term}</dt><dd>{meaning}</dd></div>)}</dl>
+      </details>
     </details>
     <details className="secondary">
       <summary>History & journal</summary>
@@ -65,7 +69,7 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
       {community && globalThis.EnfoldedReporting.chatTerms(community) && <details id="chat-recording-terms" className="community-notice"><summary>Recording terms</summary><p>{globalThis.EnfoldedReporting.chatTerms(community)}</p></details>}
       {/* The last few lines beside the box they were typed in, so a sent line is seen to arrive. History keeps the full feed and its controls. */}
       <div id="chat-log" className="chat-log" role="log" aria-label="Recent chat">
-        {chatLines.length ? chatLines.map(ev=><p className="quiet" key={ev.id}>{ev.type==='chat' ? `${ev.name}: ${ev.text}` : ev.text}</p>) : <p className="quiet">No lines since you opened this page. Lines you send appear here.</p>}
+        {chatLines.length ? chatLines.map(ev=><p className="quiet" key={ev.id}>{ev.type==='chat' ? `${ev.name}: ${ev.text}` : ev.text}</p>) : <p className="quiet">No lines in this tab yet. Lines you send appear here.</p>}
       </div>
       <div className="chat-row">
         <input aria-label="Message to travelers" aria-describedby={chatAccessibility.describedBy} maxLength={256} placeholder={!community ? "Loading chat…" : !community.chat.enabled ? "Chat unavailable" : connected ? "Say something…" : "Not connected"} value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>e.key==='Enter' && handleChat()} disabled={!connected || !community?.chat.enabled} />

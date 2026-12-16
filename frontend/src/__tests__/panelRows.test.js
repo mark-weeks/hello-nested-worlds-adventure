@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { conditionRows, uniqueTravelers } from "../panelRows.js";
+import { readFileSync } from "node:fs";
+import { conditionRows, TERMS, uniqueTravelers } from "../panelRows.js";
 
 describe("conditions a place shows", () => {
   const room = (properties, sealed) => ({ properties, sealed });
@@ -26,5 +27,21 @@ describe("the travelers list", () => {
   });
   it("keeps travelers without a participant id apart", () => {
     expect(uniqueTravelers([{ session_id: "a", name: "Guest" }, { session_id: "b", name: "Guest" }])).toHaveLength(2);
+  });
+});
+
+describe("the words a place shows", () => {
+  it("are explained in the same sentences in the panel and in the guide", () => {
+    const guide = readFileSync(new URL("../../../static/guide.html", import.meta.url), "utf8")
+      .replaceAll("&asymp;", "\u2248").replaceAll("&#9672;", "\u25c8").replaceAll("&#10022;", "\u2726");
+    expect(TERMS.length).toBeGreaterThan(4);
+    for (const [term, meaning] of TERMS) expect(guide).toContain(`<li><b>${term}</b>: ${meaning}</li>`);
+  });
+  it("names the pressure mark at the value the passages use", async () => {
+    await import("../../../static/clientlogic.js");
+    const marks = score => globalThis.EnfoldedClient.passageBadges({ properties: {}, ripple_score: score }).map(b => b.label);
+    expect(marks(0.3)).toEqual(["\u2248 pressure"]);
+    expect(marks(0.29)).toEqual([]);
+    expect(TERMS[0][1]).toContain("0.3 or more");
   });
 });

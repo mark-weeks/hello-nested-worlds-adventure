@@ -20,7 +20,7 @@ class InterventionComposer extends HTMLElement {
     const revised = this.revision !== value.node.senses?.revision;
     this.ctx = value;
     if (changed) {
-      this.generation++; this.busy=false; this.data = null; this.submission = null; this.pending = null; this.own = null; this.receipt = ''; this.message = ''; this.steps = []; this.compose = false; this.intention = ''; this.intentionOpen = false; this.restored = false;
+      this.generation++; this.busy=false; this.data = null; this.submission = null; this.pending = null; this.own = null; this.receipt = ''; this.message = ''; this.steps = []; this.compose = false; this.intention = ''; this.intentionOpen = false; this.restored = false; this.waited = null;
       this.render(); this.load();
     } else if (revised) this.load();
     this.renderPending();
@@ -83,9 +83,10 @@ class InterventionComposer extends HTMLElement {
       // restores it, since a live update can arrive before the retry does.
       if (this.message && this.message === this.pollError && (fromPoll || this.own)) this.message = this.own ? this.receipt : '';
       this.storageKey = `nw_arrangement:${data.participant}:${this.ctx.seed}:${this.ctx.node.name}`;
+      let recover = false;
       if (!this.restored) {
         this.restored = true;
-        try { const saved = JSON.parse(localStorage.getItem(this.storageKey)); if (saved) { this.submission=saved.payload || {steps:saved.preview.steps,expected:saved.preview.expected,version:saved.preview.version || 1,...(saved.preview.delegate ? {delegate:saved.preview.delegate} : {})}; this.pending=saved.intent; this.steps=this.submission.steps || []; this.intention=this.submission.intention || ''; this.message='An earlier attempt is awaiting its receipt. Recover it safely before acting again.'; } } catch (_) { /* no stored draft */ }
+        try { const saved = JSON.parse(localStorage.getItem(this.storageKey)); if (saved) { this.submission=saved.payload || {steps:saved.preview.steps,expected:saved.preview.expected,version:saved.preview.version || 1,...(saved.preview.delegate ? {delegate:saved.preview.delegate} : {})}; this.pending=saved.intent; this.steps=this.submission.steps || []; this.intention=this.submission.intention || ''; this.message='An earlier attempt is awaiting its receipt. Recover it safely before acting again.'; recover=InterventionComposer.fresh(saved.at); } } catch (_) { /* no stored draft */ }
       }
       // Poll outcomes without replacing focused controls or an in-progress draft.
       if (!this.busy && (!this.shadowRoot.activeElement || !this.shadowRoot.querySelector('.choices'))) this.render();
@@ -95,7 +96,13 @@ class InterventionComposer extends HTMLElement {
       pending = data.recent.reduce((n,r) => n+r.pending,0);
       // A node-triggered read already has fresh properties; only polling must
       // request them when it discovers a missed outcome notification.
-      if (fromPoll && had != null && (had !== pending || priorObserved !== observed(data.recent))) this.ctx.changed?.();
+      // A read started by a notice is in the same position: the place it
+      // shows was served before the outcome the notice announced.
+      if ((fromPoll || background) && had != null && (had !== pending || priorObserved !== observed(data.recent))) this.ctx.changed?.();
+      // A reload interrupted this attempt moments ago: ask for its receipt
+      // now, with the same request id, so it is neither lost nor made twice.
+      // An older copy waits for the player to press Recover.
+      if (recover && !this.busy) this.commit();
     } catch (error) {
       failed = true; failedStatus = error.status || null;
       if (generation === this.generation && sequence === this.loadSequence && !background) { this.message=this.pollError=error.status ? error.message : 'This place could not be heard. Listen again.'; this.render(); }
@@ -138,14 +145,14 @@ class InterventionComposer extends HTMLElement {
     if(!this.pending && submission?.intention != null && !submission.intention.trim()) return;
     const generation=this.generation, ctx=this.ctx, storage=this.storageKey;
     const payload=this.pending ? this.submission : submission;
-    this.busy=true; this.message='Setting your attempt in motion…'; this.render();
+    this.busy=true; this.message=this.pending ? 'Checking on your earlier attempt…' : 'Setting your attempt in motion…'; this.render();
     try {
       if (!this.pending) await ctx.ensure?.(ctx.node.name);
       if(generation!==this.generation) return;
       const intent=this.pending || await globalThis.EnfoldedIntents.begin('intervention',ctx.seed,{node:ctx.node.name,...payload},ctx.key);
       if(generation!==this.generation) return;
       if(!intent) throw new Error('Enter with your invite to leave a lasting intervention.');
-      const saved=JSON.stringify({intent,payload});
+      const saved=JSON.stringify({intent,payload,at:Date.now()});
       try {
         localStorage.setItem(storage,saved);
         if(localStorage.getItem(storage)!==saved) throw new Error('storage unavailable');
@@ -204,12 +211,19 @@ class InterventionComposer extends HTMLElement {
       // attempt made at this place is still theirs to wait for: say what it is
       // and when it is due. One made elsewhere is listed below, not announced here.
       const waiting=!this.busy && !this.pending && this.data?.recent?.find(r=>r.mine && r.pending && r.origin===this.ctx?.node?.name);
-      return waiting ? `Your attempt (${waiting.summary}) is accepted. Consequences are pending${InterventionComposer.due(waiting.lands_in)}.` : '';
+      if(waiting) { this.waited=waiting.id; return `Your attempt (${waiting.summary}) is accepted. Consequences are pending${InterventionComposer.due(waiting.lands_in)}.`; }
+      // The attempt this line was waiting for has landed: say so, rather than going blank.
+      const landed=!this.busy && !this.pending && this.waited && this.data?.recent?.find(r=>r.id===this.waited && !r.pending);
+      return landed ? `Your attempt (${landed.summary}) has settled. All its consequences have landed.` : '';
     }
     if(!mine || !tail.test(this.message)) return this.message;
     // "Settles" is about this place; the travelling part is said to be elsewhere.
     return this.message.replace(tail,(_all,words)=>mine.pending ? `${words.startsWith('Its') ? 'Beyond this place, its consequences are still travelling' : words}${InterventionComposer.due(mine.lands_in)}.` : words.startsWith('Its') ? 'All its consequences have settled.' : 'Consequences have settled.');
   }
+  // A recovery copy written within the last ten minutes belongs to the visit
+  // a reload just interrupted. An older one, or one with no time, may be from
+  // another day: that one is recovered only when the player asks.
+  static fresh(at) { const age=Date.now()-at; return typeof at === 'number' && age >= 0 && age < 600000; }
   // When a queued consequence is due, in words a waiting player can plan around.
   static due(seconds) {
     if(seconds == null) return '';

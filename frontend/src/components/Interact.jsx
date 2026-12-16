@@ -35,7 +35,7 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
   return (
     <section id="interactions" aria-label="Interact here" tabIndex={-1} style={s.wrap}>
       {sealed && <p id="seal-notice" role="status" style={s.seal}>
-        {sealed.opened ? "The seal has opened. You are inside." : <>This place is sealed. Type its key in the answer box below to enter.{sealed.keeper ? ` The key is written in ${displayName(sealed.keeper)}.` : ""}{sealed.beyond ? ` ${displayName(sealed.beyond)} lies beyond the seal.` : ""}</>}
+        {sealed.opened ? "The seal has opened. You are inside." : <>{displayName(sealed.room)} is sealed. Type its key in the answer box below to enter.{sealed.keeper ? ` The key is written in ${displayName(sealed.keeper)}.` : ""}{sealed.beyond ? ` ${displayName(sealed.beyond)} lies beyond the seal.` : ""}</>}
       </p>}
       <div className="interface-tabs" role="group" aria-label="Interaction mode">
         <button
@@ -356,14 +356,16 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0 }) {
   const done = result && (result.correct || result.result === "FAILED");
   const solved = !!(result && result.correct);
   const remaining = Math.max(0, puzzle.max_attempts - attempt);
+  const difficulty = Math.min(4, Math.max(1, puzzle.difficulty ?? 2));
   return (
     <div style={s.panel}>
       <div style={s.pKind}>
         {puzzle.kind.replace(/_/g, " ")}
-        <span style={s.pDiff} title={`difficulty ${puzzle.difficulty ?? 2}/4`}>
-          {" "}{"★".repeat(Math.min(4, Math.max(1, puzzle.difficulty ?? 2)))}
-          {"☆".repeat(4 - Math.min(4, Math.max(1, puzzle.difficulty ?? 2)))}
+        {/* The stars are decoration; the words carry the meaning for every reader. */}
+        <span style={s.pDiff} aria-hidden="true">
+          {" "}{"★".repeat(difficulty)}{"☆".repeat(4 - difficulty)}
         </span>
+        <span id="puzzle-difficulty" style={s.pDiffWords}> Difficulty {difficulty} of 4</span>
       </div>
       <div style={s.pName}>{puzzle.name}</div>
       {/* A solved question is shown as what was asked, not as a standing claim. */}
@@ -430,6 +432,7 @@ const s = {
   respError: { color:"var(--attention)", whiteSpace:"pre-wrap" },
   pKind: { fontSize:".875rem", color:"var(--muted)" },
   pDiff: { marginLeft:8, color:"var(--accent)" },
+  pDiffWords: { marginLeft:4 },
   pName: { font:"1.25rem/1.3 Georgia,serif" },
   pPrompt: { lineHeight:1.6 },
   pAsked: { lineHeight:1.6, color:"var(--muted)" },

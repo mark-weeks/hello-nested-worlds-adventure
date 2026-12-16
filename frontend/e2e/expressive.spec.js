@@ -124,8 +124,10 @@ for(const route of ['/app']) {
       await expect(composer.getByRole('button',{name:'Recover earlier attempt',exact:true})).toBeEnabled();
       await page.reload();
       await page.getByRole('button',{name:'Act',exact:true}).click();
-      await expect(composer.getByRole('button',{name:'Recover earlier attempt',exact:true})).toBeVisible();
-      await composer.getByRole('button',{name:'Recover earlier attempt',exact:true}).click();
+      // A reload moments after the lost reply asks for the receipt by itself:
+      // no button to find, one attempt in the world (checked below).
+      await expect(composer.getByRole('status')).toContainText('Engrave');
+      await expect(composer.getByRole('button',{name:'Recover earlier attempt',exact:true})).toHaveCount(0);
       await composer.getByText('Recent actions',{exact:true}).click();
       await expect(composer).toContainText('All consequences settled',{timeout:15000});
       const result=await(await page.request.get(server.url+'/interventions?node='+names.instrument,{headers})).json();
@@ -315,8 +317,8 @@ for(const route of ['/app']) {
       await expect(act.getByRole('button',{name:'Recover earlier attempt'})).toBeEnabled();
       await page.reload();
       await page.getByRole('button',{name:'Act',exact:true}).click();
-      await act.getByRole('button',{name:'Recover earlier attempt'}).click();
       await expect(act.getByRole('status')).toContainText('Ada attempts Engrave');
+      await expect(act.getByRole('button',{name:'Recover earlier attempt'})).toHaveCount(0);
       expect(submissions[2]).toEqual(submissions[3]);
       current=await(await page.request.get(server.url+'/interventions?node='+encodeURIComponent(names.instrument),{headers})).json();
       expect(current.recent).toHaveLength(1);
