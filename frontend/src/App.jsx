@@ -94,6 +94,7 @@ export default function App() {
   // carried as canonical identity for WebSocket, persistence, art, and sound.
   const [seed, setSeed]           = useState(null);
   const [worldDepth, setWorldDepth] = useState(INITIAL_WORLD_DEPTH);
+  const [wholeStatus, setWholeStatus] = useState("idle"); // idle | loading | error
   // The wrap passage's landings and authored lines (server-owned, /world).
   const [wrapInfo, setWrapInfo]   = useState(null);
   const [nodeStack, setNodeStack] = useState([]);
@@ -725,7 +726,8 @@ export default function App() {
   // "look within" click.
   const horizonChildren = nodeStack[nodeStack.length - 1]?.children?.length ?? 0;
   useEffect(() => {
-    if (loading || !currentNodeName || horizonChildren > 0 || worldDepth >= MAX_WORLD_DEPTH) {
+    // While the whole world is being read for the map, that read covers the horizon too.
+    if (loading || !currentNodeName || horizonChildren > 0 || worldDepth >= MAX_WORLD_DEPTH || wholeStatus === "loading") {
       setPassageLoadStatus("idle");
       return undefined;
     }
@@ -742,7 +744,27 @@ export default function App() {
       if (!read.signal.aborted) setPassageLoadStatus(ok ? "idle" : "error");
     });
     return () => read.abort();
-  }, [currentNodeName, currentAddress, horizonChildren, loading, loadWorld, passageRetry, worldDepth]);
+  }, [currentNodeName, currentAddress, horizonChildren, loading, loadWorld, passageRetry, worldDepth, wholeStatus]);
+
+  // The map's "Whole world" needs every place, not only the depth the player
+  // has reached. Read the full tree where they stand; travelling meanwhile
+  // starts the read again from the new place and never moves the player back.
+  useEffect(() => {
+    if (wholeStatus !== "loading") return undefined;
+    if (worldDepth >= MAX_WORLD_DEPTH) { setWholeStatus("idle"); return undefined; }
+    const read = new AbortController();
+    loadWorld({
+      depth: MAX_WORLD_DEPTH,
+      targetNode: currentNodeName,
+      targetAddress: currentAddress,
+      preserveSession: true,
+      background: true,
+      signal: read.signal,
+    }).then(ok => {
+      if (!read.signal.aborted) setWholeStatus(ok ? "idle" : "error");
+    });
+    return () => read.abort();
+  }, [wholeStatus, currentNodeName, currentAddress, loadWorld, worldDepth]);
 
   const sendChat = useCallback(
     (text) => community?.chat.enabled && sendMessage({ type: "chat", text, ref: chatDraft.sent(text) }),
@@ -770,6 +792,7 @@ export default function App() {
 
   const enablePreferredSound = useCallback(() => {
     if (!soundPreferred || !currentNode) return;
+    // The handle on window is read by the browser tests of the score; nothing in the app uses it.
     if (!ambienceRef.current) ambienceRef.current = window._nwAmbience = new NodeAmbience();
     const amb = ambienceRef.current;
     if (!amb.enabled) amb.enable(seed, currentNode);
@@ -886,6 +909,9 @@ export default function App() {
         wrapPassage={wrapAffordance(currentNode, wrapInfo)}
         onWrapCross={crossWrap}
         seed={seed}
+        worldComplete={worldDepth >= MAX_WORLD_DEPTH}
+        wholeStatus={wholeStatus}
+        onLoadWhole={() => setWholeStatus("loading")}
       />
       <TextPanel
         node={currentNode}

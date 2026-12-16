@@ -115,13 +115,13 @@ A named cast of twelve deterministic FSM travelers with distinct personas, goals
 World state lives in a database. The multiverse exists between sessions. Interaction history, causal state, agent memory, participant ownership, stored puzzle content, delivery queues and community ideas persist across 34 additive migrations. Multiple participants can be present simultaneously.
 
 **Server** (`server/`)
-Real-time API layer. WebSocket-based synchronization for multi-participant presence and player chat, broadcasting causal events to all connected clients. REST endpoints for world state, observation, puzzles, node speech, scale-native actions, the journal, the situation and the Ideas board. Serves the React client at `/` and `/app`, and the original explorer at `/map`.
+Real-time API layer. WebSocket-based synchronization for multi-participant presence and player chat, broadcasting causal events to all connected clients. REST endpoints for world state, observation, puzzles, node speech, scale-native actions, the journal, the situation and the Ideas board. Serves the React client at `/`, `/app` and `/map`.
 
 **Interface** (`interface/`)
 The terminal interaction layer. Spatial navigation, conversational `speak`, ambient observation, and embedded puzzles in a single REPL.
 
 **Frontend** (`frontend/`, `static/`)
-Vite builds the React client in `frontend/` into `static/app/`. Its world map uses D3 and its living scene uses a 2D canvas. Both views share the interaction panel and live multiplayer session. The Python server also serves the original D3 explorer (`static/index.html` and `static/explorer.js`) at `/map`. Both clients use the shared static modules for navigation, senses, score and receipts. When no painted background is available the scene draws each scale's own form from the place's properties. AI-generated scene backgrounds are optional and off by default: on a hosted world they need the model policy's `images` route, which stores each picture beside the database; a local world without a policy can still use fal.ai (`fal-ai/fast-sdxl`).
+Vite builds the React client in `frontend/` into `static/app/`. Its world map uses D3 and its living scene uses a 2D canvas. Both views share the interaction panel and live multiplayer session. The map zooms out to the whole world. The client uses the shared static modules for navigation, senses, score and receipts. When no painted background is available the scene draws each scale's own form from the place's properties. AI-generated scene backgrounds are optional and off by default: on a hosted world they need the model policy's `images` route, which stores each picture beside the database; a local world without a policy can still use fal.ai (`fal-ai/fast-sdxl`).
 
 **Puzzles** (`puzzles/`)
 Embedded challenges that interact with the causal system. Solving a puzzle isn't just a local event — its resolution propagates. Puzzles are voiced by their containing nodes, mostly ask the player to read the world, and keep the question a node first served until it is renewed.
@@ -401,13 +401,9 @@ python scripts/world_quality.py --seed 382
 python scripts/puzzle_quality.py --seed 382
 ```
 
-The four design-partner captures are reproducible from an isolated temporary
-database after Playwright Chromium and `ffmpeg` are installed:
-
-```bash
-cd frontend
-npm run capture:pitch
-```
+The four design-partner captures in `docs/pitch/assets/` were taken from the
+original explorer on 2026-08-04. Their capture script went with the explorer
+on 2026-12-15 and has not been rewritten for the React client.
 
 For an isolated local review world with the four curated places, the sampled
 score and the Act surface, run `.venv/bin/python scripts/preview_expressive_world.py`

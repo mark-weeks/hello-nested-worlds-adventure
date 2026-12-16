@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitTransform, fittingRow, mapLayout, mapNeighbor, mapSealLabel, worldLayout, WORLD_ROW } from "../components/MapView.jsx";
+import { CLOSEST, fitView, mapLabelled, mapLayout, mapNeighbor, mapPick, mapRadius, mapSealLabel, mapSqueeze, worldLayout, WORLD_ROW } from "../components/MapView.jsx";
 
 // A place carries its name and, beside it, the address the server sent.
 function place(path, remaining) {
@@ -82,6 +82,7 @@ describe("browsing the shared world map", () => {
 describe("seeing the whole world at once", () => {
   const world = place("1", 4);
   const here = "Harbor 1234";
+  const screen = (node, view) => [node.y * view.k + view.x, node.x * view.q * view.k + view.y];
 
   it("lays out every place once, with the way back to the player's place marked", () => {
     const map = worldLayout(world, here);
@@ -90,38 +91,92 @@ describe("seeing the whole world at once", () => {
     expect(map.leaves).toBe(256);
     expect([...map.trail].map(node => node.name)).toEqual(
       ["Harbor 1", "Harbor 12", "Harbor 123", "Harbor 1234"]);
-    // Every dot lies inside the box the view is fitted to.
-    for (const node of map.nodes) {
-      expect(node.y).toBeGreaterThanOrEqual(map.box.x);
-      expect(node.y).toBeLessThanOrEqual(map.box.x + map.box.width);
-      expect(node.x).toBeGreaterThanOrEqual(map.box.y);
-      expect(node.x).toBeLessThanOrEqual(map.box.y + map.box.height);
+  });
+
+  it("fits every place inside the frame, for wide and tall frames and for thousands of leaves", () => {
+    for (const depth of [4, 6]) { // 256 and 4,096 leaves
+      const map = worldLayout(place("1", depth), "Harbor 1");
+      for (const [width, height] of [[1440, 700], [1024, 560], [390, 600]]) {
+        const view = fitView(map.box, width, height);
+        expect(view.q).toBeLessThanOrEqual(1);
+        for (const node of map.nodes) {
+          const [x, y] = screen(node, view);
+          expect(x).toBeGreaterThanOrEqual(0); expect(x).toBeLessThanOrEqual(width);
+          expect(y).toBeGreaterThanOrEqual(0); expect(y).toBeLessThanOrEqual(height);
+        }
+        // The tree uses the frame: its full width, and most of its height.
+        const ys = map.nodes.map(node => screen(node, view)[1]);
+        expect(map.box.width * view.k).toBeCloseTo(width);
+        expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(height * 0.8);
+      }
     }
   });
 
-  it("fits the whole box inside the view, centered, for wide and tall views", () => {
-    const { box } = worldLayout(world, here);
-    for (const [width, height] of [[1440, 700], [1024, 560], [390, 600]]) {
-      const { k, x, y } = fitTransform(box, width, height);
-      expect(box.x * k + x).toBeGreaterThanOrEqual(-1e-6);
-      expect((box.x + box.width) * k + x).toBeLessThanOrEqual(width + 1e-6);
-      expect(box.y * k + y).toBeGreaterThanOrEqual(-1e-6);
-      expect((box.y + box.height) * k + y).toBeLessThanOrEqual(height + 1e-6);
-      expect((box.x + box.width / 2) * k + x).toBeCloseTo(width / 2);
-      expect((box.y + box.height / 2) * k + y).toBeCloseTo(height / 2);
-    }
+  it("does not blow a single place up past the closest zoom", () => {
+    const { box } = worldLayout(place("1", 0), "Harbor 1");
+    const view = fitView(box, 1280, 800);
+    expect(view.k).toBe(CLOSEST);
+    expect(view.q).toBe(1);
+    expect((box.x + box.width / 2) * view.k + view.x).toBeCloseTo(640);
+    expect((box.y + box.height / 2) * view.k + view.y).toBeCloseTo(400);
   });
 
-  it("packs rows closer in a wide view and never wider than the standard row", () => {
+  it("releases the rows as the view zooms in, and never zooms a row apart while zooming out", () => {
+    const map = worldLayout(place("1", 6), "Harbor 1");
+    const fit = fitView(map.box, 1280, 700);
+    expect(fit.q).toBeLessThan(0.05);
+    expect(mapSqueeze(fit.k, fit)).toBeCloseTo(fit.q);
+    expect(mapSqueeze(fit.k * 0.9, fit)).toBeCloseTo(fit.q);
+    expect(mapSqueeze(fit.full, fit)).toBe(1);
+    expect(mapSqueeze(CLOSEST, fit)).toBe(1);
+    // On screen a row only ever grows with the zoom.
+    let row = 0;
+    for (let k = fit.k; k <= CLOSEST; k *= 1.1) {
+      const tall = mapSqueeze(k, fit) * k;
+      expect(tall).toBeGreaterThan(row);
+      row = tall;
+    }
+    // A world that fits unsqueezed is never squeezed.
+    const small = worldLayout(place("1", 1), "Harbor 1");
+    expect(mapSqueeze(0.5, fitView(small.box, 1280, 700))).toBe(1);
+  });
+
+  it("keeps packed dots inside their own row and the upper scales at full size", () => {
+    const map = worldLayout(place("1", 6), "Harbor 1");
+    const { q } = fitView(map.box, 1280, 700);
+    const leaf = map.nodes.find(node => !node.children);
+    expect(mapRadius(leaf, q) * 2).toBeLessThanOrEqual(WORLD_ROW * q);
+    expect(mapRadius(map.root, q)).toBeGreaterThan(mapRadius(leaf, q) * 5);
+    expect(mapRadius(leaf, 1)).toBeGreaterThan(3);
+  });
+
+  it("names a place once it has room on screen, and always along the way to the player", () => {
     const map = worldLayout(world, here);
-    const wide = fittingRow(map, 1440, 600), tall = fittingRow(map, 390, 700);
-    expect(wide).toBeGreaterThanOrEqual(4);
-    expect(wide).toBeLessThan(WORLD_ROW);
-    expect(tall).toBeGreaterThan(wide);
-    expect(tall).toBeLessThanOrEqual(WORLD_ROW);
-    // Above the closest packing, the fitted box takes the view's shape.
-    const small = place("1", 3), smallMap = worldLayout(small, "Harbor 1");
-    const fitted = worldLayout(small, "Harbor 1", fittingRow(smallMap, 1440, 600)).box;
-    expect(fitted.width / fitted.height).toBeGreaterThan(1440 / 600 * 0.8);
+    const leaf = map.nodes.find(node => !node.children && !map.trail.has(node.data));
+    const top = map.root.children[3];
+    expect(mapLabelled(leaf, { k: 0.2, q: 1 }, map.trail)).toBe(false);
+    expect(mapLabelled(leaf, { k: 1, q: 1 }, map.trail)).toBe(true);
+    expect(mapLabelled(leaf, { k: 1, q: 0.1 }, map.trail)).toBe(false);
+    // An upper place has the height early, but waits for columns wide enough for a name.
+    expect(mapLabelled(top, { k: 0.3, q: 1 }, map.trail)).toBe(false);
+    expect(mapLabelled(top, { k: 0.7, q: 1 }, map.trail)).toBe(true);
+    expect(mapLabelled(map.nodes.find(node => node.data.name === here), { k: 0.01, q: 0.01 }, map.trail)).toBe(true);
+  });
+
+  it("picks the nearest dot in reach of the pointer, and nothing in empty space", () => {
+    const map = worldLayout(world, here);
+    const at = { k: 1, q: 1, x: 100, y: 400 };
+    const target = map.nodes.find(node => node.data.name === "Harbor 1421");
+    const [x, y] = screen(target, at);
+    expect(mapPick(map, at, x + 9, y - 6).data.name).toBe("Harbor 1421");
+    expect(mapPick(map, at, x + 60, y)).toBe(null);
+    // Squeezed and far out, an upper place keeps its reach and a packed leaf has none to spare.
+    const far = { k: 0.3, q: 0.05, x: 100, y: 400 };
+    const [rx, ry] = screen(map.root, far);
+    expect(mapPick(map, far, rx + 10, ry).data.name).toBe("Harbor 1");
+    const leaf = map.nodes.find(node => !node.children && !map.trail.has(node.data));
+    const [lx, ly] = screen(leaf, far);
+    const picked = mapPick(map, far, lx + 10, ly);
+    expect(picked).toBe(null);
   });
 });

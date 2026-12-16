@@ -124,18 +124,21 @@
 .map-dot > circle:first-of-type { fill: var(--muted); stroke: var(--canvas); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .map-dot.map-on-trail > circle:first-of-type { fill: var(--accent); }
 .map-dot .map-mark { fill: none; stroke: var(--attention); stroke-width: 1.2; pointer-events: none; }
-.map-dot .map-here { fill: none; stroke: var(--accent); stroke-width: 2.5; pointer-events: none; }
-.map-dot text { fill: var(--text); font: 13px/1 system-ui, sans-serif; pointer-events: none; }
-.map-dot[aria-current] text { fill: var(--accent); font-weight: 650; }
 .map-dot:hover > circle:first-of-type { stroke: var(--accent); }
 .map-dot:focus-visible > circle:first-of-type { stroke: var(--accent); stroke-width: 4; }
-/* Far out, only the player's own marker and the focused dot keep a name,
-   drawn at a steady size on screen. */
-.map-far .map-dot text { display: none; }
-.map-far .map-dot[aria-current] text, .map-far .map-dot:focus-visible text {
-  display: block;
+/* Names and the player's ring keep one size on screen at every zoom. */
+.map-labels { pointer-events: none; }
+.map-labels .map-here { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.map-labels text {
+  fill: var(--text);
+  font: 13px/1 system-ui, sans-serif;
   font-size: calc(13px / var(--map-k, 1));
   paint-order: stroke;
   stroke: var(--canvas);
   stroke-width: calc(4px / var(--map-k, 1));
 }
+.map-labels .map-you text { fill: var(--accent); font-weight: 650; }
+/* Kept in the page while empty so its first words are announced. */
+.map-reading:empty { margin: 0; padding: 0; min-height: 0; border: 0; }
+/* On a phone the map leaves page above and below it to scroll the page by. */
+@media (max-width: 700px) { .map-world { max-height: 60dvh; } }

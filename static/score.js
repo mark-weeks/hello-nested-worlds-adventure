@@ -5,7 +5,7 @@
 // the phrase counter. Nothing here reads a clock or entropy, so the same place
 // in the same state plays the same music for every listener.
 // One FNV-1a for every surface: the shared helper is read lazily because the
-// explorer evaluates this module before clientlogic.js, but calls it after.
+// page may evaluate this module before clientlogic.js, but calls it after.
 const hash = text => globalThis.EnfoldedClient.entryHash(String(text));
 const clamp = (n,a,b) => Math.max(a,Math.min(b,Number(n)||0));
 // Every musical choice is a pure function of the integers it is given.

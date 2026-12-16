@@ -1,6 +1,7 @@
 import {expect, test} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
-import {enterUX, serveUX} from './ux-fixture.js';
+import {enterUX, key, serveUX} from './ux-fixture.js';
+import {acknowledgeCurrentStudy} from './study-fixture.js';
 
 const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
 const keeper = samples[0].before.name;
@@ -120,5 +121,160 @@ test('the retired /map address opens the World map of the one client', async ({p
       expect((await page.request.get(server.url + gone, {headers: {'X-Beta-Key': 'nw_' + 'a'.repeat(32)}})).status()).toBe(404);
     }
     await expect(page.getByRole('link', {name: 'Original explorer'})).toHaveCount(0);
+  } finally { await server.close(); }
+});
+
+// A first arrival: no saved place or depth, so the browser holds the first six scales.
+async function enterFresh(page, server, route) {
+  await acknowledgeCurrentStudy(server.url, key);
+  await page.addInitScript(key => {
+    localStorage.setItem('nw_beta_key', key); localStorage.setItem('nw_seen_intro', '1');
+    localStorage.setItem('nw_player_name', 'UX traveler'); localStorage.setItem('nw_sound_preference', 'off');
+  }, key);
+  await page.goto(server.url + route);
+}
+const scale = page => page.evaluate(() => Number(document.querySelector('.map-world').style.getPropertyValue('--map-k')));
+
+test('a new player\'s Whole world loads every place, not only the depth already in hand', async ({page}) => {
+  const server = await serveUX();
+  try {
+    await page.setViewportSize({width: 1280, height: 800});
+    const depths = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.pathname === '/world') depths.push(url.searchParams.get('depth'));
+    });
+    await enterFresh(page, server, '/map');
+    const map = page.getByRole('group', {name: 'World map', exact: true});
+    await expect(map.locator('.map-place[aria-current="location"]')).toBeVisible();
+    const headers = {'X-Beta-Key': 'nw_' + 'a'.repeat(32)};
+    const count = place => 1 + (place.children || []).reduce((sum, child) => sum + count(child), 0);
+    const full = count((await (await page.request.get(server.url + '/world?depth=11', {headers})).json()).world);
+    const place = await page.locator('#node-name').getAttribute('title');
+    depths.length = 0;
+    await map.getByRole('button', {name: 'Whole world', exact: true}).click();
+    const world = map.getByRole('group', {name: 'The whole world', exact: true});
+    await expect(world.locator('.map-dot')).toHaveCount(full);
+    expect(full).toBeGreaterThan(1000);
+    expect(depths).toContain('11');
+    await expect(map.getByRole('status')).toHaveText('');
+    // The player has not moved, and the complete tree is still fitted to the frame.
+    await expect(page.locator('#node-name')).toHaveAttribute('title', place);
+    await expect(world.locator('.map-dot[aria-current="location"]')).toHaveCount(1);
+    await expect.poll(() => outside(page)).toBe(0);
+    expect(await scrollsSideways(page)).toBe(false);
+    // The fitted tree uses the frame: at least half its width and half its height.
+    const used = await page.evaluate(() => {
+      const frame = document.querySelector('.map-world').getBoundingClientRect();
+      const boxes = [...document.querySelectorAll('.map-world .map-dot > circle:first-of-type')].map(dot => dot.getBoundingClientRect());
+      const left = Math.min(...boxes.map(box => box.left)), right = Math.max(...boxes.map(box => box.right));
+      const top = Math.min(...boxes.map(box => box.top)), bottom = Math.max(...boxes.map(box => box.bottom));
+      return {wide: (right - left) / frame.width, tall: (bottom - top) / frame.height};
+    });
+    expect(used.wide).toBeGreaterThan(0.5);
+    expect(used.tall).toBeGreaterThan(0.5);
+    // The upper scales stay large enough to choose with a pointer: travel to the root.
+    const root = world.locator('.map-dot').first();
+    const box = await root.locator('circle').first().boundingBox();
+    await page.mouse.click(box.x + box.width / 2 + 8, box.y + box.height / 2 + 6);
+    await expect(page.locator('#node-name')).not.toHaveAttribute('title', place);
+    await expect(root).toHaveAttribute('aria-current', 'location');
+  } finally { await server.close(); }
+});
+
+test('a failed read of the whole world says so and keeps the loaded places', async ({page}) => {
+  const server = await serveUX();
+  try {
+    await enterFresh(page, server, '/map');
+    const map = page.getByRole('group', {name: 'World map', exact: true});
+    await expect(map.locator('.map-place[aria-current="location"]')).toBeVisible();
+    let refuse = true;
+    await page.route(url => url.pathname === '/world' && url.searchParams.get('depth') === '11',
+      route => refuse ? route.abort() : route.continue());
+    const wholeButton = map.getByRole('button', {name: 'Whole world', exact: true});
+    await wholeButton.click();
+    const world = map.getByRole('group', {name: 'The whole world', exact: true});
+    await expect(map.getByRole('status')).toContainText('The rest of the world could not be read.');
+    const loaded = await world.locator('.map-dot').count();
+    expect(loaded).toBeGreaterThan(10);
+    refuse = false;
+    await wholeButton.click();
+    await expect(map.getByRole('status')).toHaveText('');
+    expect(await world.locator('.map-dot').count()).toBeGreaterThan(loaded);
+  } finally { await server.close(); }
+});
+
+test('zooming out of the fitted world never zooms in, and a drag stays where it is put', async ({page}) => {
+  const server = await serveUX();
+  try {
+    await page.setViewportSize({width: 1280, height: 800});
+    await enterUX(page, server, '/', keeper);
+    const map = page.getByRole('group', {name: 'World map', exact: true});
+    const tools = map.getByRole('toolbar', {name: 'Map view', exact: true});
+    await tools.getByRole('button', {name: 'Whole world', exact: true}).click();
+    const world = map.getByRole('group', {name: 'The whole world', exact: true});
+    await expect.poll(() => outside(page)).toBe(0);
+    const fitted = await scale(page);
+    await tools.getByRole('button', {name: 'Zoom out', exact: true}).click();
+    await expect(tools.getByRole('button', {name: 'Whole world', exact: true})).toHaveAttribute('aria-pressed', 'false');
+    await page.waitForTimeout(300);
+    expect(await scale(page)).toBeLessThanOrEqual(fitted);
+    await tools.getByRole('button', {name: 'Zoom in', exact: true}).click();
+    await tools.getByRole('button', {name: 'Zoom in', exact: true}).click();
+    await page.waitForTimeout(300);
+    const closer = await scale(page);
+    expect(closer).toBeGreaterThan(fitted);
+    expect(closer).toBeLessThan(fitted * 3);
+    // A wheel step out moves one step, not back to the player at a fixed scale.
+    const frame = await world.boundingBox();
+    await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+    await page.mouse.wheel(0, 120);
+    await page.waitForTimeout(300);
+    const wheeled = await scale(page);
+    expect(wheeled).toBeLessThan(closer);
+    // A drag moves the drawing by the drag and leaves it there.
+    const before = await world.locator('.map-dot').first().locator('circle').first().boundingBox();
+    await page.mouse.move(frame.x + 40, frame.y + frame.height - 30);
+    await page.mouse.down();
+    await page.mouse.move(frame.x + 140, frame.y + frame.height - 80, {steps: 5});
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    const after = await world.locator('.map-dot').first().locator('circle').first().boundingBox();
+    expect(after.x - before.x).toBeCloseTo(100, 0);
+    expect(after.y - before.y).toBeCloseTo(-50, 0);
+    expect(await scale(page)).toBeCloseTo(wheeled, 5);
+  } finally { await server.close(); }
+});
+
+test('Find me returns the keyboard to the player\'s dot along with the view', async ({page}) => {
+  const server = await serveUX();
+  try {
+    await page.setViewportSize({width: 1280, height: 800});
+    await enterUX(page, server, '/', keeper);
+    const map = page.getByRole('group', {name: 'World map', exact: true});
+    const tools = map.getByRole('toolbar', {name: 'Map view', exact: true});
+    await tools.getByRole('button', {name: 'Zoom out', exact: true}).click();
+    const world = map.getByRole('group', {name: 'The whole world', exact: true});
+    const here = world.locator('.map-dot[aria-current="location"]');
+    await here.focus();
+    for (let step = 0; step < 5; step++) await page.keyboard.press('ArrowLeft');
+    await expect(world.locator('.map-dot:focus')).not.toHaveAttribute('aria-current', 'location');
+    await tools.getByRole('button', {name: 'Find me', exact: true}).click();
+    await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+    await expect(here).toBeFocused();
+    const inView = await page.evaluate(() => {
+      const frame = document.querySelector('.map-world').getBoundingClientRect();
+      const dot = document.activeElement.getBoundingClientRect();
+      return dot.left > frame.left && dot.right < frame.right && dot.top > frame.top && dot.bottom < frame.bottom;
+    });
+    expect(inView).toBe(true);
+  } finally { await server.close(); }
+});
+
+test('/map/ with a trailing slash opens the World map too', async ({page}) => {
+  const server = await serveUX();
+  try {
+    await enterUX(page, server, '/map/', keeper);
+    await expect(page.getByRole('group', {name: 'World map', exact: true})).toBeVisible();
   } finally { await server.close(); }
 });

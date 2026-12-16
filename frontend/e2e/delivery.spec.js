@@ -80,7 +80,7 @@ async function kill(server) {
   await exited;
 }
 
-for (const [route, maturationScale] of [["/app", "0.02"], ["/app", "0.001"]]) {
+for (const [route, maturationScale] of [["/app", "0.02"], ["/app", "0.001"], ["/app", "0"]]) {
   test(`${route} preserves act timing (scale ${maturationScale}) across server death and reload`, async ({ page, request }) => {
     const directory = await mkdtemp(path.join(tmpdir(), "enfolded-delivery-"));
     const db = path.join(directory, "worlds.db");
@@ -125,8 +125,8 @@ for (const [route, maturationScale] of [["/app", "0.02"], ["/app", "0.001"]]) {
       await page.goto(`${server.url}${route}`);
       const phrase = galaxy.name.replace(/-\d+$/, "");
       await expect(page.getByText(phrase, { exact: true }).first()).toBeVisible();
-        await page.getByText("Conditions here",{exact:true}).click();
-        await expect(page.getByText(String(expectedDensity), { exact: true }).first()).toBeVisible();
+      await page.getByText("Conditions here",{exact:true}).click();
+      await expect(page.getByText(String(expectedDensity), { exact: true }).first()).toBeVisible();
       expect(errors).toEqual([]);
     } finally {
       await page.goto("about:blank").catch(() => {});

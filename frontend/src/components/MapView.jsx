@@ -35,42 +35,81 @@ export function mapLayout(world, here, browsing) {
 }
 
 // The whole world at once: every loaded place as a dot, a row to each leaf.
-// Positions are in drawing units; the view scales them to fit.
-export const WORLD_ROW = 22, WORLD_COLUMN = 200;
+// Positions are in drawing units. A world of thousands of places is far
+// taller than it is wide, so the view has two scales: `k` zooms the drawing,
+// and `q` squeezes its rows. Fitted, the rows are squeezed until the tree
+// takes the frame's shape; zooming in releases them until each leaf has a
+// full row, so any place can be reached from the overview.
+export const WORLD_ROW = 22, WORLD_COLUMN = 200, CLOSEST = 2;
 const DOT_RADIUS = {
   Multiverse: 18, Universe: 14, Galaxy: 12, "Planetary System": 11,
   Planet: 10, Region: 9, Room: 8, Object: 7, Molecule: 6,
   Atom: 5, SubatomicParticle: 4,
 };
-export function worldLayout(world, here, row = WORLD_ROW) {
+export function worldLayout(world, here) {
   const root = d3.hierarchy(world, place => place.children?.length ? place.children : null);
-  d3.tree().nodeSize([row, WORLD_COLUMN])(root);
+  d3.tree().nodeSize([WORLD_ROW, WORLD_COLUMN])(root);
+  root.count(); // value: the leaves beneath each place
   const nodes = root.descendants();
+  // The height a place has to itself before any squeeze.
+  for (const node of nodes) node.span = WORLD_ROW * node.value;
   const path = findPath(world, here) ?? [world];
   // Room for the dots and for the labels beside the outermost leaves.
   const pad = 24, label = 180;
   const top = d3.min(nodes, node => node.x) - pad, bottom = d3.max(nodes, node => node.x) + pad;
   return {
-    root, nodes, links: root.links(), trail: new Set(path),
-    // Rows packed closer than their dots are wide draw smaller dots.
-    dot: Math.max(row / WORLD_ROW, 0.4), leaves: root.leaves().length,
+    root, nodes, links: root.links(), trail: new Set(path), leaves: root.leaves().length,
     box: { x: -pad, y: top, width: root.height * WORLD_COLUMN + pad + label, height: bottom - top },
   };
 }
-
-// The row height at which the whole tree has the viewport's proportions, so
-// a fitted world fills the view instead of standing in it as a thin column.
-export function fittingRow(layout, width, height) {
-  const tall = layout.box.width * height / width - 48;
-  return Math.min(WORLD_ROW, Math.max(4, tall / layout.leaves));
+// The view that shows the whole box in the frame: as wide as the frame
+// allows (never past the closest zoom), rows squeezed to its height.
+// `full` is the zoom at which the rows are released again.
+export function fitView(box, width, height) {
+  const k = Math.min(width / box.width, CLOSEST);
+  // A squeezed drawing keeps a margin for the dots at its top and bottom edges.
+  const q = Math.min(1, Math.max(height - 28, height / 2) / (box.height * k));
+  return {
+    k, q, full: Math.min(CLOSEST, Math.max(1, k * 2)),
+    x: (width - box.width * k) / 2 - box.x * k,
+    y: (height - box.height * q * k) / 2 - box.y * q * k,
+  };
 }
-
-// The scale and offset that show a box whole inside a viewport, centered.
-export function fitTransform(box, width, height) {
-  const k = Math.min(width / box.width, height / box.height);
-  return { k, x: (width - box.width * k) / 2 - box.x * k, y: (height - box.height * k) / 2 - box.y * k };
+// The squeeze of the rows at zoom k: the fitted squeeze at the fitted zoom
+// and beyond it, none from `full` inward, and a smooth release between.
+export function mapSqueeze(k, fit) {
+  if (fit.q >= 1) return 1;
+  if (fit.full <= fit.k) return fit.q;
+  const t = Math.min(1, Math.max(0, Math.log(fit.full / k) / Math.log(fit.full / fit.k)));
+  return fit.q ** t;
 }
-
+// A dot never outgrows the height its place has on the drawing, so packed
+// leaves stay apart while the upper scales keep their size.
+export function mapRadius(node, q) {
+  return Math.min(DOT_RADIUS[node.data.level] || 7, Math.max(node.span * q * 0.45, 0.02));
+}
+// A name is drawn, and a dot takes a generous pointer target, once the place
+// has room on screen: height for a line of text and, unless it is a leaf with
+// open space beside it, a column wide enough not to run into the next.
+const LABEL_ROOM = 16, LABEL_COLUMN = 130;
+export function mapLabelled(node, view, trail) {
+  if (trail.has(node.data)) return true;
+  if (node.span * view.q * view.k < LABEL_ROOM) return false;
+  return !node.children || WORLD_COLUMN * view.k >= LABEL_COLUMN;
+}
+// The place a pointer at (x, y) on screen means: the nearest dot in reach.
+// Dots with room reach 14 px; the packed ones only just past their own edge.
+export function mapPick(layout, view, x, y) {
+  let best = null, nearest = Infinity;
+  for (const node of layout.nodes) {
+    const distance = Math.hypot(node.y * view.k + view.x - x, node.x * view.q * view.k + view.y - y);
+    const drawn = mapRadius(node, view.q) * view.k;
+    const reach = node.span * view.q * view.k >= LABEL_ROOM || trailTip(layout, node) ? Math.max(drawn, 14) : drawn + 3;
+    if (distance <= reach && distance < nearest) { best = node; nearest = distance; }
+  }
+  return best;
+}
+const trailTip = (layout, node) => layout.trail.has(node.data) && !node.children?.some(child => layout.trail.has(child.data));
 export function mapNeighbor(node, key) {
   if (key === "ArrowLeft") return node.parent;
   if (key === "ArrowRight") return node.children?.[0];
@@ -91,7 +130,7 @@ export function mapSealLabel(node) {
 
 const linkPath = d3.linkHorizontal().x(node => node.left).y(node => node.top);
 
-export default function MapView({ world, currentNode, onJump, focusOnOpen = false }) {
+export default function MapView({ world, currentNode, onJump, focusOnOpen = false, worldComplete = true, wholeStatus = "idle", onLoadWhole }) {
   const here = currentNode.name;
   const [cursor, setCursor] = useState(null);
   const browsing = cursor?.from === here ? cursor.name : here;
@@ -149,7 +188,11 @@ export default function MapView({ world, currentNode, onJump, focusOnOpen = fals
   const near = distance === "near";
   return <div className="map-view" role="group" aria-label="World map">
     <div className="map-tools" role="toolbar" aria-label="Map view">
-      <button type="button" aria-pressed={distance === "whole"} onClick={() => { setDistance("whole"); whole.current?.fit(); }}>Whole world</button>
+      <button type="button" aria-pressed={distance === "whole"} onClick={() => {
+        setDistance("whole"); whole.current?.fit();
+        // The browser holds the world only as deep as the player has been.
+        if (!worldComplete) onLoadWhole?.();
+      }}>Whole world</button>
       <button type="button" onClick={() => {
         if (near) { setCursor(null); marker.current?.scrollIntoView({ block: "center", inline: "center" }); }
         else { setDistance("wide"); whole.current?.find(); }
@@ -200,65 +243,150 @@ export default function MapView({ world, currentNode, onJump, focusOnOpen = fals
     <p className="map-hint" id={instructions}>
       Choose a place to travel. With a keyboard, browse with the arrow keys and travel with Enter.
     </p>
+    <p className="map-hint map-reading" role="status">
+      {distance !== "whole" || worldComplete ? ""
+        : wholeStatus === "error" ? "The rest of the world could not be read. These are the places already loaded. Choose Whole world to try again."
+        : "Loading every place…"}
+    </p>
   </div>;
 }
-
-const REDUCED_MOTION = typeof window !== "undefined" && window.matchMedia
-  && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const curve = d3.linkHorizontal().x(node => node.y).y(node => node.x);
-const CLOSEST = 2;
 
 // Every loaded place as a dot on curved links. Drag or scroll to move and
 // zoom; the same arrow keys browse it, and Enter travels.
 function WholeWorld({ control, world, here, fitted, onJump, onMoved, instructions }) {
-  const [row, setRow] = useState(WORLD_ROW);
-  const layout = useMemo(() => worldLayout(world, here, fitted ? row : WORLD_ROW), [world, here, fitted, row]);
+  const layout = useMemo(() => worldLayout(world, here), [world, here]);
   const svg = useRef(null), canvas = useRef(null), behavior = useRef(null), marker = useRef(null);
-  const wasFitted = useRef(fitted);
-  wasFitted.current = fitted;
+  const live = useRef({});
+  // The view in hand. d3 keeps the zoom and the sideways position; the
+  // vertical position is kept here because the rows squeeze with the zoom.
+  const view = useRef({ k: 1, q: 1, x: 0, y: 0 });
+  const fit = useRef({ k: 1, q: 1, full: 1, x: 0, y: 0 });
+  const last = useRef(null), nextY = useRef(null), parts = useRef({ placed: [], links: [] });
   const [cursor, setCursor] = useState(here);
+  // Quarter-octave steps of the zoom: names and rings are redrawn per step.
+  const [detail, setDetail] = useState(0);
   const focusMarker = useRef(false);
+  // Where the player's dot was last drawn, to hold it still when the tree grows.
+  const drawn = useRef(null);
   useLayoutEffect(() => { setCursor(here); }, [here]);
 
   const size = () => svg.current.getBoundingClientRect();
-  const show = transform => d3.select(svg.current).call(behavior.current.transform, transform);
-  function fit() {
+  // Draw the view in hand: one transform for the zoom, and each place at its squeezed row.
+  function draw() {
+    const { k, q, x, y } = view.current;
+    canvas.current.setAttribute("transform", `translate(${x},${y}) scale(${k})`);
+    svg.current.style.setProperty("--map-k", k);
+    if (parts.current.q === q && parts.current.layout === layout) return;
+    parts.current.q = q; parts.current.layout = layout;
+    for (const element of parts.current.placed) {
+      const node = layout.nodes[element.dataset.index];
+      if (!node) continue;
+      element.setAttribute("transform", `translate(${node.y},${node.x * q})`);
+      if (element.dataset.dot) {
+        const radius = mapRadius(node, q);
+        element.firstChild.setAttribute("r", radius);
+        if (element.dataset.dot === "marked") element.children[1].setAttribute("r", radius * 1.4 + 1);
+      }
+    }
+    const curve = d3.linkHorizontal().x(node => node.y).y(node => node.x * q);
+    parts.current.links.forEach((path, index) => {
+      const link = layout.links[index];
+      if (!link) return;
+      path.setAttribute("d", curve(link));
+      // Thousands of packed links read as a shade, not as a solid block.
+      path.style.strokeOpacity = layout.trail.has(link.target.data) ? 1 : Math.min(1, Math.max(0.07, link.target.span * q * k / 5));
+    });
+  }
+  // Every element React has drawn is found again after each commit and placed.
+  useLayoutEffect(() => {
+    parts.current.placed = [...canvas.current.querySelectorAll("[data-index]")];
+    parts.current.links = [...canvas.current.querySelectorAll(".map-links path")];
+    parts.current.q = null;
+    if (last.current) draw();
+  });
+
+  // Ask d3 for a view; `y` is the vertical position that goes with it.
+  function show(k, x, y) {
+    nextY.current = y;
+    d3.select(svg.current).call(behavior.current.transform, d3.zoomIdentity.translate(x, 0).scale(k));
+  }
+  function measure() {
     const { width, height } = size();
-    if (!width || !height) return;
-    // First the rows that suit this viewport; the redrawn tree then fits.
-    const suited = fittingRow(layout, width, height);
-    if (Math.abs(suited - row) > 0.25) { setRow(suited); if (wasFitted.current) return; }
-    const { k, x, y } = fitTransform(layout.box, width, height);
-    behavior.current.scaleExtent([Math.min(k, 1) * 0.9, CLOSEST]);
-    show(d3.zoomIdentity.translate(x, y).scale(k));
+    if (!width || !height) return false;
+    fit.current = fitView(layout.box, width, height);
+    // The fitting zoom bounds how far out the wheel can go.
+    behavior.current.scaleExtent([fit.current.k * 0.9, CLOSEST]);
+    return true;
+  }
+  function fitNow() {
+    if (measure()) show(fit.current.k, fit.current.x, fit.current.y);
   }
   function center(name, k) {
     const node = layout.nodes.find(candidate => candidate.data.name === name);
     const { width, height } = size();
     if (!node || !width) return;
-    const scale = k ?? Math.max(d3.zoomTransform(svg.current).k, 0.8);
-    show(d3.zoomIdentity.translate(width / 2 - node.y * scale, height / 2 - node.x * scale).scale(scale));
+    // Close enough that every place has its full row.
+    const scale = k ?? Math.max(view.current.k, fit.current.full);
+    show(scale, width / 2 - node.y * scale, height / 2 - node.x * mapSqueeze(scale, fit.current) * scale);
   }
+  live.current = { fitNow, fitted, onMoved, draw, measure };
 
+  // One zoom behaviour for the life of the view: a drag in progress is never
+  // torn down by a redraw.
   useLayoutEffect(() => {
     const element = d3.select(svg.current);
-    behavior.current = d3.zoom().scaleExtent([0.02, CLOSEST]).on("zoom", event => {
-      canvas.current.setAttribute("transform", event.transform);
-      svg.current.style.setProperty("--map-k", event.transform.k);
-      // Names crowd each other when small; the dots and the trail still read.
-      svg.current.classList.toggle("map-far", event.transform.k < 0.55);
-      if (event.sourceEvent) onMoved();
+    behavior.current = d3.zoom().scaleExtent([0.005, CLOSEST]).on("zoom", event => {
+      const now = event.transform, before = last.current, old = view.current;
+      const q = mapSqueeze(now.k, fit.current);
+      let y = old.y;
+      if (nextY.current !== null) { y = nextY.current; nextY.current = null; }
+      else if (before && now.k !== before.k) {
+        // The row under the pointer stays under it while the rows open or close.
+        const source = event.sourceEvent, area = svg.current.getBoundingClientRect();
+        const touches = source?.touches?.length ? [...source.touches] : null;
+        const at = touches ? touches.reduce((sum, touch) => sum + touch.clientY, 0) / touches.length - area.top
+          : source?.clientY !== undefined ? source.clientY - area.top : area.height / 2;
+        y = at - (at - old.y) * (q * now.k) / (old.q * old.k);
+      } else if (before) y += now.y - before.y;
+      last.current = now;
+      view.current = { k: now.k, q, x: now.x, y };
+      live.current.draw();
+      setDetail(Math.round(Math.log2(now.k) * 4));
+      if (event.sourceEvent) live.current.onMoved();
     });
     element.call(behavior.current).on("dblclick.zoom", null);
-    // The fitting scale bounds how far out the wheel can go.
-    const { width, height } = size();
-    if (width && height) behavior.current.scaleExtent([Math.min(fitTransform(layout.box, width, height).k, 1) * 0.9, CLOSEST]);
-    if (wasFitted.current) fit(); else center(here, 0.8);
     // A fitted world stays fitted when the window or the text size changes.
-    const resize = new ResizeObserver(() => { if (wasFitted.current) fit(); });
+    const resize = new ResizeObserver(() => {
+      if (live.current.fitted) live.current.fitNow();
+      else if (live.current.measure()) {
+        view.current = { ...view.current, q: mapSqueeze(view.current.k, fit.current) };
+        live.current.draw();
+      }
+    });
     resize.observe(svg.current);
     return () => { resize.disconnect(); element.on(".zoom", null); };
+  }, []);
+
+  useLayoutEffect(() => {
+    const me = layout.nodes.find(node => node.data.name === here);
+    const seen = drawn.current;
+    if (fitted) fitNow();
+    // Opened from the cards: start at the player.
+    else if (!seen) { measure(); center(here, fit.current.full); }
+    // A deeper tree arrived while the player was looking: their dot stays put.
+    else if (me && seen.name === here && seen.nodes !== layout.nodes.length && measure()) {
+      const { k } = view.current, q = mapSqueeze(k, fit.current);
+      show(k, seen.x - me.y * k, seen.y - me.x * q * k);
+    }
+    const { k, q, x, y } = view.current;
+    drawn.current = { name: here, nodes: layout.nodes.length, x: me ? me.y * k + x : 0, y: me ? me.x * q * k + y : 0 };
   }, [layout]);
+  // Remember where the player's dot is after every move of the view.
+  useEffect(() => {
+    const me = layout.nodes.find(node => node.data.name === here);
+    const { k, q, x, y } = view.current;
+    if (me && drawn.current) Object.assign(drawn.current, { x: me.y * k + x, y: me.x * q * k + y });
+  });
 
   useEffect(() => {
     if (!focusMarker.current) return;
@@ -266,55 +394,80 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
     marker.current?.focus({ preventScroll: true });
     // Browsing by keyboard brings a dot outside the view into it.
     const area = size(), dot = marker.current?.getBoundingClientRect();
-    if (dot && (dot.left < area.left || dot.right > area.right || dot.top < area.top || dot.bottom > area.bottom)) center(cursor);
+    if (dot && (dot.left < area.left || dot.right > area.right || dot.top < area.top || dot.bottom > area.bottom)) center(cursor, view.current.k);
   }, [cursor]);
 
   if (control) control.current = {
-    fit,
-    find: () => center(here, 0.8),
+    fit: fitNow,
+    // The keyboard returns to the player's dot along with the view.
+    find: () => { setCursor(here); center(here); },
     // False when already at the closest dots: the caller opens the cards.
     zoom(factor) {
-      const k = d3.zoomTransform(svg.current).k;
-      if (factor > 1 && k >= CLOSEST * 0.99) return false;
+      if (factor > 1 && view.current.k >= CLOSEST * 0.99) return false;
       d3.select(svg.current).call(behavior.current.scaleBy, factor);
       return true;
     },
   };
 
-  function browse(event, node) {
-    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onJump(node.data.name, nodeAddress(node.data)); return; }
+  const travel = node => onJump(node.data.name, nodeAddress(node.data));
+  function browse(event) {
+    const node = layout.nodes[event.target.closest?.(".map-dot")?.dataset.index];
+    if (!node) return;
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); travel(node); return; }
     if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
     event.preventDefault();
     const next = mapNeighbor(node, event.key);
     if (next) { focusMarker.current = true; setCursor(next.data.name); }
   }
+  // A click means the nearest dot in reach, so a dot a few pixels wide can be chosen.
+  function choose(event) {
+    const area = size();
+    const node = mapPick(layout, view.current, event.clientX - area.left, event.clientY - area.top);
+    if (node) travel(node);
+  }
 
-  return <svg className={`map-world${REDUCED_MOTION ? " map-still" : ""}`} ref={svg} role="group" aria-label="The whole world">
+  // React draws what there is; draw() above puts each piece at its place.
+  const links = useMemo(() => layout.links.map(link => <path key={link.target.data.name}
+    className={layout.trail.has(link.target.data) ? "map-trail" : undefined} vectorEffect="non-scaling-stroke" />), [layout]);
+  const dots = useMemo(() => layout.nodes.map((node, index) => {
+    const { name, level } = node.data;
+    const current = name === here, active = name === cursor;
+    const seal = mapSealLabel(node), marked = nodeMark(node.data) !== null;
+    return <g key={name} className={`map-dot${layout.trail.has(node.data) ? " map-on-trail" : ""}`}
+      data-index={index} data-dot={marked ? "marked" : "plain"} role="button" tabIndex={active ? 0 : -1}
+      ref={active ? marker : undefined} aria-current={current ? "location" : undefined}
+      aria-label={`${level}${seal ? ` · ${seal}` : ""}${current ? " · You are here" : ""}: ${displayName(name)}`}
+      aria-describedby={instructions}>
+      <circle />
+      {marked && <circle className="map-mark" vectorEffect="non-scaling-stroke" />}
+      <title>{name}</title>
+    </g>;
+  }), [layout, here, cursor, instructions]);
+  // Names keep one size on screen, and appear as a place gains room for one.
+  const k = 2 ** (detail / 4);
+  const labels = useMemo(() => {
+    const at = { k, q: mapSqueeze(k, fit.current) };
+    return layout.nodes.map((node, index) => {
+      const { name } = node.data;
+      const current = name === here;
+      if (!current && name !== cursor && !mapLabelled(node, at, layout.trail)) return null;
+      const radius = mapRadius(node, at.q), gap = 6 / k;
+      // A leaf is named beside its dot; the root, at the frame's edge, from its dot rightwards.
+      const beside = !node.children, edge = !node.parent;
+      return <g key={name} data-index={index} className={current ? "map-you" : undefined}>
+        {current && <circle className="map-here" r={Math.max(radius + 5, 9 / k)} vectorEffect="non-scaling-stroke" />}
+        <text x={beside ? radius + gap : edge ? -radius : 0} y={beside ? 0 : -Math.max(radius, current ? 9 / k : 0) - gap}
+          textAnchor={beside || edge ? "start" : "middle"} dominantBaseline={beside ? "middle" : "auto"}>
+          {current ? `${displayName(name)} · You are here` : displayName(name)}</text>
+      </g>;
+    });
+  }, [layout, here, cursor, k]);
+
+  return <svg className="map-world" ref={svg} role="group" aria-label="The whole world" onClick={choose} onKeyDown={browse}>
     <g ref={canvas}>
-      <g className="map-links" aria-hidden="true">
-        {layout.links.map(link => <path key={link.target.data.name} d={curve(link)}
-          className={layout.trail.has(link.target.data) ? "map-trail" : undefined} vectorEffect="non-scaling-stroke" />)}
-      </g>
-      {layout.nodes.map(node => {
-        const { name, level } = node.data;
-        const current = name === here, active = name === cursor;
-        const radius = (DOT_RADIUS[level] || 7) * layout.dot;
-        const seal = mapSealLabel(node);
-        const leaf = !node.children;
-        return <g key={name} className={`map-dot${layout.trail.has(node.data) ? " map-on-trail" : ""}`}
-          transform={`translate(${node.y},${node.x})`} role="button" tabIndex={active ? 0 : -1}
-          ref={active ? marker : undefined} aria-current={current ? "location" : undefined}
-          aria-label={`${level}${seal ? ` · ${seal}` : ""}${current ? " · You are here" : ""}: ${displayName(name)}`}
-          aria-describedby={instructions}
-          onClick={() => onJump(name, nodeAddress(node.data))} onKeyDown={event => browse(event, node)}>
-          <circle r={radius} />
-          {nodeMark(node.data) !== null && <circle className="map-mark" r={radius + 4 * layout.dot} vectorEffect="non-scaling-stroke" />}
-          {current && <circle className="map-here" r={radius + 8 * layout.dot} vectorEffect="non-scaling-stroke" />}
-          <text x={leaf ? radius + 6 : 0} y={leaf ? 0 : -radius - 6} textAnchor={leaf ? "start" : "middle"}
-            dominantBaseline={leaf ? "middle" : "auto"}>{current ? "You are here" : displayName(name)}</text>
-          <title>{name}</title>
-        </g>;
-      })}
+      <g className="map-links" aria-hidden="true">{links}</g>
+      {dots}
+      <g className="map-labels" aria-hidden="true">{labels}</g>
     </g>
   </svg>;
 }

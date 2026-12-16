@@ -175,9 +175,9 @@ class _World:
         return client
 
     def arrive(self, key: str) -> tuple[_Socket, dict]:
-        """Connect as a browser does: on open, both shipped clients send a
-        move for the node they show (static/explorer.js ws.onopen,
-        frontend/src/App.jsx once connected), with no player input."""
+        """Connect as a browser does: on open, the client sends a move
+        for the node it shows (frontend/src/App.jsx once connected), with
+        no player input."""
         client = self.connect(key)
         welcome = client.wait_for(lambda f: f["type"] == "welcome")
         self.announce(client, key, _own_node(welcome))
