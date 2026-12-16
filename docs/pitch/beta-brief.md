@@ -36,7 +36,8 @@ is exactly the top of that same stored depth-11 world.
 (`main.py::invite_share_url`, `main.py::cmd_invite`). The invite opens the
 living scene. Choose **World map** to see where you are in the hierarchy
 without leaving your session. A fresh visit to `/` opens that map directly.
-The original explorer used for the captures below is at `/map`. Cohort device
+The captures below show the original explorer, retired on 2026-12-15;
+`/map` now opens the world map. Cohort device
 and onboarding evidence remain open.
 [Client decision](../decisions/ADR-005-launch-operations.md#3-browser-entry-and-the-original-explorer)
 
@@ -209,9 +210,9 @@ a faithful, checkable artifact rather than a marketing composite.
 
 The images below show the original explorer on 2026-08-04. Headless Chromium
 captured generator v2, seed 382, on an isolated server with a temporary
-database. Run `npm --prefix frontend run capture:pitch` to repeat the tour
-at `/map` with the current interface. Each run writes its images and the
-observed places, puzzle, traveler and feed lines to `docs/pitch/assets/`.
+database. The capture script was removed with the explorer on 2026-12-15, so
+these images predate the current interface. The observed places, puzzle,
+traveler and feed lines of that run are in `docs/pitch/assets/`.
 
 ![Drop-in — a mid-world node, art already painted](./assets/dropin.png)
 *Tour step 1: Archivist's deterministic arrival at Planet · Golden Pilgrim

@@ -12,7 +12,7 @@ const act=page=>page.locator('enfolded-interventions');
 async function capture(page,name){await mkdir(evidence,{recursive:true});await page.screenshot({path:path.join(evidence,name+'.jpg'),type:'jpeg',quality:82,fullPage:true});}
 async function fits(page){expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
 
-for(const route of ['/app','/map']){
+for(const route of ['/app']){
   const client=route==='/app'?'scene':'map';
   test(`${client}: navigation, return, identity and 200% text at narrow and wide widths`,async({page})=>{
     const server=await serveUX();const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -25,12 +25,6 @@ for(const route of ['/app','/map']){
       await expect(page.locator('.node-identity')).toHaveCount(1);
       await expect(page.getByRole('group',{name:'Interaction mode'}).getByRole('button')).toHaveCount(3);
       await fits(page);await capture(page,client+'-wide');
-      if(client==='map'){
-        const marker=page.locator('.node.selected .node-marker').first();
-        const beforeColor=await marker.getAttribute('fill');
-        await act(page).getByRole('button',{name:'Channel',exact:true}).click();
-        await expect.poll(()=>marker.getAttribute('fill')).not.toBe(beforeColor);
-      }
       const nav=page.locator('enfolded-navigation');
       await nav.getByRole('button',{name:'Room ↘ Broken Ember Gallery',exact:true}).focus();await page.keyboard.press('Enter');
       await expect(page.locator('#node-name')).toHaveText(phrase(room));
@@ -59,12 +53,6 @@ for(const route of ['/app','/map']){
       await input.fill('illuminate');await input.press('Tab');
       await expect(act(page).getByRole('button',{name:'Act on this intention'})).toBeFocused();
       await fits(page);
-      if(client==='map'){
-        const marker=await page.locator('.node.selected .node-marker').first().boundingBox();
-        const graph=await page.locator('#graph').boundingBox();
-        expect(marker.x).toBeGreaterThan(graph.x);expect(marker.x+marker.width).toBeLessThan(graph.x+graph.width);
-        expect(marker.y).toBeGreaterThan(graph.y);expect(marker.y+marker.height).toBeLessThan(graph.y+graph.height);
-      }
       await capture(page,client+'-text-zoom');
       expect(errors).toEqual([]);
     }finally{await server.close();}

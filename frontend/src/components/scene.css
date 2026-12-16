@@ -21,6 +21,11 @@
 .traveler-controls > .traveler { flex:1;min-width:0;margin:0; }
 .traveler-controls > span { flex:1;overflow-wrap:anywhere; }
 .block-control { margin-inline-start:8px; }
+/* Block and Report sit one step back, so a long list stays a line a traveler. */
+.traveler-more > summary { cursor:pointer;display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:8px 12px;border:1px solid var(--line);border-radius:var(--contour);list-style:none;font-size:.875rem; }
+.traveler-more > summary::-webkit-details-marker { display:none; }
+.traveler-more[open] { flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end; }
+.traveler-more[open] > summary { color:var(--accent);border-color:var(--accent); }
 .sound-controls { display:flex; flex-wrap:wrap; gap:12px;align-items:center; }
 .sound-controls label { display:flex;gap:8px;align-items:center; }
 .sound-controls input { width:90px; }

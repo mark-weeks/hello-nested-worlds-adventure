@@ -58,10 +58,6 @@ class TestBothFrontendsShowDifficulty:
     """Difficulty is a per-node property surfaced on /puzzle so players can pick
     their challenge while exploring; both clients must render it."""
 
-    def test_d3_explorer_renders_difficulty(self):
-        js = (_ROOT / "static" / "explorer.js").read_text()
-        assert "difficulty" in js and "puzzle-diff" in js
-
     def test_react_source_renders_difficulty(self):
         src = _all_text(_FRONTEND_SRC, ".jsx")
         assert "puzzle.difficulty" in src
@@ -117,8 +113,6 @@ class TestNonLinearEntry:
     where they left off. Both frontends must implement it and persist the
     current node across sessions."""
 
-    _EXPLORER = _ROOT / "static" / "explorer.js"
-
     def test_react_uses_entry_resolution(self):
         entry = (_FRONTEND_SRC / "entry.js").read_text()
         assert "export function entryPath" in entry and "dropInNode" in entry
@@ -128,30 +122,12 @@ class TestNonLinearEntry:
         assert "nw_last_node" in app
         assert "nw_last_seed" not in app
 
-    def test_d3_explorer_drops_in_and_resumes(self):
-        js = self._EXPLORER.read_text()
-        assert "resolveEntryNode" in js and "dropInNode" in js
-        assert "nw_last_node" in js and "nw_last_world" not in js
-        # No longer hard-pins entry to the root.
-        assert "selectNode(resolveEntryNode" in js or "resolveEntryNode(worldRoot)" in js
-
     def test_browsers_cannot_select_or_create_worlds(self):
         app = _all_text(_FRONTEND_SRC, ".jsx") + _all_text(_FRONTEND_SRC, ".js")
-        explorer = self._EXPLORER.read_text()
-        html = (_ROOT / "static" / "index.html").read_text()
-        assert 'id="seed"' not in html
-        assert 'id="min_b"' not in html and 'id="max_b"' not in html
         assert "seedInput" not in app and "onLoadWorld" not in app
-        # Absence is the contract: neither shipped client may select a seed.
+        # Absence is the contract: the shipped client may not select a seed.
         # Positive load/deepen behavior belongs to the Playwright suite.
         assert "/world?seed=" not in app
-        assert "/world?seed=" not in explorer
-
-    def test_both_clients_use_the_canonical_browser_rules(self):
-        explorer = self._EXPLORER.read_text()
-        html = (_ROOT / "static" / "index.html").read_text()
-        assert "window.EnfoldedClient" in explorer
-        assert html.index('/clientlogic.js') < html.index('/explorer.js')
 
     @pytest.mark.skipif(not _BUILT_APP.exists(),
                         reason="static/app not built; run: cd frontend && npm run build")
@@ -163,15 +139,6 @@ class TestCrossDeviceResume:
     """Resume follows the player across devices: both clients hydrate their
     last position from the server (`GET /position`) on boot and mirror every
     move back (`POST /position`), keyed on the invite credential."""
-
-    _EXPLORER = _ROOT / "static" / "explorer.js"
-
-    def test_d3_explorer_hydrates_and_mirrors(self):
-        js = self._EXPLORER.read_text()
-        assert "/position" in js
-        assert "hydrateFromServer" in js and "savePositionToServer" in js
-        # Boot pulls the server copy before the local resume path runs.
-        assert "await hydrateFromServer()" in js
 
     def test_react_hydrates_and_mirrors(self):
         app = (_FRONTEND_SRC / "App.jsx").read_text()
@@ -185,39 +152,19 @@ class TestCrossDeviceResume:
 
 
 class TestExplorerShellResilience:
-    """REGRESSION (P1-1/P1-2/P1-3): the alternate world map (`/map`, the D3
-    explorer) must (a) load D3 same-origin, not from the d3js.org CDN, (b) carry
-    a mobile viewport meta so it isn't an unusable desktop crush on a phone, and
-    (c) show first-run onboarding to INVITED users — who arrive with ?name= and
-    skip the join modal, so the intro can't live inside that modal."""
+    """REGRESSION (P1-1): the World map must load D3 same-origin, not from
+    the d3js.org CDN. The original explorer this class also covered retired
+    when the World map took over its whole-world view."""
 
-    _INDEX = _ROOT / "static" / "index.html"
-    _EXPLORER = _ROOT / "static" / "explorer.js"
     _VENDORED_D3 = _ROOT / "static" / "d3.v7.min.js"
 
     def test_d3_served_same_origin_not_cdn(self):
-        html = self._INDEX.read_text()
-        assert 'src="/d3.v7.min.js"' in html, "index.html must load vendored D3"
-        # No <script> or CSP dependency on the external CDN. (A doc comment
-        # mentioning the old host is fine; a script src / CSP host is not.)
-        assert 'src="https://d3js.org' not in html
+        # The World map imports the vendored file; no page reaches the CDN.
+        assert "static/d3.v7.min.js" in (_FRONTEND_SRC / "components" / "MapView.jsx").read_text()
+        assert "https://d3js.org" not in _all_text(_FRONTEND_SRC, ".jsx")
         assert self._VENDORED_D3.exists(), "vendored static/d3.v7.min.js is missing"
         assert "d3js.org v7" in self._VENDORED_D3.read_text(errors="ignore")[:80]
 
-    def test_viewport_meta_present(self):
-        html = self._INDEX.read_text()
-        assert 'name="viewport"' in html and "width=device-width" in html
-
-    def test_onboarding_shown_outside_join_modal(self):
-        html = self._INDEX.read_text()
-        js = self._EXPLORER.read_text()
-        # A dedicated intro overlay exists (not folded into the name-entry modal).
-        assert 'id="intro-modal"' in html
-        assert 'id="btn-begin"' in html
-        # It is gated on a first-run flag and runs ahead of the name/auto-join
-        # split, so an invited (?name=) user still sees it exactly once.
-        assert "nw_seen_intro" in js
-        assert "btn-begin" in js
     def test_invite_url_lands_on_pilot_client(self):
         from urllib.parse import parse_qs, urlsplit
 
@@ -251,17 +198,6 @@ class TestWorldAlreadyInMotion:
         bundle = _all_text(_BUILT_APP, ".js")
         assert "welcome" in bundle
         assert "/history?seed=" in bundle
-
-    def test_explorer_backfills_history(self):
-        explorer = (_ROOT / "static" / "explorer.js").read_text()
-        assert "loadHistoryFeed" in explorer
-        assert "/history?seed=" in explorer
-
-    def test_explorer_uses_server_attempt_counts(self):
-        # Attempts pool per room (co-op); the client must render the server's
-        # counter, not a local one that drifts when a co-op partner guesses.
-        explorer = (_ROOT / "static" / "explorer.js").read_text()
-        assert "data.attempt ??" in explorer
 
     def test_app_has_first_run_intro(self):
         src = _all_text(_FRONTEND_SRC, ".jsx")
@@ -310,13 +246,6 @@ class TestGenerativeArtLayer:
         assert "[seed, node.name, plated]" in src
         assert "node.senses?.revision" not in src
         assert "AbortController" in src
-
-    def test_explorer_draws_the_node_sigil(self):
-        explorer = (_ROOT / "static" / "explorer.js").read_text()
-        assert "NodeArt" in explorer
-        html = (_ROOT / "static" / "index.html").read_text()
-        assert "node-sigil" in html
-        assert "nodeart-global.js" in html
 
     @pytest.mark.skipif(not _BUILT_APP.exists(),
                         reason="static/app not built")

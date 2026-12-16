@@ -153,6 +153,10 @@ throwaway phase simply never touches the production volume.
 
 ### 3. Browser entry and the original explorer
 
+*Updated 2026-12-15: the owner retired the original explorer after staging
+play. `/map` now opens the React world map, which gained the explorer's
+zoom-out to the whole world. The text below records the November decision.*
+
 On 2026-11-20 the owner adopted decision O10 for item 2. X1 added the shared
 React map and X2 switches the public entry to it.
 [Owner decision O10](../roadmap/owner-decisions-2026-11-20.md#o10-the-old-maps-path-and-the-map-view-reading-item-2) · [X1 (#190)](https://github.com/mark-weeks/hello-nested-worlds-adventure/pull/190) · [X2 (#191)](https://github.com/mark-weeks/hello-nested-worlds-adventure/pull/191)

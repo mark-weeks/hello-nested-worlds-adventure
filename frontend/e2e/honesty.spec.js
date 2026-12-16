@@ -44,24 +44,11 @@ test('the scene view says some travelers are AI and a place says it is not a per
   }
 });
 
-test('the map view and the guide carry the same notice, and the map gets the same answer', async ({page}) => {
+test('the guide carries the same notice', async ({page}) => {
   const server = await serveBrowser({preseed: 382});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   try {
-    await page.goto(server.url + '/map');
-    await expect(page.locator('#intro-modal')).toBeVisible();
-    await expect(page.locator('#intro-modal').getByText(NOTICE, {exact: true})).toBeVisible();
-    await page.click('#btn-begin');
-    await page.fill('#player-name-input', 'Iris');
-    await page.click('#btn-join');
-    await expect(page.locator('#node-name')).not.toHaveText('Select a place');
-
-    await page.fill('#message', 'r u a bot?');
-    const [reply] = await Promise.all([speakReply(page), page.click('#btn-do-speak')]);
-    expect(await reply.json()).toEqual({response: PLACE_ANSWER, ai: false});
-    await expect(page.locator('#speak-response')).toHaveText(PLACE_ANSWER);
-
     await page.goto(server.url + '/guide');
     await expect(page.getByText('Some travelers you meet are AI.', {exact: true})).toBeVisible();
     await expect(page.locator('p', {hasText: 'Some travelers you meet are AI.'}))

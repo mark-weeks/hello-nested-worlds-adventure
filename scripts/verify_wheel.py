@@ -229,7 +229,6 @@ def main() -> None:
             "static/interface.js",
             "static/interface.css",
             "static/navigation.js",
-            "static/map.css",
             "static/ideas.js",
             "persistence/migrations/0025_community_ideas.sql",
             "persistence/migrations/0013_world_nodes.sql",
@@ -237,7 +236,6 @@ def main() -> None:
             "server/idea_promotion.py",
             "persistence/migrations/0024_history_read_indexes.sql",
             "persistence/recovery.py",
-            "static/index.html",
             "static/score.js",
             "static/sensory.js",
             "static/interventions.js",
@@ -300,7 +298,7 @@ def main() -> None:
             "from persistence import model_spend, community; "
             "from server import community_policy, community_api; "
             "from server.handlers import _STATIC_DIR; "
-            "assert (_STATIC_DIR / 'index.html').is_file(); "
+            "assert (_STATIC_DIR / 'guide.html').is_file(); "
             "assert persistence._MIGRATIONS_DIR.is_dir(); "
             "from server import idea_promotion; "
             "assert (_STATIC_DIR / 'ideas.html').is_file(); "

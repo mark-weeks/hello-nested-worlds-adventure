@@ -1,4 +1,4 @@
-// State-at-T presentation rules shared with the no-build explorer.
+// State-at-T presentation rules, kept in static/clientlogic.js.
 import "../../static/clientlogic.js";
 
 export const waybackMomentLine = globalThis.EnfoldedClient.waybackMomentLine;

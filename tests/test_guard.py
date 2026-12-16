@@ -862,9 +862,10 @@ class TestStaticAssetGate:
         persistence.mint_invite_key("nw_gate", "Gatekeeper")
         _acknowledge_study("nw_gate")
         base, _ = srv
-        # A fresh visitor can load either shell before presenting a credential.
+        # A fresh visitor can load the shell before presenting a credential.
+        # /map, the retired explorer's address, opens the same shell.
         static = Path(__file__).resolve().parents[1] / "static"
-        for route, shell in (("/", "app/index.html"), ("/app", "app/index.html"), ("/map", "index.html")):
+        for route, shell in (("/", "app/index.html"), ("/app", "app/index.html"), ("/map", "app/index.html")):
             with urllib.request.urlopen(base + route) as response:
                 assert response.status == 200 and response.geturl() == base + route
                 assert response.headers.get_content_type() == "text/html"
@@ -889,7 +890,7 @@ class TestStaticAssetGate:
         assert Handler._is_ungated_api("/register", "POST")
         assert not Handler._is_ungated_api("/health", "POST")
         assert not Handler._is_ungated_api("/world", "GET")
-        assert Handler._is_public_asset("/explorer.js")
+        assert not Handler._is_public_asset("/explorer.js")
         assert Handler._is_public_asset("/d3.v7.min.js")
         assert Handler._is_public_asset("/favicon.ico")
         # Data / paid endpoints are never public.

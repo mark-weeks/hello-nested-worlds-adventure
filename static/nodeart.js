@@ -7,7 +7,7 @@
 // Pure 2D canvas — no WebGL, no vendor key, no network. This is the
 // always-present base layer of the scene; the fal.ai image, when available,
 // is an enhancement washed over it. Shared verbatim by the React client
-// (ES import) and the D3 explorer (via /nodeart-global.js), with Vitest
+// (ES import), with Vitest
 // determinism/distinctness tests in frontend/src/__tests__/nodeart.test.js.
 
 // ── Deterministic randomness ────────────────────────────────────────────────

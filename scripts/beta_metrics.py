@@ -129,11 +129,11 @@ def _announced_moves(conn: sqlite3.Connection, *, seed: int | None = None,
                      skip: tuple[str, ...] = ()) -> set[int]:
     """Ids of the PLAYER_MOVE rows that go nowhere: presence, not a step.
 
-    Both shipped clients send a move for the node they show on every
-    WebSocket (re)connect, with no player input (static/explorer.js in
-    ws.onopen; frontend/src/App.jsx once connected), and the explorer sends
-    one again when it reloads the view at another depth or the node it is
-    on is selected again. server/websocket.py writes a PLAYER_MOVE for every
+    The client sends a move for the node it shows on every WebSocket
+    (re)connect, with no player input (frontend/src/App.jsx once connected;
+    the explorer retired on 2026-12-15 did the same), and that explorer sent
+    one again when it reloaded the view at another depth or the node it was
+    on was selected again. server/websocket.py writes a PLAYER_MOVE for every
     move frame, including one to the node the socket already stands on.
 
     The rows name no socket (data is {}), and two tabs on one credential

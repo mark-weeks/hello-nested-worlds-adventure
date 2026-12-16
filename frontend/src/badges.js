@@ -1,4 +1,4 @@
-// Passage affordance rules shared with the no-build explorer.
+// Passage affordance rules, kept in static/clientlogic.js for the no-build pages.
 import "../../static/clientlogic.js";
 
 const shared = globalThis.EnfoldedClient;

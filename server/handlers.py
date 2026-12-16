@@ -435,7 +435,7 @@ _UNGATED_API_METHODS = {
 }
 
 # The player-facing pace line (429). Rate limiting is a mechanical guard, but
-# the explorer renders this text verbatim in the speak/puzzle panels, so it
+# the client renders this text verbatim in the speak/puzzle panels, so it
 # arrives as the world's voice, not an ops message.
 _PACE_LINE = "the world asks for a quieter pace — a breath, then try again"
 
@@ -680,9 +680,9 @@ class Handler(BaseHTTPRequestHandler):
         shell; its token-authenticated POST is listed separately above.
         """
         stripped = path.rstrip("/")
-        if stripped in ("", "/map", "/clientlogic.js", "/intents.js", "/explorer.js", "/d3.v7.min.js",
-                        "/nodeart.js", "/nodeart-global.js",
-                        "/score.js", "/sensory.js", "/interventions.js", "/interface.js", "/navigation.js", "/interface.css", "/map.css",
+        if stripped in ("", "/map", "/clientlogic.js", "/intents.js", "/d3.v7.min.js",
+                        "/nodeart.js",
+                        "/score.js", "/sensory.js", "/interventions.js", "/interface.js", "/navigation.js", "/interface.css",
                         "/guide", "/register", "/register.js", "/favicon.ico",
                         "/participation.js", "/participation.css", "/reporting.js", "/reporting.css",
                         "/journal", "/journal.js", "/ideas", "/ideas.js"):
@@ -975,7 +975,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_error("no such scene", 404)
             self._send_file(media_file, mimetypes.guess_type(media_file.name)[0] or "application/octet-stream",
                             immutable=True)
-        elif path in ("/interface.css", "/map.css", "/participation.css", "/reporting.css"):
+        elif path in ("/interface.css", "/participation.css", "/reporting.css"):
             self._send_file(_STATIC_DIR / path.lstrip("/"), "text/css; charset=utf-8")
         elif path in ("/score.js", "/sensory.js", "/interventions.js", "/interface.js", "/navigation.js", "/participation.js", "/reporting.js"):
             self._send_file(_STATIC_DIR / path.lstrip("/"), "application/javascript; charset=utf-8")
@@ -987,10 +987,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send_file(_STATIC_DIR / "journal.html")
         elif path == "/journal.js":
             self._send_file(_STATIC_DIR / "journal.js", content_type="application/javascript; charset=utf-8")
-        elif path in ("", "/"):
+        elif path in ("", "/", "/map"):
+            # /map was the original explorer's address. Old links and
+            # bookmarks open the World map, which now holds its whole-world view.
             self._serve_frontend("/app")
-        elif path == "/map":
-            self._send_file(_STATIC_DIR / "index.html")
 
         elif path == "/guide":
             # Player-facing how-to-play page; linked from both intros.
@@ -1015,13 +1015,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send_file(_STATIC_DIR / "clientlogic.js",
                             content_type="application/javascript; charset=utf-8")
 
-        elif path == "/explorer.js":
-            self._send_file(_STATIC_DIR / "explorer.js",
-                            content_type="application/javascript; charset=utf-8")
-
         elif path == "/d3.v7.min.js":
-            # Vendored D3, served same-origin so the explorer never depends on a
-            # third-party CDN (see static/index.html).
+            # Vendored D3, served same-origin so no page depends on a
+            # third-party CDN.
             self._send_file(_STATIC_DIR / "d3.v7.min.js",
                             content_type="application/javascript; charset=utf-8")
 
@@ -1029,10 +1025,6 @@ class Handler(BaseHTTPRequestHandler):
             # The shared per-node generative-art module (ES module), consumed
             # by both browser clients.
             self._send_file(_STATIC_DIR / "nodeart.js",
-                            content_type="application/javascript; charset=utf-8")
-
-        elif path == "/nodeart-global.js":
-            self._send_file(_STATIC_DIR / "nodeart-global.js",
                             content_type="application/javascript; charset=utf-8")
 
         elif path == "/app" or path.startswith("/app/"):

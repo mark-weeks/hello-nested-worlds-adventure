@@ -4,10 +4,10 @@ import "../../../static/navigation.js";
 import { startSensory } from "../../../static/sensory.js";
 import "./scene.css";
 
-export default function SceneView({world, node, transients = [], parent, onJump, passageLoadStatus, onPassageRetry, wrapPassage, onWrapCross, seed}) {
+export default function SceneView({world, node, transients = [], parent, onJump, passageLoadStatus, onPassageRetry, wrapPassage, onWrapCross, seed, worldComplete, wholeStatus, onLoadWhole}) {
   const navigation = useRef(null);
   const [view, setView] = useState(() => ({
-    map: history.state?.worldMap ?? (location.pathname === "/"),
+    map: history.state?.worldMap ?? ["", "/map"].includes(location.pathname.replace(/\/$/, "")),
     lastScene: null,
   }));
   useEffect(() => {
@@ -27,7 +27,8 @@ export default function SceneView({world, node, transients = [], parent, onJump,
   const scene = view.map ? view.lastScene : { node, seed };
   return <section className="scene-view cinematic-scene" aria-label={view.map ? "World map" : "Living scene"}>
     {scene && <SceneArt key={scene.node.name} node={scene.node} seed={scene.seed} visible={!view.map} transients={transients} />}
-    {view.map && <WorldMap world={world} currentNode={node} onJump={onJump} navigation={navigation} />}
+    {view.map && <WorldMap world={world} currentNode={node} onJump={onJump} navigation={navigation}
+      worldComplete={worldComplete} wholeStatus={wholeStatus} onLoadWhole={onLoadWhole} />}
     <enfolded-navigation ref={navigation} />
   </section>;
 }

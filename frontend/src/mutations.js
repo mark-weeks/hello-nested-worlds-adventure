@@ -1,4 +1,4 @@
-// Chronicle/history narration shared with the no-build explorer.
+// Chronicle/history narration, kept in static/clientlogic.js for the no-build pages.
 import "../../static/clientlogic.js";
 
 const shared = globalThis.EnfoldedClient;
