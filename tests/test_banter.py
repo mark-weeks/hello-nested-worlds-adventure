@@ -4,6 +4,9 @@ persists — the world generates stories that later arrivals can find.
 from __future__ import annotations
 
 import random
+import re
+
+import pytest
 
 import persistence
 from agents.banter import compose_exchange
@@ -52,13 +55,35 @@ class TestComposeExchange:
             assert prior[1]["line"] != current[1]["line"]
             prior_detail = next(
                 detail for detail in node.properties["aspect"].split(";")
-                if detail.strip() in prior[0]["line"]
+                if detail.strip() in prior[0]["line"].lower()
             ).strip()
             current_detail = next(
                 detail for detail in node.properties["aspect"].split(";")
-                if detail.strip() in current[0]["line"]
+                if detail.strip() in current[0]["line"].lower()
             ).strip()
             assert prior_detail != current_detail
+
+    @pytest.mark.parametrize("persona", ["tender", "destabilizer", "scholar", "wanderer"])
+    def test_every_opener_takes_a_complete_aspect_clause(self, persona):
+        # The last observation in a generated aspect already has a period.
+        # Run a full bank rotation with that same clause at every turn.
+        clause = "a slow tide moves under its surface, and it is proud, in a quiet way"
+        node = _node(props={"aspect": clause + "."})
+        for ordinal in range(12):
+            opening, reply, _ = compose_exchange(
+                42, node, "A", persona, "B", persona, ordinal=ordinal,
+            )
+            assert clause.capitalize() + "." in opening["line"]
+            for entry in (opening, reply):
+                assert not re.search(r"\.\.|[.?!] [a-z]|\bnode\b", entry["line"])
+        assert node.properties["aspect"] == clause + "."
+
+    @pytest.mark.parametrize("count,expected", [
+        (1, "One inscription marks the walls."), (3, "3 inscriptions mark the walls."),
+    ])
+    def test_inscription_detail_agrees_in_number(self, count, expected):
+        node = _node(props={"inscriptions": count})
+        assert expected in compose_exchange(3, node, "A", "tender", "B", "scholar")[0]["line"]
 
     def test_shape_speakers_and_stage_direction(self):
         lines = compose_exchange(1, _node(), "A", "wanderer", "B", "destabilizer")

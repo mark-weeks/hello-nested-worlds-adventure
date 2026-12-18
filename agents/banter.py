@@ -24,63 +24,64 @@ from multiverse.naming import node_key
 if TYPE_CHECKING:
     from multiverse.node import SpatialNode
 
-# Openers: how each archetype starts a conversation about a place.
+# Each detail is a complete observation, sometimes with two clauses.
+# Give it its own sentence, never a slot that expects a noun phrase.
 _OPENERS = {
     "tender": [
-        "Careful here — {detail}. It needs looking after.",
-        "I keep coming back to this {level_l}. {detail}, and no one tends it.",
+        "Careful here. {detail}. It needs looking after.",
+        "I keep coming back to this {level_l}. {detail}. Who tends it?",
         "Something here is fragile. {detail}. Mind where you step.",
-        "Good — another pair of hands. {detail}, and I can't hold it alone.",
-        "Hush a moment. Listen to it. {detail} — it's trying to settle.",
+        "Good — another pair of hands. {detail}. I can't hold it alone.",
+        "Hush a moment. Listen to it. {detail}. Give it time to settle.",
         "I mended something like this once. {detail}. It can be held.",
         "Every scale needs a keeper. Here, it's me. {detail}.",
-        "Don't crowd it. {detail}, and it startles easily.",
+        "Don't crowd it. {detail}. It startles easily.",
         "There's a right way to touch a place like this. {detail}.",
-        "I've made a list of what needs tending. {detail} — that's item one.",
+        "I've made a list of what needs tending. {detail}. That's item one.",
         "Someone left this to fray. {detail}. Not on my watch.",
-        "Stay if you'll help. {detail}, and dusk comes fast here.",
+        "Stay if you'll help. {detail}. Dusk comes fast here.",
     ],
     "destabilizer": [
         "Feel that? {detail}. One good push and it all rearranges.",
-        "This {level_l} is too settled. {detail} — let's see what shakes loose.",
+        "This {level_l} is too settled. {detail}. Let's see what shakes loose.",
         "I've been leaning on the seams. {detail}. It wants to change.",
-        "Don't tell me you're here to preserve this. {detail} — it's begging for a shove.",
+        "Don't tell me you're here to preserve this. {detail}. It's begging for a shove.",
         "Structure is a rumor places tell themselves. {detail}. Watch me end it.",
         "I found the load-bearing lie of this place. {detail}.",
         "You call it damage. I call it honesty arriving. {detail}.",
         "Somewhere in here is a thread that unravels the rest. {detail}.",
-        "It held yesterday. {detail} — let's ask if it holds today.",
+        "It held yesterday. {detail}. Will it hold today?",
         "The keepers keep, and I ask what for. {detail}.",
-        "Give me one reason not to lean on it. {detail} isn't one.",
+        "Give me one reason not to lean on it. {detail}. That won't stop me.",
         "Change is the only tenant that always pays. {detail}.",
     ],
     "scholar": [
-        "Note the anomaly: {detail}. Third instance I've catalogued this cycle.",
-        "I have questions about this {level_l}. {detail} — that shouldn't hold.",
+        "Note the anomaly. {detail}. Third instance I've catalogued this cycle.",
+        "I have questions about this {level_l}. {detail}. That shouldn't hold.",
         "Evidence accumulates. {detail}. My model didn't predict that.",
-        "Before you touch anything — {detail}. I need it documented first.",
-        "Interesting. My last survey missed this: {detail}.",
-        "Page forty-one of my ledger predicted this place. {detail} does not fit.",
-        "I count, therefore it counts. {detail} — noted.",
-        "The pattern repeats at three scales so far. {detail} makes four.",
+        "Hands off a moment. {detail}. I need that in writing.",
+        "Interesting. {detail}. My last survey missed that.",
+        "Page forty-one of my ledger predicted this place. {detail}. That part doesn't fit.",
+        "I count, therefore it counts. {detail}. Noted.",
+        "The pattern repeats at three scales so far. {detail}. That makes four.",
         "Do not move. You are standing on a data point. {detail}.",
         "History is just measurement that waited too long. {detail}.",
-        "I've named this phenomenon twice already. {detail} demands a third.",
+        "I've named this phenomenon twice already. {detail}. Time for a third name.",
         "If it cannot be catalogued, it will at least be footnoted. {detail}.",
     ],
     "wanderer": [
-        "Passing through. Though — {detail}. That almost makes me stay.",
-        "I've seen a hundred of these. This one though: {detail}.",
-        "Don't mind me. {detail}, is all. I'll be gone before it matters.",
+        "Passing through. Wait. {detail}. That almost makes me stay.",
+        "I've seen a hundred of these. {detail}. This one's different.",
+        "Don't mind me. {detail}. I'll be gone before it matters.",
         "The paths crossed here for a reason, maybe. {detail}.",
-        "I don't stay. But {detail} — that's worth a pause.",
+        "I don't stay. {detail}. Worth a pause, though.",
         "Three scales up, they tell stories about places like this. {detail}.",
-        "The road forgets me the moment I pass. {detail} might not.",
-        "I've slept in worse. {detail}, though — that's new.",
+        "The road forgets me the moment I pass. {detail}. Maybe this place will remember.",
+        "I've slept in worse. {detail}. That's new.",
         "Every place wants to be someone's destination. {detail}.",
-        "If you're lost, so am I. {detail}, at least, is honest.",
+        "If you're lost, so am I. {detail}. At least we know that much.",
         "I carry no map. Places like this are the map. {detail}.",
-        "Somewhere there's a door I haven't tried. Until then: {detail}.",
+        "Somewhere there's a door I haven't tried. Look. {detail}.",
     ],
 }
 
@@ -122,7 +123,7 @@ _RESPONSES = {
         "Your feelings are noted. Literally. In the margin.",
         "Fascinating claim. Zero citations.",
         "The record will show that I sighed here.",
-        "Two observers, one node: the sample size finally doubles.",
+        "Two observers in one place. The sample size finally doubles.",
         "Whatever you break, number the pieces.",
         "I measured this argument three visits ago. Same result.",
         "The chronicle remembers better than either of us.",
@@ -132,7 +133,7 @@ _RESPONSES = {
         "You both care too much. It's kind of beautiful.",
         "Wherever this goes, I won't be here to see it. Make it good.",
         "I'll carry word of this place outward. That's my part.",
-        "Every node thinks it's the center. This one might be right.",
+        "Every place thinks it's the center. This one might be right.",
         "I'll remember this conversation at some other scale entirely.",
         "Settle it without me. The road is patient but I'm not.",
         "You both sound like people who've never left one level.",
@@ -173,8 +174,8 @@ def _detail(node: "SpatialNode", key: str, ordinal: int) -> str:
         # semicolons. Treat them as a bank instead of repeating the complete
         # description every time two agents meet at this node.
         candidates.extend(
-            part.strip() for part in str(props["aspect"]).split(";")
-            if part.strip()
+            clause for part in str(props["aspect"]).split(";")
+            if (clause := part.strip().rstrip("."))
         )
     if isinstance(props.get("danger_level"), int) and props["danger_level"] >= 6:
         candidates.append(f"the danger here reads {props['danger_level']} of 10")
@@ -185,7 +186,9 @@ def _detail(node: "SpatialNode", key: str, ordinal: int) -> str:
     if props.get("stabilized"):
         candidates.append("someone stabilized this place, recently")
     if isinstance(props.get("inscriptions"), int) and props["inscriptions"] > 0:
-        candidates.append(f"{props['inscriptions']} inscription(s) cut into the walls")
+        count = props["inscriptions"]
+        candidates.append("one inscription marks the walls" if count == 1
+                          else f"{count} inscriptions mark the walls")
     if node.ripple_score >= 0.3:
         candidates.append("the causal pressure here hums under everything")
     if not candidates:
@@ -194,7 +197,8 @@ def _detail(node: "SpatialNode", key: str, ordinal: int) -> str:
                 candidates.append(f"the {prop_key} is {props[prop_key]}")
     if not candidates:
         candidates.append(f"this {node.level.lower()} is quieter than it should be")
-    return _rotating_choice(candidates, f"{key}:detail", ordinal)
+    detail = _rotating_choice(candidates, f"{key}:detail", ordinal)
+    return detail[:1].upper() + detail[1:]
 
 
 def _with_tic(line: str, speaker: str, key: str, ordinal: int) -> str:

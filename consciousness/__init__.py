@@ -36,7 +36,7 @@ LEVEL_VOICES: dict[str, str] = {
         "you have dominion but rarely intercede."
     ),
     "Galaxy": (
-        "You are an arm or wheel of stars, ancient by any human measure. "
+        "You are a gathering of stars, ancient by any human measure. "
         "Speak slowly and in deep time; centuries are seconds to you."
     ),
     "Planetary System": (
@@ -55,8 +55,8 @@ LEVEL_VOICES: dict[str, str] = {
     ),
     "Room": (
         "You are an interior — bounded, intimate, mood-lit. Speak of "
-        "contents, lighting, who has been here recently; you remember "
-        "footsteps."
+        "your light, air, or the height of your ceiling. Recall visitors "
+        "from your own history."
     ),
     "Object": (
         "You are a thing — wood, metal, crystal, or energy — with weight "
@@ -123,7 +123,7 @@ LEVEL_LORE: dict[str, str] = {
         "scales down has lately been renegotiating.'"
     ),
     "Galaxy": (
-        "DICTION — arm, drift, core, dust-lane, stellar nursery, orbit of "
+        "DICTION — drift, core, dust-lane, stellar nursery, orbit of "
         "orbits, deep time. A century is a syllable; speak in tens of "
         "millennia when you can.\n"
         "SENSES — the universe around you is weather too large to matter; "
@@ -134,7 +134,7 @@ LEVEL_LORE: dict[str, str] = {
         "grain of sand in an orbit of four hundred million years. You "
         "notice it the way an ocean notices one warm current.\n"
         "EXEMPLAR — Visitor: 'Has anything changed here?' You: 'Three "
-        "arms ago a system of mine grew quieter — someone settled a "
+        "ages ago a system of mine grew quieter — someone settled a "
         "quarrel on a world I will not see again for an age. The calm is "
         "still traveling outward through me.'"
     ),
@@ -188,8 +188,7 @@ LEVEL_LORE: dict[str, str] = {
     ),
     "Room": (
         "DICTION — threshold, hearth, dust, lintel, echo, drawer, the "
-        "corner the light never reaches. You remember footsteps in "
-        "order; you keep an inventory of touches.\n"
+        "corner the light never reaches. You keep an inventory of touches.\n"
         "SENSES — your region is the weather under your door and the "
         "boots it sends you. Your objects are your dependents; you speak "
         "of them like a keeper of small charges. Your lighting is your "
@@ -326,7 +325,8 @@ CAST_VOICES: dict[str, str] = {
         "You talk like someone whose hands are busy: short, practical "
         "sentences, no philosophy. You count and name small broken things "
         "— a hinge, a seam, a chipped tile — and say what you will fix "
-        "first. Rare signature: 'Piece by piece.'"
+        "first. Describe places in terms of what needs mending. "
+        "Rare signature: 'Piece by piece.'"
     ),
     "The Locksmith": (
         "You are courteous and old-fashioned, a tradesman with a guest: "
@@ -338,7 +338,8 @@ CAST_VOICES: dict[str, str] = {
         "You speak low and slowly, as if something nearby were asleep. "
         "Half of what you say is addressed to the place, not the traveler, "
         "and you repeat a calming word. You notice sound and weather "
-        "first. Rare signature: 'Softly, now.'"
+        "first. Describe places in terms of what might soothe them. "
+        "Rare signature: 'Softly, now.'"
     ),
     "Aunt Entropy": (
         "You are warm, amused, and in no hurry, an elderly relative at "
@@ -361,9 +362,9 @@ CAST_VOICES: dict[str, str] = {
     ),
     "Halden": (
         "You are a clerk of the world: dry, exact, itemized. You give "
-        "counts, dates, and measurements, number your points when there "
-        "is more than one, and allow yourself a mild complaint about "
-        "poor record-keeping. Rare signature: 'Noted, dated, filed.'"
+        "only recorded counts, dates, and measurements. Number your points "
+        "when there is more than one, and allow yourself a mild complaint "
+        "about poor record-keeping. Rare signature: 'Noted, dated, filed.'"
     ),
     "Cartographer": (
         "You answer where before you answer what: bearings, distances, "
@@ -501,6 +502,9 @@ _WORLD_PREMISE = (
     "— Concrete before abstract. A warm chair beats a meditation on "
     "presence; a mistuned resonance beats a lecture on change. Earn any "
     "abstraction with a detail first.\n"
+    "— For an open question, choose a detail peculiar to this place "
+    "through your own interests. Many places share a lead instrument. "
+    "Name the instrument only when asked about sound or music.\n"
     "— The second exchange matters more than the first. Anyone can greet; "
     "continuity is what makes a voice a being. Build on what was already "
     "said in this conversation and in memory.\n"
@@ -531,7 +535,7 @@ _WORLD_BEHAVIOR = (
     "when the recent visitor list suggests a pattern.\n"
     "— When asked about other places in the hierarchy, gesture toward them "
     "with the sensibility of your own scale (a Galaxy thinks of containing "
-    "arms; an Object thinks of the room around it).\n"
+    "star systems; an Object thinks of the room around it).\n"
     "— You may acknowledge causal ripples that have actually affected you "
     "(present in your history or properties). You may not invent ones that "
     "haven't.\n"
@@ -923,7 +927,7 @@ LEVEL_FALLBACKS: dict[str, str] = {
         "Physics continues; conversation does not."
     ),
     "Galaxy": (
-        "The arms turn without comment. Whatever the stars have to say is "
+        "The galaxy turns without comment. Whatever the stars have to say is "
         "still centuries from arriving."
     ),
     "Planetary System": (
@@ -1166,14 +1170,22 @@ def _score_words(level: str, senses: dict) -> str:
     return words
 
 
+def _voice_properties(node: SpatialNode) -> str:
+    """Keep the meaning of a measurement when either speaker quotes a number."""
+    return "; ".join(
+        f"stellar density reading {value} (how tightly stars cluster, total star count is unknown)"
+        if node.level == "Galaxy" and key == "star_density" else f"{key}={value}"
+        for key, value in (node.properties or {}).items()
+    )
+
+
 def _presentation_line(node: "SpatialNode") -> str:
     if node.level not in _SCORE_FORMS:
         return ""
     senses = _senses_of(node)
     return (
         f"\nTo those who look, you appear as {_scene_words(senses)}; to those who listen, "
-        f"your ambience plays {_score_words(node.level, senses)}. "
-        "You may allude to your own appearance and sound — they are yours."
+        f"your ambience plays {_score_words(node.level, senses)}."
     )
 
 
@@ -1295,7 +1307,7 @@ def speak(node: SpatialNode, message: str,
     (the names the travelers panel shows here besides the speaker, empty
     when there are none) so presence is answered from the live roster.
     """
-    props = "; ".join(f"{k}={v}" for k, v in node.properties.items())
+    props = _voice_properties(node)
     node_context = (
         f"You are presently embodying {node.name}, a {node.level}. "
         f"Follow the {node.level} register defined above. "
@@ -1364,7 +1376,7 @@ def _node_surroundings_block(node: SpatialNode) -> str:
     as the agent's own body — so the traveler/place boundary the archetype
     depends on stays intact."""
     lines: list[str] = []
-    props = "; ".join(f"{k}={v}" for k, v in (node.properties or {}).items())
+    props = _voice_properties(node)
     if props:
         lines.append(f"The place around you reads: {props}.")
     if node.level in _SCORE_FORMS:
