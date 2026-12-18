@@ -336,3 +336,50 @@ test('zooming out from the cards loads every place too, and keeps the player\'s 
     expect(Math.abs(after.y + after.height / 2 - before.y - before.height / 2)).toBeLessThan(2);
   } finally { await server.close(); }
 });
+
+test('after the window is widened, zooming out never zooms in and the names do not overlap', async ({page}) => {
+  const server = await serveUX();
+  try {
+    await page.setViewportSize({width: 1024, height: 700});
+    await enterUX(page, server, '/', keeper);
+    const map = page.getByRole('group', {name: 'World map', exact: true});
+    const tools = map.getByRole('toolbar', {name: 'Map view', exact: true});
+    await tools.getByRole('button', {name: 'Whole world', exact: true}).click();
+    await expect.poll(() => outside(page)).toBe(0);
+    // The distance across the columns from the root to the player's dot follows the zoom alone.
+    const span = () => page.evaluate(() => {
+      const middle = dot => { const box = dot.getBoundingClientRect(); return box.left + box.width / 2; };
+      return Math.abs(middle(document.querySelector('.map-world .map-dot[aria-current="location"] circle'))
+        - middle(document.querySelector('.map-world .map-dot circle')));
+    });
+    const overlapping = () => page.evaluate(() => {
+      const boxes = [...document.querySelectorAll('.map-world .map-labels text')].map(text => text.getBoundingClientRect())
+        .filter(box => box.width && box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight);
+      return boxes.filter((a, i) => boxes.some((b, j) => i !== j
+        && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)).length;
+    });
+    const fitted = await span();
+    await tools.getByRole('button', {name: 'Zoom in', exact: true}).click();
+    await expect.poll(span).toBeGreaterThan(fitted * 1.1);
+    const kept = await span();
+    await page.setViewportSize({width: 1920, height: 1080});
+    // The wider frame fits the world at a closer zoom than the one in hand.
+    await expect.poll(() => page.evaluate(() => document.querySelector('.map-world').getBoundingClientRect().width)).toBeGreaterThan(1200);
+    expect(Math.abs(await span() - kept)).toBeLessThan(1);
+    await tools.getByRole('button', {name: 'Zoom out', exact: true}).click();
+    await page.waitForTimeout(400);
+    expect(await span()).toBeLessThanOrEqual(kept + 1);
+    await tools.getByRole('button', {name: 'Zoom in', exact: true}).click();
+    await expect.poll(span).toBeGreaterThan(kept * 1.1);
+    // Names are chosen again for the room the new frame leaves each row.
+    await page.setViewportSize({width: 1280, height: 800});
+    await tools.getByRole('button', {name: 'Whole world', exact: true}).click();
+    await expect.poll(() => outside(page)).toBe(0);
+    await tools.getByRole('button', {name: 'Find me', exact: true}).click();
+    await expect.poll(overlapping).toBe(0);
+    await page.setViewportSize({width: 1920, height: 1080});
+    await expect.poll(() => page.evaluate(() => document.querySelector('.map-world').getBoundingClientRect().width)).toBeGreaterThan(1300);
+    await page.waitForTimeout(400);
+    expect(await overlapping()).toBe(0);
+  } finally { await server.close(); }
+});

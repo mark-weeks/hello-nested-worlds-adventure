@@ -268,6 +268,8 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
   const [cursor, setCursor] = useState(here);
   // Quarter-octave steps of the zoom: names and rings are redrawn per step.
   const [detail, setDetail] = useState(0);
+  // The measured fit: a new frame changes the room each place has for its name.
+  const [room, setRoom] = useState("");
   const focusMarker = useRef(false);
   // Where the player's dot was last drawn, to hold it still when the tree grows.
   const drawn = useRef(null);
@@ -317,9 +319,15 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
     const { width, height } = size();
     if (!width || !height) return false;
     fit.current = fitView(layout.box, width, height);
-    // The fitting zoom bounds how far out the wheel can go.
-    behavior.current.scaleExtent([fit.current.k * 0.9, CLOSEST]);
+    bound(view.current.k);
+    setRoom(`${fit.current.k}:${fit.current.q}`);
     return true;
+  }
+  // The fitting zoom bounds how far out the wheel can go. A view kept from a
+  // smaller frame may sit further out than that; zooming out then stays put
+  // and never jumps inward.
+  function bound(k) {
+    behavior.current.scaleExtent([Math.min(fit.current.k * 0.9, k), CLOSEST]);
   }
   function fitNow() {
     if (measure()) show(fit.current.k, fit.current.x, fit.current.y);
@@ -332,7 +340,7 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
     const scale = k ?? Math.max(view.current.k, fit.current.full);
     show(scale, width / 2 - node.y * scale, height / 2 - node.x * mapSqueeze(scale, fit.current) * scale);
   }
-  live.current = { fitNow, fitted, onMoved, draw, measure, show };
+  live.current = { fitNow, fitted, onMoved, draw, measure, show, bound };
 
   // One zoom behaviour for the life of the view: a drag in progress is never
   // torn down by a redraw.
@@ -353,6 +361,7 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
       } else if (before) y += now.y - before.y;
       last.current = now;
       view.current = { k: now.k, q, x: now.x, y };
+      live.current.bound(now.k);
       live.current.draw();
       setDetail(Math.round(Math.log2(now.k) * 4));
       if (event.sourceEvent) live.current.onMoved();
@@ -470,7 +479,7 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
           {current ? `${displayName(name)} · You are here` : displayName(name)}</text>
       </g>;
     });
-  }, [layout, here, cursor, k]);
+  }, [layout, here, cursor, k, room]);
 
   return <svg className="map-world" ref={svg} role="group" aria-label="The whole world" onClick={choose} onKeyDown={browse}>
     <g ref={canvas}>
