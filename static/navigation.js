@@ -7,6 +7,7 @@
   const style = `:host{display:block;color:var(--text);font:1rem/1.5 system-ui}*{box-sizing:border-box;overflow-wrap:anywhere}nav{background:var(--surface);padding:16px;border-top:1px solid var(--line)}button,a,summary{font:inherit;color:var(--text);min-height:44px;padding:10px 12px;border-radius:var(--contour)}button,a{background:var(--raised);border:1px solid var(--line);text-decoration:none;cursor:pointer;text-align:left}button:hover,a:hover{background:var(--canvas)}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.top,.children{display:flex;gap:8px;flex-wrap:wrap}.top{align-items:center}.children{margin-top:8px}.children button{flex:1 1 10rem;min-width:0}small,strong{display:block}strong{font:normal 1.125rem/1.3 Georgia;margin:4px 0}small,p{font-size:.875rem;color:var(--muted)}p{margin:12px 0 4px}summary{cursor:pointer;padding-left:0}details button{display:block;margin:8px 0;width:100%}
     /* Draw the diagonal with borders even on systems without the arrow glyph. */
     .inward{display:inline-block;position:relative;width:.65em;height:.65em;border:solid currentColor;border-width:0 .1em .1em 0}
+    .inward span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
     .inward::before{content:"";position:absolute;top:0;left:0;width:.8em;border-top:.1em solid currentColor;transform-origin:left center;transform:rotate(45deg)}`;
   class Navigation extends HTMLElement {
     constructor(){super();this.attachShadow({mode:'open'});this.trail=[];}
@@ -53,7 +54,7 @@
           const b=button('',child.name,()=>this.ctx.jump(child.name,child.address));
           const level=el('small',child.level+' ');
           const arrow=el('span');arrow.className='inward';
-          arrow.setAttribute('role','img');arrow.setAttribute('aria-label','↘');
+          arrow.append(el('span','↘'));
           level.append(arrow);
           b.append(level,el('strong',text(child.name)));
           if(child.sealed ?? child.properties?.locked)b.append(el('small','Sealed · solve its puzzle to enter'));

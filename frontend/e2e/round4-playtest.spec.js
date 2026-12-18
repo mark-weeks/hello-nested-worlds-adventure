@@ -19,7 +19,8 @@ test('an unsent line survives normal travel, switching tabs and a seal without e
     const nav = page.locator('enfolded-navigation');
     await speak.fill(line);
     const room = nav.getByRole('button', {name: 'Room ↘ Broken Ember Gallery', exact: true});
-    await expect(room.getByRole('img', {name: '↘'})).toBeVisible();
+    await expect(room.locator('.inward')).toBeVisible();
+    await expect(nav.getByRole('img')).toHaveCount(0);
     await room.focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('#node-name')).toHaveText('Broken Ember Gallery');
