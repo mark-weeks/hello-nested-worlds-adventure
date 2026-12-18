@@ -38,7 +38,7 @@ MAX_CHILDREN = 6
 HIERARCHY_STYLES: dict[str, str] = {
     "Multiverse":        "abstract, luminous, impossibly vast, fractal cosmology",
     "Universe":          "cosmic web, dark energy filaments, deep field astronomy",
-    "Galaxy":            "dreamy, soft light, deep color, spiral arms or stellar drift",
+    "Galaxy":            "dreamy, soft light, deep color",
     "Planetary System":  "orbital paths, multiple light sources, sweeping scale",
     "Planet":            "full-disc atmospheric, terrestrial, low-orbit perspective",
     "Region":            "painterly, atmospheric, grounded landscape",
@@ -75,7 +75,7 @@ _SCALE_RULES: dict[str, tuple[str, str]] = {
         "galaxies as small glowing shapes, filaments and voids",
         "planet surfaces, landscapes, buildings, plants, tools, furniture or people"),
     "Galaxy": (
-        "stars, dust lanes, nebulae and a bright core",
+        "the whole arrangement of stars and dust against deep space",
         "planet surfaces, landscapes, buildings, plants, tools, furniture or people"),
     "Planetary System": (
         "a central star, planets, moons, orbits and belts in open space",
@@ -222,6 +222,18 @@ _STABILITY = {
     "fraying":    "fraying, with threads coming loose",
     "collapsing": "collapsing inward, tearing apart",
 }
+_GALAXY_SHAPES = {
+    "elliptical": "a smooth elliptical cloud of stars fading evenly from a bright centre to an oval edge",
+    "spiral": "a disc with distinct spiral arms winding out from the centre",
+    "barred spiral": "a straight luminous bar with spiral arms curling from its ends",
+    "irregular": "irregular clumps of stars in an asymmetric outline",
+    "ring": "a luminous ring of stars around a sparse interior",
+    "lenticular": "a smooth lenticular disc with a central bulge",
+    "shell": "concentric shells of starlight",
+    "tidal plume": "a long tidal plume of stars trailing to one side",
+    "double core": "a double core with two distinct concentrations of starlight",
+    "threadwork": "fine threadwork of interconnected stellar strands",
+}
 _STAR_TYPES = {
     "yellow dwarf":     "a steady yellow star",
     "red dwarf":        "a small dim red star",
@@ -282,10 +294,12 @@ def _show_universe(p: dict) -> list[str]:
 
 def _show_galaxy(p: dict) -> list[str]:
     out = []
-    if _text(p, "shape"):
-        out.append(f"{_text(p, 'shape')} in shape")
+    shape = _text(p, "shape")
+    if shape:
+        out.append(_GALAXY_SHAPES.get(shape, f"{shape} in shape"))
     if _text(p, "dust"):
-        out.append(f"{_text(p, 'dust')} dust lanes")
+        pattern = "lanes" if shape in ("spiral", "barred spiral") else "haze"
+        out.append(f"{_text(p, 'dust')} dust {pattern}")
     density = _number(p, "star_density")
     if density is not None:
         out.append("densely packed with stars" if density >= 350
@@ -293,7 +307,7 @@ def _show_galaxy(p: dict) -> list[str]:
                    else "moderately starry")
     mass = _number(p, "black_hole_mass_solar")
     if mass is not None and mass >= 5_000_000:
-        out.append("a heavy dark core ringed with light")
+        out.append("a tiny dark point surrounded by concentrated starlight")
     return out
 
 
@@ -311,24 +325,30 @@ def _show_system(p: dict) -> list[str]:
 
 def _show_planet(p: dict) -> list[str]:
     out = []
+    sky = _text(p, "sky")
+    if sky == "milk white":
+        out.append("sunlit face veiled in a luminous milk white atmosphere with a bright white rim")
+    elif sky:
+        out.append(f"{_a(sky)} atmosphere visible around the rim of the globe")
     if _text(p, "biome"):
         out.append(f"{_a(_text(p, 'biome'))} surface")
-    if _text(p, "sky"):
-        out.append(f"{_a(_text(p, 'sky'))} atmosphere")
     moons = _number(p, "moons")
     if moons is not None:
         out.append("no moons" if moons < 1 else _count(moons, "moon", "moons") + " nearby")
     if p.get("inhabited") is True:
         out.append("clusters of city lights on the night side")
     elif p.get("inhabited") is False:
-        out.append("no lights or sign of habitation")
+        out.append("an uninhabited surface without artificial lights")
     return out
 
 
 def _show_region(p: dict) -> list[str]:
     out = []
-    if _text(p, "terrain"):
-        out.append(f"{_text(p, 'terrain')} terrain")
+    terrain = _text(p, "terrain")
+    if terrain == "urban" and p.get("has_settlement") is False:
+        out.append("the abandoned street grid of a former urban centre")
+    elif terrain:
+        out.append(f"{terrain} terrain")
     if _text(p, "weather"):
         out.append(f"{_text(p, 'weather')} weather")
     danger = _number(p, "danger_level")
@@ -339,6 +359,8 @@ def _show_region(p: dict) -> list[str]:
             out.append("calm and safe")
     if p.get("has_settlement") is True:
         out.append("a small settlement in the middle distance")
+    elif p.get("has_settlement") is False:
+        out.append("empty land with no settlement or standing buildings")
     return out
 
 
@@ -501,7 +523,7 @@ _CHILD_FRAMES: dict[str, tuple[str, str]] = {
     "Multiverse":       ("Floating within it, as separate luminous bubbles, {n}: {list}.",
                          "universe"),
     "Universe":         ("Standing out among its filaments, {n}: {list}.", "galaxy"),
-    "Galaxy":           ("Picked out within it as distinct bright points, {n}: {list}.",
+    "Galaxy":           ("Make {n} stand out as well-separated bright points among the stars: {list}.",
                          "star system"),
     "Planetary System": ("Orbiting the star, each clearly visible, {n}: {list}.", "planet"),
     "Planet":           ("On its visible face, {n}: {list}.", "distinct region"),
@@ -558,14 +580,22 @@ def _child_phrase(level: str, name: str, properties: dict) -> str:
     return ""
 
 
-def _children_line(level: str, children: Iterable) -> str:
+def _children_line(level: str, children: Iterable, *, without_settlement: bool = False) -> str:
     frame = _CHILD_FRAMES.get(level)
+    if without_settlement:
+        # A room still exists without a settlement. Show its entrance in
+        # the land, without asking for the outline of an entire building.
+        frame = ("Cut directly into the terrain, {n}: {list}.", "isolated opening")
     if frame is None:
         return ""
     phrases = []
     for child in children or ():
-        phrase = _child_phrase(getattr(child, "level", ""), getattr(child, "name", ""),
-                               getattr(child, "properties", {}))
+        props = getattr(child, "properties", {})
+        if without_settlement and getattr(child, "level", "") == "Room":
+            lighting = _text(props, "lighting") if isinstance(props, dict) else ""
+            phrase = _LIGHTING.get(lighting, "a narrow entrance")
+        else:
+            phrase = _child_phrase(getattr(child, "level", ""), getattr(child, "name", ""), props)
         if phrase:
             phrases.append(phrase)
     if not phrases:
@@ -625,6 +655,9 @@ def assemble_prompt(level: str, name: str, properties: dict,
     modifiers = derive_modifiers(properties, history, ripple_score)
     subject   = _SUBJECTS.get(level, _a(str(level).lower()))
     rules     = _SCALE_RULES.get(level)
+    without_settlement = level == "Region" and properties.get("has_settlement") is False
+    if without_settlement:
+        rules = ("terrain, sky, weather and vegetation", "buildings, towns, " + rules[1])
 
     # The born name is left out on purpose. Its words (Anchor, Bell, Lantern)
     # are drawn literally by an image model, at every scale.
@@ -636,7 +669,7 @@ def assemble_prompt(level: str, name: str, properties: dict,
     if level in ("Room", "Object") and kind.isalpha():
         traits = [_a(kind), *traits]
     shown = f"What it looks like: {'; '.join(traits)}." if traits else ""
-    inside = _children_line(level, children)
+    inside = _children_line(level, children, without_settlement=without_settlement)
     # The node's unique sensory line — the same aspect the voice speaks and
     # the sound layer textures from — anchors the imagery to THIS node. Its
     # materials are earthly at every scale, so it is offered as texture.
