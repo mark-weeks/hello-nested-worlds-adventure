@@ -15,6 +15,16 @@ const params = new URLSearchParams(
 );
 
 const urlKey = params.get("key");
+// What this tab remembers for one viewer (the threshold they stood at, the
+// chat lines they were shown) does not pass to another invitation opened in
+// the same tab.
+try {
+  if (urlKey && typeof localStorage !== "undefined" && typeof sessionStorage !== "undefined"
+      && urlKey !== localStorage.getItem(KEY_STORE)) {
+    sessionStorage.removeItem("nw_threshold");
+    sessionStorage.removeItem("nw_chat_lines");
+  }
+} catch { /* storage unavailable: nothing was remembered */ }
 const invitedName = globalThis.EnfoldedClient.rememberInvite(
   params, typeof localStorage !== "undefined" ? localStorage : null,
 );
@@ -34,6 +44,17 @@ export function betaKey() {
     if (stored) return stored;
   }
   return urlKey || "";
+}
+
+// A short mark of the invitation in use, for telling one viewer's remembered
+// state from another's without keeping the key beside it. Every tab shares
+// the stored invitation, so a tab compares this mark on each read: another
+// tab may have changed the invitation since. Not a secret and not a proof:
+// thirty-two bits of a hash, enough to notice a different invitation.
+export function inviteMark() {
+  let hash = 0x811c9dc5;
+  for (const ch of betaKey()) hash = Math.imul(hash ^ ch.codePointAt(0), 0x01000193);
+  return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
 // Append `?key=` (or `&key=`) to a same-origin URL when a beta key is present.

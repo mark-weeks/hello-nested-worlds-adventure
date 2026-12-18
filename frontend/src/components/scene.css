@@ -12,6 +12,11 @@
 .world-panel details > :not(summary) { margin:8px 0; }
 .world-panel .prop { display:flex;justify-content:space-between;gap:16px;padding:6px 0;font-size:.875rem; }
 .world-panel .prop > :last-child { text-align:right;overflow-wrap:anywhere;max-width:62%; }
+.world-panel .terms { margin-top:8px;font-size:.875rem; }
+.world-panel .terms > summary { cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted); }
+.world-panel .terms dl { margin:0;display:flex;flex-direction:column;gap:8px; }
+.world-panel .terms dt { color:var(--text);font-weight:650; }
+.world-panel .terms dd { margin:0;color:var(--muted);overflow-wrap:anywhere; }
 .world-panel .feed { max-height:18rem;overflow:auto; }
 .world-panel .chat-log { overflow-wrap:anywhere;min-width:0; }
 .world-panel .feed p { margin:12px 0; }

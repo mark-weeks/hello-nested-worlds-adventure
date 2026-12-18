@@ -19,6 +19,9 @@ beforeAll(async () => {
   await import("../../../static/interventions.js");
 });
 
+// Each test is its own page load: nothing was kept by "this page" before it.
+afterEach(() => Composer.keptHere.clear());
+
 function composer(responses) {
   const c = new Composer();
   c.isConnected = true;
@@ -70,12 +73,17 @@ describe("recent actions", () => {
       record("a", { mine: true, pending: 2, lands_in: 290, summary: "Overgrow" })] };
     c.message = ""; c.ctx = { node: { name: "Mire-112" } };
     expect(c.statusText()).toBe("Your attempt (Overgrow) is accepted. Consequences are pending, due in about 5 minutes.");
-    // Nothing of the viewer's is waiting: the line stays empty.
-    c.data = { recent: [record("x", { performer: "Bea", pending: 1, lands_in: 30 }), record("a", { mine: true })] };
-    expect(c.statusText()).toBe("");
+    // The attempt it was waiting for lands: the line says so instead of going blank.
+    c.data = { recent: [record("x", { performer: "Bea", pending: 1, lands_in: 30 }), record("a", { mine: true, summary: "Overgrow" })] };
+    expect(c.statusText()).toBe("Your attempt (Overgrow) has settled. All its consequences have landed.");
+    // Nothing of the viewer's was waiting on arrival: the line stays empty.
+    const idle = new Composer();
+    idle.data = { recent: [record("x", { performer: "Bea", pending: 1, lands_in: 30 }), record("a", { mine: true })] };
+    idle.message = ""; idle.ctx = { node: { name: "Mire-112" } };
+    expect(idle.statusText()).toBe("");
     // One made at another place is not announced at this one.
-    c.data = { recent: [record("a", { mine: true, pending: 2, lands_in: 290, origin: "Fen-113" })] };
-    expect(c.statusText()).toBe("");
+    idle.data = { recent: [record("a", { mine: true, pending: 2, lands_in: 290, origin: "Fen-113" })] };
+    expect(idle.statusText()).toBe("");
   });
 
   it("says where the travelling part of a settled attempt is", () => {
@@ -315,6 +323,113 @@ describe("receipt and observed-history recovery", () => {
     expect(c.ctx.ensure).not.toHaveBeenCalled();
     expect(c.pending).toBeNull();
     expect(localStorage.getItem("nw_arrangement:p:382:Mire-112")).toBeNull();
+  });
+
+  it("asks for the receipt by itself when a reload interrupted the attempt moments ago", async () => {
+    const payload={steps:[{op:"engrave",amount:1}],version:3};
+    const intent={key:"k",request_id:"interrupted"};
+    localStorage.setItem("nw_arrangement:p:382:Mire-112",JSON.stringify({intent,payload,at:Date.now()-4000}));
+    const receipt={accepted:true,phase:"observed",id:"a1",flavor:"Ada acts: Engrave."};
+    const {c,changed}=composer([{participant:"p",recent:[]},receipt,{participant:"p",recent:[]}]);
+    c.ctx.ensure=vi.fn();
+    await c.load();
+    await vi.waitFor(() => expect(c.pending).toBeNull());
+    expect(c.request.mock.calls[1]).toEqual(["/interventions/commit",{...payload,request_id:"interrupted"}]);
+    expect(c.request.mock.calls.filter(call => call[0]==="/interventions/commit")).toHaveLength(1);
+    expect(c.ctx.ensure).not.toHaveBeenCalled();
+    expect(changed).toHaveBeenCalledWith(receipt);
+    expect(localStorage.getItem("nw_arrangement:p:382:Mire-112")).toBeNull();
+    expect(c.message).toBe("Ada acts: Engrave. Nothing further is travelling.");
+    c.disconnectedCallback();
+  });
+
+  it("leaves an old or undated recovery copy for the player to recover", async () => {
+    const payload={steps:[{op:"engrave",amount:1}],version:3};
+    for (const at of [Date.now()-3600000, undefined, Date.now()+60000, "soon"]) {
+      localStorage.setItem("nw_arrangement:p:382:Mire-112",JSON.stringify({intent:{key:"k",request_id:"old"},payload,at}));
+      const {c}=composer([{participant:"p",recent:[]}]);
+      await c.load();
+      await Promise.resolve();
+      expect(c.request).toHaveBeenCalledTimes(1);
+      expect(c.pending).toEqual({key:"k",request_id:"old"});
+      expect(c.message).toBe("An earlier attempt is awaiting its receipt. Recover it safely before acting again.");
+      c.disconnectedCallback();
+    }
+    localStorage.removeItem("nw_arrangement:p:382:Mire-112");
+  });
+
+  it("keeps the attempt's first time when a replay loses its reply, so a later load waits for the player", async () => {
+    vi.useFakeTimers();
+    try {
+      const payload={steps:[{op:"engrave",amount:1}],version:3};
+      const key="nw_arrangement:p:382:Mire-112";
+      const first=Date.now();
+      localStorage.setItem(key,JSON.stringify({intent:{key:"k",request_id:"late"},payload,at:first}));
+      // Minute 9: the automatic replay loses its reply too.
+      vi.setSystemTime(first+9*60000);
+      const one=composer([{participant:"p",recent:[]},new Error("network")]);
+      await one.c.load();
+      await vi.waitFor(() => expect(one.c.busy).toBe(false));
+      expect(one.c.request).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(localStorage.getItem(key)).at).toBe(first);
+      one.c.disconnectedCallback();
+      Composer.keptHere.clear();   // the page is loaded again
+      // Minute 11: past the window, so nothing is sent without a press.
+      vi.setSystemTime(first+11*60000);
+      const two=composer([{participant:"p",recent:[]}]);
+      await two.c.load();
+      await Promise.resolve();
+      expect(two.c.request).toHaveBeenCalledTimes(1);
+      expect(two.c.message).toBe("An earlier attempt is awaiting its receipt. Recover it safely before acting again.");
+      two.c.disconnectedCallback();
+      localStorage.removeItem(key);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("leaves a copy this page wrote itself for the player to recover", async () => {
+    // Looking away from Act and coming back mounts a new composer; no reload
+    // interrupted the attempt, so it is not sent again by itself.
+    const payload={steps:[{op:"engrave",amount:1}],version:3};
+    const key="nw_arrangement:p:382:Mire-112";
+    localStorage.setItem(key,JSON.stringify({intent:{key:"k",request_id:"here"},payload,at:Date.now()}));
+    Composer.keptHere.add(key);
+    const {c}=composer([{participant:"p",recent:[]}]);
+    await c.load();
+    await Promise.resolve();
+    expect(c.request).toHaveBeenCalledTimes(1);
+    expect(c.pending).toEqual({key:"k",request_id:"here"});
+    expect(c.message).toBe("An earlier attempt is awaiting its receipt. Recover it safely before acting again.");
+    c.disconnectedCallback();
+    Composer.keptHere.delete(key);
+    localStorage.removeItem(key);
+  });
+
+  it("keeps the manual recovery when the automatic one loses its reply too", async () => {
+    const payload={steps:[{op:"engrave",amount:1}],version:3};
+    localStorage.setItem("nw_arrangement:p:382:Mire-112",JSON.stringify({intent:{key:"k",request_id:"lost"},payload,at:Date.now()}));
+    const {c}=composer([{participant:"p",recent:[]},new Error("network")]);
+    await c.load();
+    await vi.waitFor(() => expect(c.busy).toBe(false));
+    expect(c.pending).toEqual({key:"k",request_id:"lost"});
+    expect(c.message).toBe("The reply was lost. Recover this attempt to learn whether it was accepted.");
+    expect(localStorage.getItem("nw_arrangement:p:382:Mire-112")).not.toBeNull();
+    localStorage.removeItem("nw_arrangement:p:382:Mire-112");
+    c.disconnectedCallback();
+  });
+
+  it("refreshes the place when a read started by a notice finds an outcome", async () => {
+    const {c,changed}=composer([
+      {participant:"p",recent:[{pending:1,event_id:1,arrivals:[]}]},
+      {participant:"p",recent:[{pending:0,event_id:1,arrivals:[{event_id:2}]}]},
+      {participant:"p",recent:[{pending:0,event_id:1,arrivals:[{event_id:2}]}]},
+    ]);
+    await c.load();
+    await c.load(false, true);
+    expect(changed).toHaveBeenCalledTimes(1);
+    // Nothing new on the next one: no second refresh.
+    await c.load(false, true);
+    expect(changed).toHaveBeenCalledTimes(1);
+    c.disconnectedCallback();
   });
 
   it("refreshes missed observations even when one pending hop replaces another", async () => {
