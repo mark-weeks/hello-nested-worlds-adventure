@@ -405,6 +405,34 @@ describe("receipt and observed-history recovery", () => {
     localStorage.removeItem("nw_arrangement:p:382:Mire-112");
   });
 
+  it("keeps the attempt's first time when a replay loses its reply, so a later load waits for the player", async () => {
+    vi.useFakeTimers();
+    try {
+      const payload={steps:[{op:"engrave",amount:1}],version:3};
+      const key="nw_arrangement:p:382:Mire-112";
+      const first=Date.now();
+      localStorage.setItem(key,JSON.stringify({intent:{key:"k",request_id:"late"},payload,at:first}));
+      // Minute 9: the automatic replay loses its reply too.
+      vi.setSystemTime(first+9*60000);
+      const one=composer([{participant:"p",recent:[]},new Error("network")]);
+      await one.c.load();
+      await vi.waitFor(() => expect(one.c.busy).toBe(false));
+      expect(one.c.request).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(localStorage.getItem(key)).at).toBe(first);
+      one.c.disconnectedCallback();
+      Composer.keptHere.clear();   // the page is loaded again
+      // Minute 11: past the window, so nothing is sent without a press.
+      vi.setSystemTime(first+11*60000);
+      const two=composer([{participant:"p",recent:[]}]);
+      await two.c.load();
+      await Promise.resolve();
+      expect(two.c.request).toHaveBeenCalledTimes(1);
+      expect(two.c.message).toBe("An earlier attempt is awaiting its receipt. Recover it safely before acting again.");
+      two.c.disconnectedCallback();
+      localStorage.removeItem(key);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("leaves a copy this page wrote itself for the player to recover", async () => {
     // Looking away from Act and coming back mounts a new composer; no reload
     // interrupted the attempt, so it is not sent again by itself.

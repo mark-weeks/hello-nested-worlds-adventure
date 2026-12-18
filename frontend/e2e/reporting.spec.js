@@ -731,8 +731,16 @@ test('/app: a draft survives reconnecting as the same viewer only', async ({page
     await expect(draft).toHaveValue(line);
     await speak.click();
     await expect(page.getByLabel('Message to Tessera')).toHaveValue(line);
+    const chat = page.getByRole('log', {name: 'Recent chat', exact: true});
+    relay.send({type: 'chat', name: 'Visitor', text: 'An earlier conversation.'});
+    await expect(chat).toContainText('An earlier conversation.');
+    await disclose(page, 'History & journal');
+    const feed = page.getByLabel('Recent events');
+    await expect(feed).toContainText('An earlier conversation.');
     relay.send({...welcome, participant_id: 'f'.repeat(32), agents: []});
     await expect(draft).toHaveValue('');
     await expect(speak).toHaveCount(0);
+    await expect(chat).not.toContainText('An earlier conversation.');
+    await expect(feed).not.toContainText('An earlier conversation.');
   } finally { await server.close(); }
 });

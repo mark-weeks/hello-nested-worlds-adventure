@@ -37,8 +37,10 @@
   function liveEventsAfterWelcome(events, previousViewer, viewer) {
     // A server restart replaces opaque targeting handles. Old live lines and
     // encounter effects can no longer be matched to a new blocking choice.
-    if (!previousViewer || !viewer || previousViewer === viewer) return events;
-    return events.filter(e => !e.liveParticipant && !(e.liveParticipants || []).length);
+    if (!previousViewer || previousViewer === viewer) return events;
+    // Anonymous lines and private chat replies can lack a live handle.
+    return events.filter(e => e.type !== "chat" && !e.chatReply &&
+      !e.liveParticipant && !(e.liveParticipants || []).length);
   }
 
   async function savePersonalBlock(url, participant, blocked, request = root.fetch) {

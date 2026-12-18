@@ -16,13 +16,14 @@ Section: Fixed
   before showing invite instructions (Grok C33, `static/ideas.html`).
   **Verified:** local Chromium showed a 38 px cut at 1180 px and 47 px at 1097 px
   before the fix. Afterward the selected labels fit and cards had no horizontal
-  overflow at 390, 1097, 1180 and 1920 px. All 393 frontend tests passed with
+  overflow at 390, 1097, 1180 and 1920 px. All 395 frontend tests passed with
   one worker after a timeout under load. Ten delivery and restart journeys plus
   21 map, history, Ideas and control checks passed on disposable worlds.
   Chromium confirmed same-viewer chat recovery, isolation before and after
   viewer confirmation, and draft retention across a deeper journey. The
   arrow correction passed all 186 browser tests on adb47e8. After integrating
-  the seal and retry changes from #219, eight affected journeys passed again.
+  both updates from #219, 12 affected journeys passed again, followed by
+  four checks of the final chat and History behavior on a viewer change.
   **Irreversibility check:** none — presentation, local interaction, tests,
   design notes and rebuilt assets only. No birth or golden changes, migrations,
   new `world_mutations` writes, world-meta pins or era bank edits.

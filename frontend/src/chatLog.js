@@ -34,9 +34,15 @@ export function writeChatLog(storage, viewer, lines) {
   } catch { /* memory only */ }
 }
 
-// Lines restored for one viewer are dropped when another enters. A server
-// restart mints new viewer handles, so it drops them too: a line could then
-// no longer be matched to a block.
-export function restoredFor(lines, restoredViewer, viewer) {
-  return restoredViewer && restoredViewer !== viewer ? lines.filter(line => !line.restored) : lines;
+// Saved lines are shown only once the server has said who is looking and
+// that viewer's blocks are known: until then they stay out of the page, so a
+// stalled connection never shows one viewer's lines to another. A different
+// viewer gets none of them. A server restart mints new viewer handles, so it
+// drops them too: a line could then no longer be matched to a block.
+// `blocked` holds the handles the viewer has blocked. Lines that arrived
+// since the reload stay above the restored ones.
+export function restoredFor(saved, viewer, blocked, lines) {
+  if (!saved?.viewer || !viewer || saved.viewer !== viewer) return lines;
+  const kept = saved.lines.filter(line => !line.liveParticipant || !blocked.has(line.liveParticipant));
+  return [...lines.filter(line => !line.restored), ...kept].slice(0, KEPT);
 }

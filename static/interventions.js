@@ -86,7 +86,7 @@ class InterventionComposer extends HTMLElement {
       let recover = false;
       if (!this.restored) {
         this.restored = true;
-        try { const saved = JSON.parse(localStorage.getItem(this.storageKey)); if (saved) { this.submission=saved.payload || {steps:saved.preview.steps,expected:saved.preview.expected,version:saved.preview.version || 1,...(saved.preview.delegate ? {delegate:saved.preview.delegate} : {})}; this.pending=saved.intent; this.steps=this.submission.steps || []; this.intention=this.submission.intention || ''; this.message='An earlier attempt is awaiting its receipt. Recover it safely before acting again.'; recover=InterventionComposer.fresh(saved.at) && !InterventionComposer.keptHere.has(this.storageKey); } } catch (_) { /* no stored draft */ }
+        try { const saved = JSON.parse(localStorage.getItem(this.storageKey)); if (saved) { this.submission=saved.payload || {steps:saved.preview.steps,expected:saved.preview.expected,version:saved.preview.version || 1,...(saved.preview.delegate ? {delegate:saved.preview.delegate} : {})}; this.pending=saved.intent; this.keptAt=saved.at; this.steps=this.submission.steps || []; this.intention=this.submission.intention || ''; this.message='An earlier attempt is awaiting its receipt. Recover it safely before acting again.'; recover=InterventionComposer.fresh(saved.at) && !InterventionComposer.keptHere.has(this.storageKey); } } catch (_) { /* no stored draft */ }
       }
       // Poll outcomes without replacing focused controls or an in-progress draft.
       if (!this.busy && (!this.shadowRoot.activeElement || !this.shadowRoot.querySelector('.choices'))) this.render();
@@ -152,7 +152,10 @@ class InterventionComposer extends HTMLElement {
       const intent=this.pending || await globalThis.EnfoldedIntents.begin('intervention',ctx.seed,{node:ctx.node.name,...payload},ctx.key);
       if(generation!==this.generation) return;
       if(!intent) throw new Error('Enter with your invite to leave a lasting intervention.');
-      const saved=JSON.stringify({intent,payload,at:Date.now()});
+      // A replay keeps the time the attempt was first made: retrying does not
+      // renew the window in which a later load sends it again by itself.
+      if (!this.pending) this.keptAt=Date.now();
+      const saved=JSON.stringify({intent,payload,at:this.keptAt});
       try {
         localStorage.setItem(storage,saved);
         InterventionComposer.keptHere.add(storage);

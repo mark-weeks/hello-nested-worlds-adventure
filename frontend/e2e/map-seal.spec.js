@@ -375,3 +375,49 @@ test('a place beyond a seal is never drawn, and a reload stays at the threshold'
     await server.close();
   }
 });
+
+test('a link to a place beyond a seal arrives at the threshold and never draws the place', async ({page}) => {
+  const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
+  const keeper = samples[0].before.name;
+  const server = await serveUX();
+  try {
+    await enterUX(page, server, '/app', keeper);
+    await expect(page.getByText('● Connected to the shared world')).toBeVisible();
+    const world = await (await page.request.get(server.url + '/world?depth=8', {headers: {'X-Beta-Key': key}})).json();
+    const find = (node, test) => test(node) ? node : (node.children || []).reduce((hit, child) => hit || find(child, test), null);
+    const room = find(world.world, node => /^Mossbound Orchard Alcove/.test(node.name));
+    const beyond = room.children.find(node => /^Lucent Thorn Loom/.test(node.name));
+    expect(room.sealed).toBe(true);
+    await page.addInitScript(() => {
+      window.headings = [];
+      new MutationObserver(() => {
+        const title = document.getElementById('node-name')?.getAttribute('title');
+        const level = document.getElementById('node-level')?.textContent;
+        if (title) window.headings.push(`${level} | ${title}`);
+      }).observe(document, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['title']});
+    });
+    // The refusal is held back, so only the client's own stop keeps the place undrawn.
+    let refusal;
+    const held = new Promise(resolve => { refusal = resolve; });
+    await page.routeWebSocket(/\/ws\?/, socket => {
+      const upstream = socket.connectToServer();
+      socket.onMessage(message => upstream.send(message));
+      upstream.onMessage(async message => {
+        if (typeof message === 'string' && message.includes('"move_denied"')) await held;
+        socket.send(message);
+      });
+    });
+    await page.goto(server.url + `/app?node=${encodeURIComponent(beyond.name)}`);
+    await expect(page.locator('#node-name')).toHaveAttribute('title', room.name);
+    await expect(page.locator('#node-level')).toHaveText('Room · sealed · you are outside');
+    await expect(page.locator('#seal-notice')).toContainText('Lucent Thorn Loom lies beyond the seal.');
+    refusal();
+    await expect(page.getByText('● Connected to the shared world')).toBeVisible();
+    await expect(page.locator('#node-name')).toHaveAttribute('title', room.name);
+    const seen = await page.evaluate(() => window.headings);
+    expect(seen.filter(h => /Lucent Thorn Loom/.test(h))).toEqual([]);
+    expect(seen.filter(h => h.endsWith(`| ${room.name}`) && !h.startsWith('Room · sealed · you are outside'))).toEqual([]);
+  } finally {
+    await server.close();
+  }
+});

@@ -20,9 +20,21 @@ test('chat lines beside the chat box survive a reload of the tab', async ({page}
       await page.getByRole('button', {name: 'Send', exact: true}).click();
       await expect(log).toContainText(`UX traveler: ${line}`);
     }
+    // Until the server has said who is looking, the saved lines stay out of
+    // the page: a stalled connection shows them to no one.
+    let welcome;
+    const held = new Promise(resolve => { welcome = resolve; });
+    await page.routeWebSocket(/\/ws\?/, socket => {
+      const upstream = socket.connectToServer();
+      socket.onMessage(message => upstream.send(message));
+      upstream.onMessage(async message => { await held; socket.send(message); });
+    });
     await page.reload();
-    await expect(page.getByText('● Connected to the shared world')).toBeVisible();
     await disclose(page, 'Travelers & chat');
+    await expect(page.getByRole('log', {name: 'Recent chat', exact: true})).toContainText('No lines in this tab yet.');
+    expect(await page.getByText('Has anyone found the orchard key?').count()).toBe(0);
+    welcome();
+    await expect(page.getByText('● Connected to the shared world')).toBeVisible();
     const lines = page.getByRole('log', {name: 'Recent chat', exact: true}).locator('p');
     await expect(lines).toHaveText(['UX traveler: Has anyone found the orchard key?', 'UX traveler: I will wait by the terraces.']);
     // A line sent after the reload joins them, once.

@@ -177,8 +177,13 @@ export default function App() {
   const eventIds = useRef(0);
   // The last chat lines and replies, kept apart from the capped feed so
   // unrelated events cannot push them out from beside the chat box.
-  // Do not render a previous visit's log before the server identifies its viewer.
+  // They survive a reload of this tab (chatLog.js).
+  // Lines saved before a reload wait here, unseen, until the welcome names
+  // the same viewer and that viewer's blocks are known (chatLog.js).
+  const savedChat = useRef(null);
+  if (!savedChat.current) savedChat.current = { ...readChatLog(sessionStorage), confirmed: null };
   const [chatLines, setChatLines] = useState([]);
+  const [chatReady, setChatReady] = useState(false);
   const pushEvent = useCallback((evt) => {
     const row = { ...evt, id: ++eventIds.current };
     setEvents(ev => [row, ...ev].slice(0, MAX_EVENTS));
@@ -256,6 +261,7 @@ export default function App() {
     preserveSession = false,
     background = false,
     journey = false,
+    standing = null,
     signal,
   } = {}) => {
     // The address comes from the same source as the node it describes.
@@ -312,7 +318,11 @@ export default function App() {
       // A jump that had to read a deeper tree stops at a seal on its way
       // like any other journey (travel, below).
       const outside = sealRef.current && !sealRef.current.opened ? sealRef.current.room : null;
-      const stop = journey ? thresholdOn(path, stackRef.current, outside) : null;
+      // An arrival by link starts from the saved position (`standing`): a
+      // player already inside a sealed room is not stopped at its door.
+      const from = stackRef.current.length ? stackRef.current
+        : standing ? findPath(data.world, standing) || [] : [];
+      const stop = journey ? thresholdOn(path, from, outside) : null;
       if (stop) {
         setSealNotice(stop.notice);
         setNodeStack(stop.stack);
@@ -436,11 +446,12 @@ export default function App() {
       const previousViewer = liveViewerId.current;
       const viewer = msg.participant_id || null;
       setEvents(feed => globalThis.EnfoldedClient.liveEventsAfterWelcome(feed, previousViewer, viewer));
-      const saved = !previousViewer && viewer ? readChatLog(sessionStorage) : null;
-      setChatLines(lines => {
-        if (previousViewer && previousViewer !== viewer) return [];
-        return saved ? [...lines, ...restoredFor(saved.lines, saved.viewer, viewer)].slice(0, 5) : lines;
-      });
+      setChatLines(lines => globalThis.EnfoldedClient.liveEventsAfterWelcome(lines, previousViewer, viewer));
+      // The first welcome says whose tab this is; saved lines are for that viewer only.
+      if (savedChat.current.confirmed === null) {
+        savedChat.current.confirmed = viewer || "";
+        setChatReady(true);
+      }
       // Another viewer in this tab does not inherit the travelers the last one met.
       if (previousViewer && viewer && previousViewer !== viewer) {
         setMet([]);
@@ -661,7 +672,8 @@ export default function App() {
       places.current = { here: threshold.from, before: "" };
       setSealNotice({ room: threshold.room, keeper: threshold.keeper, beyond: threshold.beyond, presumed: true });
     }
-    loadWorld({ depth: targetDepth, targetNode, targetAddress });
+    // A link is a journey from the saved position, so it stops at a seal on its way.
+    loadWorld({ depth: targetDepth, targetNode, targetAddress, journey: !!linked, standing: position?.node || null });
   }, [loadWorld]);
 
   // Mount once.
@@ -708,7 +720,15 @@ export default function App() {
       return choice.arrived || currentNodeName !== choice.from ? null : choice;
     });
   }, [currentNodeName]);
-  useEffect(() => { writeChatLog(sessionStorage, participantId, chatLines); }, [participantId, chatLines]);
+  // Saved lines join the page once the viewer is confirmed and their blocks
+  // are applied. Nothing is written over the saved copy before that.
+  const [chatRestored, setChatRestored] = useState(false);
+  useEffect(() => {
+    if (chatRestored || !chatReady || !blocksKnown) return;
+    setChatLines(lines => restoredFor(savedChat.current, savedChat.current.confirmed, blockIds.current, lines));
+    setChatRestored(true);
+  }, [chatRestored, chatReady, blocksKnown]);
+  useEffect(() => { if (chatRestored) writeChatLog(sessionStorage, participantId, chatLines); }, [chatRestored, participantId, chatLines]);
   // A reload returns to the threshold the player was standing at.
   useEffect(() => {
     if (!currentNodeName) return;
