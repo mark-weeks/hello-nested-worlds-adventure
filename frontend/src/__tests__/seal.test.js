@@ -66,6 +66,19 @@ describe("the threshold a reload returns to", () => {
     expect(savedThreshold(tab, "Moor")).toBeNull();
     expect(savedThreshold(tab, "")).toMatchObject({ room: "Vault", beyond: "", from: "" });
   });
+  it("is used only under the invitation it was remembered with", () => {
+    // Two viewers can stand at the same place, and another tab can change
+    // the invitation this tab reads its position with.
+    const tab = storage();
+    rememberThreshold(tab, { room: "Vault", keeper: "Fen" }, "1213", "Moor", "0a1b2c3d");
+    expect(savedThreshold(tab, "Moor", "0a1b2c3d")?.room).toBe("Vault");
+    expect(savedThreshold(tab, "Moor", "ffffffff")).toBeNull();
+    expect(savedThreshold(tab, "Moor", "")).toBeNull();
+    // A copy remembered before the mark existed is not trusted under any invitation.
+    rememberThreshold(tab, { room: "Vault", keeper: "Fen" }, "1213", "Moor");
+    expect(savedThreshold(tab, "Moor", "0a1b2c3d")).toBeNull();
+  });
+
   it("reads nothing from damaged or unavailable storage", () => {
     const tab = storage();
     tab.setItem("nw_threshold", "{not json");

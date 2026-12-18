@@ -4,7 +4,7 @@ import "../../static/interface.css";
 import SceneView from "./components/SceneView.jsx";
 import TextPanel from "./components/TextPanel.jsx";
 import useWorldSocket from "./ws.js";
-import { withKey, urlName, betaKey } from "./auth.js";
+import { withKey, urlName, betaKey, inviteMark } from "./auth.js";
 import { addressDepth, addressPath, entryPath, findNodeByName, findPath, findNodeAddress, destinationAddress, placeUnreachedLine, rememberAddress, resumeDepth, savedAddress } from "./entry.js";
 import { describeMutation, scaleActLine, causalNoticeLine } from "./mutations.js";
 import { firstWrapCrossing, wrapAffordance } from "./wrap.js";
@@ -632,7 +632,7 @@ export default function App() {
     // before it. A link names its own destination.
     // Only while the saved position is still the place before it: a copied
     // or restored tab may hold a threshold older than the player's last move.
-    const threshold = linked ? null : savedThreshold(sessionStorage, position?.node || "");
+    const threshold = linked ? null : savedThreshold(sessionStorage, position?.node || "", inviteMark());
     const targetNode = linked || threshold?.room || position?.node || localStorage.getItem(LAST_NODE_KEY);
     // The address travels with the node it describes: the link's own, the
     // threshold's, the server's saved position, or this browser's cache.
@@ -659,6 +659,9 @@ export default function App() {
     );
     // Drawn as a threshold from the first paint. The tree about to be read
     // says whether the room is still sealed (loadWorld).
+    // A link that stops at a seal is remembered as reached from the saved
+    // position, so a reload returns to that threshold too.
+    if (linked) places.current = { here: position?.node || "", before: "" };
     if (threshold) {
       places.current = { here: threshold.from, before: "" };
       setSealNotice({ room: threshold.room, keeper: threshold.keeper, beyond: threshold.beyond, presumed: true });
@@ -724,7 +727,7 @@ export default function App() {
   useEffect(() => {
     if (!currentNodeName) return;
     if (places.current.here !== currentNodeName) places.current = { here: currentNodeName, before: places.current.here };
-    rememberThreshold(sessionStorage, sealNotice?.room === currentNodeName ? sealNotice : null, currentAddress, places.current.before);
+    rememberThreshold(sessionStorage, sealNotice?.room === currentNodeName ? sealNotice : null, currentAddress, places.current.before, inviteMark());
   }, [sealNotice, currentNodeName, currentAddress]);
   // The seal line belongs to the refused room; walking away retires it, and
   // a later refusal there raises it again.

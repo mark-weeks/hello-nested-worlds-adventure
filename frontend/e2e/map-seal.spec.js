@@ -416,6 +416,25 @@ test('a link to a place beyond a seal arrives at the threshold and never draws t
     const seen = await page.evaluate(() => window.headings);
     expect(seen.filter(h => /Lucent Thorn Loom/.test(h))).toEqual([]);
     expect(seen.filter(h => h.endsWith(`| ${room.name}`) && !h.startsWith('Room · sealed · you are outside'))).toEqual([]);
+
+    // A reload keeps the threshold the link stopped at, and where it was heading.
+    await page.reload();
+    await expect(page.locator('#node-name')).toHaveAttribute('title', room.name);
+    await expect(page.locator('#node-level')).toHaveText('Room · sealed · you are outside');
+    await expect(page.locator('#seal-notice')).toContainText('Lucent Thorn Loom lies beyond the seal.');
+
+    // The threshold belongs to the invitation it was reached with. When the
+    // tab's remembered copy carries another invitation's mark (another tab
+    // changed the invitation, both viewers standing at the same place), the
+    // reload goes where the server says this viewer stands.
+    await page.evaluate(() => {
+      const kept = JSON.parse(sessionStorage.getItem('nw_threshold'));
+      if (!/^[0-9a-f]{8}$/.test(kept.invite)) throw new Error('no invitation mark');
+      sessionStorage.setItem('nw_threshold', JSON.stringify({...kept, invite: kept.invite === '00000000' ? '00000001' : '00000000'}));
+    });
+    await page.reload();
+    await expect(page.locator('#node-name')).toHaveAttribute('title', keeper);
+    await expect(page.locator('#seal-notice')).toHaveCount(0);
   } finally {
     await server.close();
   }
