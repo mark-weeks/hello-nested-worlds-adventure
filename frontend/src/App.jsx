@@ -237,12 +237,23 @@ export default function App() {
     }, t.duration ?? 1500);
   }, []);
 
+  // What a journey starts from: the places already entered, and the seal the
+  // player is standing outside of.
+  const stackRef = useRef(nodeStack);
+  stackRef.current = nodeStack;
+  const sealRef = useRef(sealNotice);
+  sealRef.current = sealNotice;
+  // The place before the current one: the position the server keeps while
+  // the player stands at a threshold.
+  const places = useRef({ here: "", before: "" });
+
   const loadWorld = useCallback(async ({
     depth = INITIAL_WORLD_DEPTH,
     targetNode = null,
     targetAddress = null,
     preserveSession = false,
     background = false,
+    journey = false,
     signal,
   } = {}) => {
     // The address comes from the same source as the node it describes.
@@ -296,10 +307,20 @@ export default function App() {
         Object.assign(node, fresh.node);
         return node;
       });
-      setNodeStack(path);
-      // A threshold remembered from before a reload holds only while the
-      // room just served is still sealed.
-      setSealNotice(notice => heldAfterReload(notice, path.at(-1)));
+      // A jump that had to read a deeper tree stops at a seal on its way
+      // like any other journey (travel, below).
+      const outside = sealRef.current && !sealRef.current.opened ? sealRef.current.room : null;
+      const stop = journey ? thresholdOn(path, stackRef.current, outside) : null;
+      if (stop) {
+        setSealNotice(stop.notice);
+        setNodeStack(stop.stack);
+        nodeRefresher.current(data.seed, stop.notice.room).catch(() => {});
+      } else {
+        setNodeStack(path);
+        // A threshold remembered from before a reload holds only while the
+        // room just served is still sealed.
+        setSealNotice(notice => heldAfterReload(notice, path.at(-1)));
+      }
       placed = true;
       // A deep link selects this arrival once; later reloads resume actual travel.
       if (new URLSearchParams(location.search).has("node")) {
@@ -598,7 +619,9 @@ export default function App() {
     // A threshold this tab stood at is not a saved position (the server
     // keeps none at a seal), so it is asked for here, ahead of the place
     // before it. A link names its own destination.
-    const threshold = linked ? null : savedThreshold(sessionStorage);
+    // Only while the saved position is still the place before it: a copied
+    // or restored tab may hold a threshold older than the player's last move.
+    const threshold = linked ? null : savedThreshold(sessionStorage, position?.node || "");
     const targetNode = linked || threshold?.room || position?.node || localStorage.getItem(LAST_NODE_KEY);
     // The address travels with the node it describes: the link's own, the
     // threshold's, the server's saved position, or this browser's cache.
@@ -625,7 +648,10 @@ export default function App() {
     );
     // Drawn as a threshold from the first paint. The tree about to be read
     // says whether the room is still sealed (loadWorld).
-    if (threshold) setSealNotice({ room: threshold.room, keeper: threshold.keeper, beyond: "", presumed: true });
+    if (threshold) {
+      places.current = { here: threshold.from, before: "" };
+      setSealNotice({ room: threshold.room, keeper: threshold.keeper, beyond: threshold.beyond, presumed: true });
+    }
     loadWorld({ depth: targetDepth, targetNode, targetAddress });
   }, [loadWorld]);
 
@@ -677,7 +703,8 @@ export default function App() {
   // A reload returns to the threshold the player was standing at.
   useEffect(() => {
     if (!currentNodeName) return;
-    rememberThreshold(sessionStorage, sealNotice?.room === currentNodeName ? sealNotice : null, currentAddress);
+    if (places.current.here !== currentNodeName) places.current = { here: currentNodeName, before: places.current.here };
+    rememberThreshold(sessionStorage, sealNotice?.room === currentNodeName ? sealNotice : null, currentAddress, places.current.before);
   }, [sealNotice, currentNodeName, currentAddress]);
   // The seal line belongs to the refused room; walking away retires it, and
   // a later refusal there raises it again.
@@ -698,10 +725,6 @@ export default function App() {
   // already shows as sealed (seal.js). The move for that room is still sent
   // and the server's answer stands; the room is read again in case the seal
   // opened since the tree was served.
-  const stackRef = useRef(nodeStack);
-  stackRef.current = nodeStack;
-  const sealRef = useRef(sealNotice);
-  sealRef.current = sealNotice;
   const travel = useCallback((path) => {
     const outside = sealRef.current && !sealRef.current.opened ? sealRef.current.room : null;
     const stop = thresholdOn(path, stackRef.current, outside);
@@ -744,7 +767,7 @@ export default function App() {
     if (needed > worldDepth) {
       const targetDepth = Math.min(MAX_WORLD_DEPTH, needed);
       pushEvent({ type: "system", text: `… deepening the view toward ${displayName(nodeName)}` });
-      await loadWorld({ depth: targetDepth, targetNode: nodeName, targetAddress: address, preserveSession: true });
+      await loadWorld({ depth: targetDepth, targetNode: nodeName, targetAddress: address, preserveSession: true, journey: true });
       return;
     }
     const path = addressPath(worldRootRef.current, address);

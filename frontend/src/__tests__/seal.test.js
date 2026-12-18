@@ -44,13 +44,27 @@ describe("the threshold a reload returns to", () => {
   }
   it("is kept while the player stands outside and forgotten once the seal opens or they leave", () => {
     const tab = storage();
-    rememberThreshold(tab, { room: "Vault", keeper: "Fen", beyond: "Lamp" }, "1213");
-    expect(savedThreshold(tab)).toEqual({ room: "Vault", keeper: "Fen", address: "1213" });
+    rememberThreshold(tab, { room: "Vault", keeper: "Fen", beyond: "Lamp" }, "1213", "Moor");
+    // The place the player was heading for comes back with it.
+    expect(savedThreshold(tab)).toEqual({ room: "Vault", keeper: "Fen", beyond: "Lamp", address: "1213", from: "Moor" });
     rememberThreshold(tab, { room: "Vault", keeper: "Fen", opened: true }, "1213");
     expect(savedThreshold(tab)).toBeNull();
     rememberThreshold(tab, { room: "Vault", keeper: "Fen" }, "1213");
     rememberThreshold(tab, null, "12");
     expect(savedThreshold(tab)).toBeNull();
+  });
+  it("is used only while the saved position is still the place before it", () => {
+    // A duplicated or restored tab can hold a threshold older than the last move.
+    const tab = storage();
+    rememberThreshold(tab, { room: "Vault", keeper: "Fen" }, "1213", "Moor");
+    expect(savedThreshold(tab, "Moor")?.room).toBe("Vault");
+    expect(savedThreshold(tab, "Harbor")).toBeNull();
+    expect(savedThreshold(tab, "")).toBeNull();
+    expect(savedThreshold(tab, "Vault")).toBeNull();
+    // A copy from before the place was recorded matches only an unknown position.
+    tab.setItem("nw_threshold", JSON.stringify({ room: "Vault", keeper: "Fen", address: "1213" }));
+    expect(savedThreshold(tab, "Moor")).toBeNull();
+    expect(savedThreshold(tab, "")).toMatchObject({ room: "Vault", beyond: "", from: "" });
   });
   it("reads nothing from damaged or unavailable storage", () => {
     const tab = storage();

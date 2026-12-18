@@ -32,17 +32,25 @@ export function thresholdOn(path, from = [], outside = null) {
 // before it. Kept for the tab only: another tab or device resumes as saved.
 const KEY = "nw_threshold";
 
-export function rememberThreshold(storage, notice, address) {
+// `from` is the place the player stood before the threshold: the position the
+// server has saved for them while they stand here.
+export function rememberThreshold(storage, notice, address, from = "") {
   try {
-    if (notice && !notice.opened) storage.setItem(KEY, JSON.stringify({ room: notice.room, keeper: notice.keeper || "", address: address || "" }));
+    if (notice && !notice.opened) storage.setItem(KEY, JSON.stringify({ room: notice.room, keeper: notice.keeper || "", beyond: notice.beyond || "", address: address || "", from: from || "" }));
     else storage.removeItem(KEY);
   } catch { /* memory only */ }
 }
 
-export function savedThreshold(storage) {
+// A duplicated tab copies this storage, and a reopened session can restore
+// it, so a remembered threshold may be older than the player's last move.
+// It is used only while the saved position (`stoodAt`, when the caller knows
+// it) is still the place they stood before the threshold.
+export function savedThreshold(storage, stoodAt) {
   try {
     const saved = JSON.parse(storage.getItem(KEY));
-    return saved && typeof saved.room === "string" && saved.room ? saved : null;
+    if (!saved || typeof saved.room !== "string" || !saved.room) return null;
+    if (stoodAt !== undefined && (stoodAt || "") !== (saved.from || "")) return null;
+    return { room: saved.room, keeper: saved.keeper || "", beyond: typeof saved.beyond === "string" ? saved.beyond : "", address: saved.address || "", from: saved.from || "" };
   } catch { return null; }
 }
 
