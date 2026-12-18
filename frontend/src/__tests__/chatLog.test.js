@@ -35,11 +35,21 @@ describe("chat lines kept for the tab", () => {
   });
 
   it("are not shown to another viewer, or after the server's handles change", () => {
-    const restored = readChatLogFrom("viewer-1");
+    const saved = readChatLogFrom("viewer-1");
     const arrived = { id: 1, type: "chat", name: "Bo", text: "New." };
-    expect(restoredFor([arrived, ...restored], "viewer-1", "viewer-1")).toHaveLength(4);
-    expect(restoredFor([arrived, ...restored], "viewer-1", "viewer-2")).toEqual([arrived]);
-    expect(restoredFor([arrived], null, "viewer-2")).toEqual([arrived]);
+    const none = new Set();
+    // The confirmed viewer gets them, below anything that arrived since the reload.
+    expect(restoredFor(saved, "viewer-1", none, [arrived]).map(l => l.text)).toEqual(["New.", "Second.", "✕ That line was held.", "First."]);
+    expect(restoredFor(saved, "viewer-2", none, [arrived])).toEqual([arrived]);
+    // No one is confirmed yet (the welcome has not arrived): nothing is shown.
+    expect(restoredFor(saved, null, none, [])).toEqual([]);
+    expect(restoredFor(saved, "", none, [])).toEqual([]);
+    expect(restoredFor({ viewer: null, lines: [] }, "viewer-2", none, [arrived])).toEqual([arrived]);
+  });
+
+  it("leave out a line from someone the viewer has since blocked", () => {
+    const saved = readChatLogFrom("viewer-1");
+    expect(restoredFor(saved, "viewer-1", new Set(["a".repeat(32)]), []).map(l => l.text)).toEqual(["✕ That line was held.", "First."]);
   });
 
   it("read nothing from damaged storage", () => {
@@ -55,6 +65,6 @@ describe("chat lines kept for the tab", () => {
   function readChatLogFrom(viewer) {
     const tab = storage();
     writeChatLog(tab, viewer, lines);
-    return readChatLog(tab).lines;
+    return readChatLog(tab);
   }
 });
