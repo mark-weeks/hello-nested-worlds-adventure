@@ -19,6 +19,9 @@ beforeAll(async () => {
   await import("../../../static/interventions.js");
 });
 
+// Each test is its own page load: nothing was kept by "this page" before it.
+afterEach(() => Composer.keptHere.clear());
+
 function composer(responses) {
   const c = new Composer();
   c.isConnected = true;
@@ -400,6 +403,24 @@ describe("receipt and observed-history recovery", () => {
       c.disconnectedCallback();
     }
     localStorage.removeItem("nw_arrangement:p:382:Mire-112");
+  });
+
+  it("leaves a copy this page wrote itself for the player to recover", async () => {
+    // Looking away from Act and coming back mounts a new composer; no reload
+    // interrupted the attempt, so it is not sent again by itself.
+    const payload={steps:[{op:"engrave",amount:1}],version:3};
+    const key="nw_arrangement:p:382:Mire-112";
+    localStorage.setItem(key,JSON.stringify({intent:{key:"k",request_id:"here"},payload,at:Date.now()}));
+    Composer.keptHere.add(key);
+    const {c}=composer([{participant:"p",recent:[]}]);
+    await c.load();
+    await Promise.resolve();
+    expect(c.request).toHaveBeenCalledTimes(1);
+    expect(c.pending).toEqual({key:"k",request_id:"here"});
+    expect(c.message).toBe("An earlier attempt is awaiting its receipt. Recover it safely before acting again.");
+    c.disconnectedCallback();
+    Composer.keptHere.delete(key);
+    localStorage.removeItem(key);
   });
 
   it("keeps the manual recovery when the automatic one loses its reply too", async () => {

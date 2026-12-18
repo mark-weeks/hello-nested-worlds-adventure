@@ -86,7 +86,7 @@ class InterventionComposer extends HTMLElement {
       let recover = false;
       if (!this.restored) {
         this.restored = true;
-        try { const saved = JSON.parse(localStorage.getItem(this.storageKey)); if (saved) { this.submission=saved.payload || {steps:saved.preview.steps,expected:saved.preview.expected,version:saved.preview.version || 1,...(saved.preview.delegate ? {delegate:saved.preview.delegate} : {})}; this.pending=saved.intent; this.steps=this.submission.steps || []; this.intention=this.submission.intention || ''; this.message='An earlier attempt is awaiting its receipt. Recover it safely before acting again.'; recover=InterventionComposer.fresh(saved.at); } } catch (_) { /* no stored draft */ }
+        try { const saved = JSON.parse(localStorage.getItem(this.storageKey)); if (saved) { this.submission=saved.payload || {steps:saved.preview.steps,expected:saved.preview.expected,version:saved.preview.version || 1,...(saved.preview.delegate ? {delegate:saved.preview.delegate} : {})}; this.pending=saved.intent; this.steps=this.submission.steps || []; this.intention=this.submission.intention || ''; this.message='An earlier attempt is awaiting its receipt. Recover it safely before acting again.'; recover=InterventionComposer.fresh(saved.at) && !InterventionComposer.keptHere.has(this.storageKey); } } catch (_) { /* no stored draft */ }
       }
       // Poll outcomes without replacing focused controls or an in-progress draft.
       if (!this.busy && (!this.shadowRoot.activeElement || !this.shadowRoot.querySelector('.choices'))) this.render();
@@ -155,6 +155,7 @@ class InterventionComposer extends HTMLElement {
       const saved=JSON.stringify({intent,payload,at:Date.now()});
       try {
         localStorage.setItem(storage,saved);
+        InterventionComposer.keptHere.add(storage);
         if(localStorage.getItem(storage)!==saved) throw new Error('storage unavailable');
       } catch (_) { throw new Error('Your browser could not keep a recovery copy. Nothing was submitted. Allow local storage, then try again.'); }
       this.pending=intent; this.submission=payload;
@@ -227,7 +228,10 @@ class InterventionComposer extends HTMLElement {
   }
   // A recovery copy written within the last ten minutes belongs to the visit
   // a reload just interrupted. An older one, or one with no time, may be from
-  // another day: that one is recovered only when the player asks.
+  // another day: that one is recovered only when the player asks. So is a
+  // copy this page wrote itself: no reload interrupted that attempt, the
+  // player only looked away from Act and came back.
+  static keptHere = new Set();
   static fresh(at) { const age=Date.now()-at; return typeof at === 'number' && age >= 0 && age < 600000; }
   // Each observed result can start a fresh wait. Name only a place already
   // reached, and bind the new estimate to the next consequence, not the

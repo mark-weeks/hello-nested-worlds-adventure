@@ -358,6 +358,7 @@ test('a place beyond a seal is never drawn, and a reload stays at the threshold'
     await expect(page.locator('#node-level')).toHaveText('Room · sealed · you are outside');
     await expect(page.locator('#seal-notice')).toContainText('Mossbound Orchard Alcove is sealed.');
     await expect(roomMarker).toHaveAccessibleName(/Seal threshold · You are outside/);
+    await expect(page.locator('#seal-notice')).toContainText('Lucent Thorn Loom lies beyond the seal.');
     const after = await page.evaluate(() => window.headings);
     expect(after.filter(h => !h.endsWith(`| ${room}`))).toEqual([]);
     expect(after.filter(h => !h.startsWith('Room · sealed · you are outside'))).toEqual([]);
