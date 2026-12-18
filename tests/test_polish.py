@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import urllib.error
 import urllib.request
@@ -31,6 +32,33 @@ class TestGuidePage:
         assert resp.status == 200
         assert "How to Play" in body
         assert "attune" in body and "observe" in body  # the 11 verbs table
+
+    def test_guide_distinguishes_recipient_controls_and_shared_chat(self, srv):
+        with urllib.request.urlopen(f"{srv}/guide") as resp:
+            guide = resp.read().decode()
+        # Check the instructions for the relevant task, not labels elsewhere
+        # on the page (including the participation notice).
+        speak = guide.split("Choose who to speak to</h2>", 1)[1].split("<h2", 1)[0]
+        for label in ("Speaking to this place", "Change", "This place",
+                      "Find a traveler", "Tab", "Enter", "Escape"):
+            assert f"<b>{label}</b>" in speak
+        safety = guide.split("You are not alone</h2>", 1)[1].split("<h2", 1)[0]
+        for label in ("Travelers &amp; chat", "More", "Block", "Report",
+                      "History &amp; journal", "Send report", "Cancel"):
+            assert f"<b>{label}</b>" in safety
+
+    def test_guide_ideas_link_leads_to_the_named_form(self, srv):
+        with urllib.request.urlopen(f"{srv}/guide") as resp:
+            guide = resp.read().decode()
+        feedback = guide.split('id="feedback"', 1)[1]
+        assert "<b>Sound &amp; help</b>" in feedback
+        assert "<b>Ideas</b>" in feedback
+        link = re.search(r'<a href="(/ideas)"[^>]*>Ideas board ↗</a>', feedback)
+        assert link
+        with urllib.request.urlopen(srv + link.group(1)) as resp:
+            board = resp.read().decode()
+        assert "<b>Share an idea</b>" in feedback
+        assert '<h2 id="share-title">Share an idea</h2>' in board
 
     def test_guide_is_ungated_like_the_ui_shell(self, srv):
         # The guide is onboarding material — a prospective tester follows the

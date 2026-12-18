@@ -1,0 +1,5 @@
+Section: Fixed
+
+- **Follow the controls from the Player's Guide** (`static/guide.html`, `tests/test_polish.py`). Grok Bot's fourth playtest found that the guide skipped the Speak picker and used the feedback form's heading for its link. Codex reached a ninth traveler by filtering. The guide now gives the optional first step and explains the position digits, switching recipients, the filter above eight travelers, keyboard choices, More, private reports, event numbers and the path from Ideas to Share an idea. Participation notices and contact details stay as configured.
+  **Verified:** Ruff, 108 focused Python tests including two new guide checks, and 12 targeted Playwright journeys passed. Chromium opened the Ideas form from the guide at 390 and 1180 px in both temporary and permanent worlds, with no horizontal overflow. See the pull request for the full gate results.
+  **Irreversibility check:** none — public guide copy and HTTP tests only. No birth or golden change, migration, chronicle write, world-meta pin or era bank edit.
