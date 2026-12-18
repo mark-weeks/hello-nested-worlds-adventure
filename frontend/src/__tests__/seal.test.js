@@ -79,6 +79,18 @@ describe("the threshold a reload returns to", () => {
     expect(savedThreshold(tab, "Moor", "0a1b2c3d")).toBeNull();
   });
 
+  it("is not re-marked or removed once another tab has changed the invitation", () => {
+    // A refusal that arrives late updates the notice after the switch.
+    const tab = storage();
+    rememberThreshold(tab, { room: "Vault", keeper: "Fen" }, "1213", "Moor", "0a1b2c3d", "0a1b2c3d");
+    const kept = tab.getItem("nw_threshold");
+    rememberThreshold(tab, { room: "Vault", keeper: "Fen", beyond: "Lamp" }, "1213", "Moor", "0a1b2c3d", "ffffffff");
+    rememberThreshold(tab, null, "12", "Moor", "0a1b2c3d", "ffffffff");
+    expect(tab.getItem("nw_threshold")).toBe(kept);
+    // Under the other invitation the copy is not used.
+    expect(savedThreshold(tab, "Moor", "ffffffff")).toBeNull();
+  });
+
   it("reads nothing from damaged or unavailable storage", () => {
     const tab = storage();
     tab.setItem("nw_threshold", "{not json");

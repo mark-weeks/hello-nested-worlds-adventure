@@ -34,7 +34,12 @@ const KEY = "nw_threshold";
 
 // `from` is the place the player stood before the threshold: the position the
 // server has saved for them while they stand here.
-export function rememberThreshold(storage, notice, address, from = "", invite = "") {
+// `invite` marks the invitation this page started under; `active` the one
+// in use now. Every tab shares the stored invitation, so when another tab has
+// changed it, nothing is written: this page's threshold must not be marked
+// as the other viewer's, and their copy is not this page's to remove.
+export function rememberThreshold(storage, notice, address, from = "", invite = "", active = invite) {
+  if (active !== invite) return;
   try {
     if (notice && !notice.opened) storage.setItem(KEY, JSON.stringify({ room: notice.room, keeper: notice.keeper || "", beyond: notice.beyond || "", address: address || "", from: from || "", invite: invite || "" }));
     else storage.removeItem(KEY);

@@ -249,6 +249,10 @@ export default function App() {
   // The place before the current one: the position the server keeps while
   // the player stands at a threshold.
   const places = useRef({ here: "", before: "" });
+  // The invitation this page started under. Another tab can change the
+  // stored one while this page is open (seal.js).
+  const startedUnder = useRef(null);
+  if (startedUnder.current === null) startedUnder.current = inviteMark();
 
   const loadWorld = useCallback(async ({
     depth = INITIAL_WORLD_DEPTH,
@@ -729,7 +733,7 @@ export default function App() {
   useEffect(() => {
     if (!currentNodeName) return;
     if (places.current.here !== currentNodeName) places.current = { here: currentNodeName, before: places.current.here };
-    rememberThreshold(sessionStorage, sealNotice?.room === currentNodeName ? sealNotice : null, currentAddress, places.current.before, inviteMark());
+    rememberThreshold(sessionStorage, sealNotice?.room === currentNodeName ? sealNotice : null, currentAddress, places.current.before, startedUnder.current, inviteMark());
   }, [sealNotice, currentNodeName, currentAddress]);
   // The seal line belongs to the refused room; walking away retires it, and
   // a later refusal there raises it again.

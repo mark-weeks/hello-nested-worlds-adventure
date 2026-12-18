@@ -427,14 +427,19 @@ test('a link to a place beyond a seal arrives at the threshold and never draws t
     // tab's remembered copy carries another invitation's mark (another tab
     // changed the invitation, both viewers standing at the same place), the
     // reload goes where the server says this viewer stands.
-    await page.evaluate(() => {
+    // The mark is changed as the next page starts, before the app reads it,
+    // so nothing the open page still writes can put its own mark back.
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('test_other_invite')) return;
+      sessionStorage.setItem('test_other_invite', '1');
       const kept = JSON.parse(sessionStorage.getItem('nw_threshold'));
-      if (!/^[0-9a-f]{8}$/.test(kept.invite)) throw new Error('no invitation mark');
+      if (!kept || !/^[0-9a-f]{8}$/.test(kept.invite)) { window.noMark = true; return; }
       sessionStorage.setItem('nw_threshold', JSON.stringify({...kept, invite: kept.invite === '00000000' ? '00000001' : '00000000'}));
     });
     await page.reload();
     await expect(page.locator('#node-name')).toHaveAttribute('title', keeper);
     await expect(page.locator('#seal-notice')).toHaveCount(0);
+    expect(await page.evaluate(() => window.noMark)).toBeFalsy();
   } finally {
     await server.close();
   }
