@@ -46,6 +46,8 @@ describe("chat lines kept for the tab", () => {
     const tab = storage();
     tab.setItem("nw_chat_lines", JSON.stringify({ viewer: "v", lines: [{ type: "chat", text: "no name" }, { text: 4 }, null, { type: "chat", name: "Ada", text: "ok" }] }));
     expect(readChatLog(tab).lines.map(l => l.text)).toEqual(["ok"]);
+    tab.setItem("nw_chat_lines", JSON.stringify({ viewer: "", lines }));
+    expect(readChatLog(tab).lines).toEqual([]);
     tab.setItem("nw_chat_lines", "nonsense");
     expect(readChatLog(tab)).toEqual({ viewer: null, lines: [] });
     tab.setItem("nw_chat_lines", JSON.stringify({ lines: [] }));

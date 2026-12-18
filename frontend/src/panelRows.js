@@ -1,14 +1,37 @@
 // Rows the text panel derives from served data, kept apart so they can be tested.
 
-// What a place shows of itself. Two generated flags are told in the world's
-// terms: `locked` as the state of its seal, and `has_puzzle` not at all,
-// because every place can ask a question and the Puzzle tab is where it does.
-export function conditionRows(node) {
+// Units belong to the reading. Keep the actual number (including zero)
+// and all categorical values intact so an old question can still be solved.
+const readings = new Map([
+  ["age_billion_years", ["age", "billion years"]],
+  ["hum_period_years", ["hum period", "years"]],
+  ["vacuum_hum_hz", ["vacuum hum", "Hz"]],
+  ["black_hole_mass_solar", ["black hole mass", "solar masses"]],
+  ["drift_kmps", ["drift", "km/s"]],
+  ["ecliptic_tilt_deg", ["orbital tilt", "degrees"]],
+  ["day_length_hours", ["day length", "hours"]],
+  ["extent_km", ["extent", "km"]],
+  ["ceiling_m", ["ceiling height", "m"]],
+  ["weight_kg", ["weight", "kg"]],
+  ["age_years", ["age", "years"]],
+  ["mass_amu", ["molecular mass", "amu"]],
+  ["resonance_nm", ["resonance", "nm"]],
+  ["contains_npc", ["resident character"]],
+  ["has_settlement", ["settlement"]],
+]);
+
+export function conditionRows(node, { snapshot = false } = {}) {
   return Object.entries(node.properties || {})
     .filter(([k, v]) => k !== "aspect" && k !== "has_puzzle" && (v === null || typeof v !== "object"))
-    .map(([k, v]) => k === "locked"
-      ? ["seal", node.sealed === false ? "open" : v ? "sealed" : "none"]
-      : [k.replaceAll("_", " "), String(v)]);
+    .map(([k, v]) => {
+      // A saved lock flag records that this room has a seal. Only a live
+      // reading knows whether the seal is currently open.
+      if (k === "locked" && !snapshot) return ["seal", node.sealed === false ? "open" : v ? "sealed" : "none"];
+      const [label, unit] = readings.get(k) ?? [k === "locked" ? "has a seal" : k.replaceAll("_", " ")];
+      if (typeof v === "boolean") return [label, v ? "yes" : "no"];
+      if (v === null) return [label, "unknown"];
+      return [label, unit ? `${v} ${unit}` : String(v)];
+    });
 }
 
 // The first row for each participant wins, preferring one that has arrived.

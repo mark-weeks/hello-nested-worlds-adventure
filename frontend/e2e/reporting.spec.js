@@ -124,7 +124,9 @@ for (const route of ['/app']) {
       });
       const place = await page.locator('#node-name').getAttribute('title');
       await more(page, 'Bea');
-      await page.getByRole('button', {name: 'Report Bea', exact: true}).click();
+      const report = page.getByRole('button', {name: 'Report Bea', exact: true});
+      await expect(report).toHaveAccessibleDescription('Report opens a private form for the operator.');
+      await report.click();
       await fill(reportDialog(page));
       await reportDialog(page).getByRole('button', {name: 'Send report', exact: true}).click();
       await expect(reportDialog(page)).toContainText('Report received. Reference:');
@@ -140,7 +142,15 @@ for (const route of ['/app']) {
       await disclose(page, 'History & journal');
       const feed = page.getByLabel('Recent events');
       await expect(feed).toContainText('A fixture line to cite.');
-      await feed.getByRole('button', {name: 'Report Bea', exact: true}).click();
+      const cite = feed.getByRole('button', {name: 'Report Bea', exact: true});
+      await expect(cite).toBeHidden();
+      const reveal = feed.getByLabel('More for message from Bea', {exact: true});
+      await reveal.press('Space');
+      await expect(cite).toHaveAccessibleDescription('Report opens a private form for the operator.');
+      await reveal.press('Enter');
+      await expect(cite).toBeHidden();
+      await reveal.click();
+      await cite.click();
       await fill(reportDialog(page), 'Private cited fixture concern.');
       await reportDialog(page).getByRole('button', {name: 'Send report', exact: true}).click();
       await expect(reportDialog(page)).toContainText('Report received. Reference:');
@@ -198,10 +208,23 @@ for (const route of ['/app']) {
         bodies.push(intercepted.request().postDataJSON());
         await intercepted.fulfill({json: {report_id: 'synthetic-ui-receipt', status: 'received'}});
       });
+      relay.send({type: 'chat', name: 'Ada', text: 'My own line.', participant_id: relay.welcomes.at(-1).participant_id, evidence_ref: 'own-evidence'});
+      relay.send({type: 'chat', name: 'No reference', text: 'Neither handle nor evidence.'});
       relay.send({type: 'chat', name: 'Unnamed traveler', text: 'Synthetic anonymous evidence.', evidence_ref: 'synthetic-evidence'});
       await disclose(page, 'History & journal');
-      const opener = page.getByLabel('Recent events').getByRole('button', {name: 'Report Unnamed traveler', exact: true});
-      await opener.focus(); await opener.press('Enter');
+      const feed = page.getByLabel('Recent events');
+      await expect(feed).toContainText('My own line.');
+      await expect(feed).toContainText('Neither handle nor evidence.');
+      await expect(feed.getByLabel('More for message from Ada', {exact: true})).toHaveCount(0);
+      await expect(feed.getByLabel('More for message from No reference', {exact: true})).toHaveCount(0);
+      await feed.getByLabel('More for message from Unnamed traveler', {exact: true}).press('Enter');
+      await expect(feed.getByRole('button', {name: /Block/})).toHaveCount(0);
+      await expect(feed).not.toContainText('Block hides');
+      await expect(feed).not.toContainText('synthetic-evidence');
+      const opener = feed.getByRole('button', {name: 'Report Unnamed traveler', exact: true});
+      await page.keyboard.press('Tab');
+      await expect(opener).toBeFocused();
+      await opener.press('Enter');
       await expect(reportDialog(page)).toBeVisible();
       await fill(reportDialog(page));
       await reportDialog(page).getByRole('button', {name: 'Send report', exact: true}).click();
@@ -387,7 +410,9 @@ for (const route of ['/app']) {
         bodies.push(intercepted.request().postDataJSON());
         await intercepted.fulfill({status: 422, json: {error: 'That evidence is unavailable. Select the traveler again.'}});
       });
-      await page.getByLabel('Recent events').getByRole('button', {name: 'Report Bea', exact: true}).click();
+      const feed = page.getByLabel('Recent events');
+      await feed.getByLabel('More for message from Bea', {exact: true}).click();
+      await feed.getByRole('button', {name: 'Report Bea', exact: true}).click();
       await fill(reportDialog(page), 'Details survive a stale reference.');
       await reportDialog(page).getByRole('button', {name: 'Send report', exact: true}).click();
       await expect(reportDialog(page)).toContainText('That evidence is unavailable.');
@@ -668,6 +693,8 @@ test('/app: speaking with a traveler below the loaded horizon still addresses th
   const page = await context.newPage();
   try {
     const relay = await enter(page, server, '/app');
+    const line = 'What lies beyond these terraces?';
+    await page.getByLabel('Message to this place', {exact: true}).fill(line);
     const world = await (await page.request.get(server.url + '/world?depth=9', {headers: {'X-Beta-Key': adaKey}})).json();
     let deep = world.world, address = '1';
     while (deep.children?.length) { address += String(deep.children.length); deep = deep.children[deep.children.length - 1]; }
@@ -683,6 +710,29 @@ test('/app: speaking with a traveler below the loaded horizon still addresses th
     const interact = page.getByRole('region', {name: 'Interact here'});
     await expect(interact.getByRole('button', {name: 'Speak to Tessera', exact: true})).toBeVisible();
     await expect(interact.locator('#speak-addressee')).toHaveText(/^Tessera/);
+    await expect(interact.getByLabel('Message to Tessera')).toHaveValue(line);
     await expect(interact).toBeFocused();
   } finally { await context.close(); await server.close(); }
+});
+
+test('/app: a draft survives reconnecting as the same viewer only', async ({page}) => {
+  const server = await fixture();
+  try {
+    const relay = await enter(page, server, '/app');
+    const welcome = relay.welcomes.at(-1);
+    const draft = page.getByLabel('Message to this place', {exact: true});
+    const line = 'What can you see from here?';
+    await draft.fill(line);
+    // The new roster confirms the client has handled each welcome.
+    const traveler = {name: 'Tessera', node: await page.locator('#node-name').getAttribute('title'), participant_id: 'e'.repeat(32)};
+    relay.send({...welcome, agents: [traveler]});
+    const speak = page.getByRole('button', {name: 'Speak to Tessera', exact: true});
+    await expect(speak).toBeVisible();
+    await expect(draft).toHaveValue(line);
+    await speak.click();
+    await expect(page.getByLabel('Message to Tessera')).toHaveValue(line);
+    relay.send({...welcome, participant_id: 'f'.repeat(32), agents: []});
+    await expect(draft).toHaveValue('');
+    await expect(speak).toHaveCount(0);
+  } finally { await server.close(); }
 });

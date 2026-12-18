@@ -66,7 +66,7 @@ test('a map jump under a seal opens the room’s puzzle and a late refusal leave
     const place = page.locator('#node-name');
     await expect(place).toHaveAttribute('title', denial.sealed_by);
     await expect(roomMarker).toHaveAttribute('aria-current', 'location');
-    await expect(roomMarker).toHaveAccessibleName(/Seal threshold/);
+    await expect(roomMarker).toHaveAccessibleName(/Seal threshold · You are outside/);
     await expect(childMarker).toHaveAccessibleName(/Beyond a seal/);
     await disclose(page, 'History & journal');
     const feed = page.getByLabel('Recent events');
@@ -357,6 +357,7 @@ test('a place beyond a seal is never drawn, and a reload stays at the threshold'
     await expect(place).toHaveAttribute('title', room);
     await expect(page.locator('#node-level')).toHaveText('Room · sealed · you are outside');
     await expect(page.locator('#seal-notice')).toContainText('Mossbound Orchard Alcove is sealed.');
+    await expect(roomMarker).toHaveAccessibleName(/Seal threshold · You are outside/);
     const after = await page.evaluate(() => window.headings);
     expect(after.filter(h => !h.endsWith(`| ${room}`))).toEqual([]);
     expect(after.filter(h => !h.startsWith('Room · sealed · you are outside'))).toEqual([]);

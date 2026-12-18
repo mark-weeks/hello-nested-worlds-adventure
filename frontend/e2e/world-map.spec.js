@@ -47,6 +47,55 @@ for (const width of [1024, 1440]) {
   });
 }
 
+test('cards fit their viewport and whole-world labels stay readable at the edges', async ({page}) => {
+  const server = await serveUX();
+  const widths = [1920, 1180, 1097, 390];
+  try {
+    await enterUX(page, server, '/', keeper);
+    const map = page.getByRole('group', {name: 'World map', exact: true});
+    const here = map.locator('.map-place[aria-current]');
+    await expect(here).toHaveAttribute('title', /^Position [0-9]+$/);
+    for (const width of widths) {
+      await page.setViewportSize({width, height: 800});
+      await expect.poll(() => map.locator('.map-viewport').evaluate(view => {
+        const left = view.getBoundingClientRect().left;
+        return view.scrollWidth === view.clientWidth && [...view.querySelectorAll('button')].every(card => {
+          const box = card.getBoundingClientRect();
+          return box.left >= left && box.right <= left + view.clientWidth;
+        });
+      })).toBe(true);
+    }
+    // At the top of this branch several ancestors used to print on one another.
+    await map.getByRole('button', {name: 'Whole world', exact: true}).click();
+    const world = map.locator('.map-world');
+    const readable = () => world.evaluate(svg => {
+      const frame = svg.getBoundingClientRect();
+      const boxes = [...svg.querySelectorAll('.map-labels text')]
+        .filter(label => getComputedStyle(label).visibility !== 'hidden').map(label => label.getBoundingClientRect());
+      return boxes.length > 0 && boxes.every((box, i) =>
+        box.left >= frame.left + 2 && box.right <= frame.right - 2 &&
+        box.top >= frame.top + 2 && box.bottom <= frame.bottom - 2 &&
+        boxes.slice(0, i).every(other => box.left >= other.right || other.left >= box.right ||
+          box.top >= other.bottom || other.top >= box.bottom));
+    });
+    await expect(world.locator('.map-you')).toBeVisible();
+    await expect.poll(readable).toBe(true);
+    await world.locator('.map-dot[aria-label$=": Ashen Ember Sphere"] circle').first().click();
+    await expect(world.locator('.map-you')).toHaveText('Ashen Ember Sphere · You are here');
+    for (const width of widths) {
+      await page.setViewportSize({width, height: 800});
+      await expect(world.locator('.map-you')).toBeVisible();
+      await expect(world.locator('.map-labels').getByText('Elder Reed Cosmos', {exact: true})).toBeVisible();
+      await expect.poll(readable).toBe(true);
+    }
+    await world.locator('.map-dot[aria-current]').focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Space');
+    await expect(world.locator('.map-you')).toHaveText('Elder Reed Cosmos · You are here');
+    await expect.poll(readable).toBe(true);
+  } finally { await server.close(); }
+});
+
 test('zooming steps between the whole world, the dots near the player and the cards', async ({page}) => {
   const server = await serveUX();
   try {

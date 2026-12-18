@@ -197,8 +197,10 @@ Navigation updates preserve a focused control when its contents have not changed
 travel from a passage button or observed consequence moves focus to the new
 identity heading. Both exploration columns scroll with the document, so a long
 passage list remains reachable beside long disclosed history, including at 200%
-text size. The map says **You are here** beside its selected marker; the name,
-scale, address and description remain in the single identity block. Resizing keeps
+text size. The map says **You are here** at the player's marker, or **You are
+outside** while waiting at a closed seal. When columns would be too narrow, cards
+form an indented list with each branch below its parent. The name, scale, position
+and description remain in the single identity block. Resizing keeps
 the current pan and zoom unless the selected marker would fall outside the map.
 
 Conditions, History & journal, Travelers & chat, and Sound & help are disclosed

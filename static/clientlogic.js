@@ -379,8 +379,12 @@
   // tables speak the same display-layer language (and so the behavior is
   // testable once, here, rather than per presentation shell).
 
+  function eventLabel(kind) {
+    return String(kind || "").replace(/_/g, " ").toLowerCase().replace(/^agent /, "traveler ");
+  }
+
   function causalFeedLine(kind, node, strength) {
-    const kindFmt = String(kind || "").replace(/_/g, " ").toLowerCase();
+    const kindFmt = eventLabel(kind);
     const shown = Number.isFinite(strength) ? ` ×${strength.toFixed(2)}` : "";
     return `↯ ${kindFmt} · ${displayName(node)}${shown}`;
   }
@@ -388,7 +392,7 @@
   function observationRow({ node, kind, strength }) {
     return {
       name: displayName(node),
-      event: String(kind || "").replace(/_/g, " ").toLowerCase(),
+      event: eventLabel(kind),
       pct: Math.round((strength || 0) * 100),
     };
   }

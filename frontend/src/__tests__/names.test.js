@@ -39,6 +39,10 @@ describe("live narration builders", () => {
       .toBe("↯ puzzle solved · Hidden Thorn Quark ×0.50");
   });
 
+  it("uses traveler in the live feed without changing a place name", () => {
+    expect(causalFeedLine("AGENT_VISIT", "Agent Rock", 1)).toBe("↯ traveler visit · Agent Rock ×1.00");
+  });
+
   it("the causal feed line survives a missing strength", () => {
     expect(causalFeedLine("DANGER_ALERT", "Distant Compass Reach-114311", undefined))
       .toBe("↯ danger alert · Distant Compass Reach");
@@ -50,7 +54,7 @@ describe("live narration builders", () => {
       kind: "AGENT_VISIT",
       strength: 0.5,
     });
-    expect(row).toEqual({ name: "Hidden Thorn Quark", event: "agent visit", pct: 50 });
+    expect(row).toEqual({ name: "Hidden Thorn Quark", event: "traveler visit", pct: 50 });
   });
 });
 
