@@ -111,7 +111,13 @@ Section: Fixed
   After the second review's fixes: Ruff clean, 16 round 5 tests and 179
   Python in five neighbouring suites, 431 Vitest, bundle rebuilt, Playwright
   24 of 24 in `round5-playtest`, `ux`, `map-seal` and `smoke`, 8 of 8 in
-  `expressive`. The full suite was not repeated after these corrections.
+  `expressive`. Codex's re-review then found that the recipient fix reused a
+  shortcut number after travel, so a second shortcut addressed the first
+  traveler; shortcuts are now numbered for the life of the page, and a browser
+  test that fails without the change asserts the recipient in the request
+  sent (431 Vitest, 25 of 25 Playwright in `reporting`, `round4-playtest` and
+  `ai-speech-disclosure`). The full suite was not repeated after these
+  corrections.
   **Irreversibility check:** none — no migration, no golden re-pin, no generator
   or era-bank change, no new `world_mutations` write path (three reads narrowed,
   one read added). `compute_event_effects` adds `disturbed: False` to the delta
