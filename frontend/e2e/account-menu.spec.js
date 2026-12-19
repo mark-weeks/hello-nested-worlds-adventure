@@ -2,10 +2,35 @@
 // avatar button whose menu holds the player's own things.
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {serveBrowser} from './server.js';
 import {serveUX,enterUX,key} from './ux-fixture.js';
+import {acknowledgeCurrentStudy} from './study-fixture.js';
 import {openAccount} from './disclosures.js';
 const samples=JSON.parse(await readFile(new URL('./fixtures/visual-language.json',import.meta.url),'utf8'));
 const region=samples[0].before.name;
+const otherKey='nw_'+'b'.repeat(32);
+// Two invited players in one world, for what happens when a browser changes invitation.
+async function startTwo(){
+  const directory=await mkdtemp(path.join(tmpdir(),'enfolded-account-'));
+  const database=path.join(directory,'worlds.db');
+  const seeded=spawnSync(process.env.ENFOLDED_PYTHON || 'python',['-c',`
+from pathlib import Path
+import sys
+import persistence
+persistence._DB_PATH=Path(sys.argv[1])
+persistence.mint_invite_key('nw_'+'a'*32,'Ada')
+persistence.mint_invite_key('nw_'+'b'*32,'Bea')
+from multiverse import store
+store.ensure_born(382)
+`,database],{cwd:path.resolve(import.meta.dirname,'../..'),encoding:'utf8'});
+  if(seeded.status!==0)throw new Error(seeded.stderr);
+  const server=await serveBrowser({database});
+  return {...server,close:async()=>{await server.close();await rm(directory,{recursive:true,force:true});}};
+}
 const profile=async server=>(await (await fetch(server.url+'/profile',{headers:{'X-Beta-Key':key}})).json()).profile;
 
 for(const route of ['/app','/']) test(`${route}: the corner holds sound and the account menu, and the panel keeps play`,async({page})=>{
@@ -75,31 +100,117 @@ test('the account menu works from the keyboard and closes without losing the pla
   }finally{await server.close();}
 });
 
-test('choosing an avatar saves it to the profile, keeps the rest of the profile and survives a reload',async({page})=>{
+test('choosing an avatar saves the avatar alone, keeps the keyboard in the menu and survives a reload',async({page})=>{
   const server=await serveUX();
   try{
     await enterUX(page,server,'/app',region);
     await expect(page.locator('#node-name')).toBeVisible();
-    // The Journal page wrote a bio after this tab read the profile.
+    await expect(page.locator('#btn-account')).toHaveText('🏮');
+    // The Journal page publishes a bio after this tab read the profile.
     const saved=await fetch(server.url+'/profile/save',{method:'POST',headers:{'X-Beta-Key':key,'Content-Type':'application/json'},
-      body:JSON.stringify({bio:'Walks the cold places.',goals:'Open every seal.',avatar:'lantern',published:false,seed:382})});
+      body:JSON.stringify({bio:'Walks the cold places.',goals:'Open every seal.',avatar:'lantern',published:true,seed:382})});
     expect(saved.ok).toBe(true);
+    const sent=[];page.on('request',r=>{if(r.method()==='POST' && new URL(r.url()).pathname.startsWith('/profile'))sent.push([new URL(r.url()).pathname,r.postDataJSON()]);});
     const menu=await openAccount(page);
-    await menu.getByRole('menuitemradio',{name:'River',exact:true}).click();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitemradio',{name:'Leaf',exact:true})).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(menu.getByRole('status')).toHaveText('Avatar saved.');
-    await expect(menu.getByRole('menuitemradio',{name:'River',exact:true})).toHaveAttribute('aria-checked','true');
-    await expect(page.locator('#btn-account')).toHaveText('≋');
-    expect(await profile(server)).toMatchObject({avatar:'river',bio:'Walks the cold places.',goals:'Open every seal.',published:false});
+    await expect(menu.getByRole('menuitemradio',{name:'Leaf',exact:true})).toHaveAttribute('aria-checked','true');
+    await expect(menu.getByRole('menuitemradio',{name:'Leaf',exact:true})).toBeFocused();
+    await expect(page.locator('#btn-account')).toHaveText('🍃');
+    expect(sent).toEqual([['/profile/avatar',{avatar:'leaf',seed:382}]]);
+    expect(await profile(server)).toMatchObject({avatar:'leaf',bio:'Walks the cold places.',goals:'Open every seal.',published:true});
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(page.locator('#btn-account')).toBeFocused();
     await page.reload();
-    await expect(page.locator('#btn-account')).toHaveText('≋');
+    await expect(page.locator('#btn-account')).toHaveText('🍃');
 
-    // A refused save says so in the menu and leaves the avatar as it was.
-    await page.route('**/profile/save*',r=>r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'Choose an available avatar and profile visibility.'})}));
+    // A refused save says so in the menu, leaves the avatar as it was, and Escape still closes.
+    await page.route('**/profile/avatar',r=>r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'Choose an available avatar.'})}));
     const again=await openAccount(page);
-    await again.getByRole('menuitemradio',{name:'Star',exact:true}).click();
-    await expect(again.getByRole('status')).toHaveText('Choose an available avatar and profile visibility.');
-    await expect(page.locator('#btn-account')).toHaveText('≋');
-    expect((await profile(server)).avatar).toBe('river');
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+    await expect(again.getByRole('status')).toHaveText('Choose an available avatar.');
+    await expect(again.getByRole('menuitemradio',{name:'Star',exact:true})).toBeFocused();
+    await expect(page.locator('#btn-account')).toHaveText('🍃');
+    expect((await profile(server)).avatar).toBe('leaf');
+    await page.keyboard.press('Escape');
+    await expect(again).toHaveCount(0);
+  }finally{await server.close();}
+});
+
+test('a profile read that failed is asked again when the menu opens',async({page})=>{
+  const server=await serveUX();
+  try{
+    let reads=0;
+    await page.route('**/profile?*',r=>++reads===1 ? r.fulfill({status:503,contentType:'application/json',body:'{"error":"busy"}'}) : r.continue());
+    await enterUX(page,server,'/app',region);
+    await expect(page.locator('#node-name')).toBeVisible();
+    await expect.poll(()=>reads).toBe(1);
+    await expect(page.locator('#btn-account')).toHaveText('U');
+    const menu=await openAccount(page);
+    await expect(menu.getByRole('menuitemradio')).toHaveCount(4);
+    expect(reads).toBe(2);
+    await expect(page.locator('#btn-account')).toHaveText('🏮');
+
+    // While the service stays down the menu says so and offers the read again.
+    await page.unroute('**/profile?*');
+    let down=true;
+    await page.route('**/profile?*',r=>down ? r.fulfill({status:503,contentType:'application/json',body:'{"error":"busy"}'}) : r.continue());
+    await page.reload();
+    await expect(page.locator('#btn-account')).toHaveText('U');
+    const closed=await openAccount(page);
+    const retry=closed.getByRole('menuitem',{name:'Your avatar could not be loaded. Try again',exact:true});
+    await expect(retry).toBeVisible();
+    await expect(closed.getByRole('menuitemradio')).toHaveCount(0);
+    down=false;
+    await retry.click();
+    await expect(closed.getByRole('menuitemradio')).toHaveCount(4);
+    await expect(retry).toHaveCount(0);
+  }finally{await server.close();}
+});
+
+// Every tab shares the stored invitation, so opening a second invitation in
+// another tab changes it under the first tab.
+for(const timing of ['after the menu loaded','while the profile was being read','while the save was in flight']) test(`an avatar save never reaches another account when the invitation changes ${timing}`,async({page})=>{
+  const server=await startTwo();
+  const of=async k=>(await (await fetch(server.url+'/profile',{headers:{'X-Beta-Key':k}})).json()).profile;
+  const switchInvite=()=>page.evaluate(k=>localStorage.setItem('nw_beta_key',k),otherKey);
+  try{
+    for(const k of [key,otherKey])await acknowledgeCurrentStudy(server.url,k);
+    await fetch(server.url+'/profile/save',{method:'POST',headers:{'X-Beta-Key':key,'Content-Type':'application/json'},body:JSON.stringify({bio:'Ada bio',avatar:'lantern',published:false,seed:382})});
+    await fetch(server.url+'/profile/save',{method:'POST',headers:{'X-Beta-Key':otherKey,'Content-Type':'application/json'},body:JSON.stringify({bio:'Bea bio',avatar:'lantern',published:false,seed:382})});
+    let releaseRead=null,releaseSave=null;
+    if(timing==='while the profile was being read')await page.route('**/profile?*',async r=>{await new Promise(done=>{releaseRead=done;});await r.continue();});
+    if(timing==='while the save was in flight')await page.route('**/profile/avatar',async r=>{await new Promise(done=>{releaseSave=done;});await r.continue();});
+    await page.addInitScript(({key,node})=>{
+      if(sessionStorage.getItem('entered'))return;sessionStorage.setItem('entered','1');
+      localStorage.setItem('nw_beta_key',key);localStorage.setItem('nw_seen_intro','1');localStorage.setItem('nw_player_name','Ada');localStorage.setItem('nw_last_node',node);
+    },{key,node:region});
+    await page.goto(server.url+'/app');
+    await expect(page.locator('#node-name')).toBeVisible();
+    if(timing==='while the profile was being read'){
+      await expect.poll(()=>!!releaseRead).toBe(true);
+      await switchInvite();releaseRead();
+    }
+    await expect(page.locator('#btn-account')).toHaveText('🏮');
+    if(timing==='after the menu loaded')await switchInvite();
+    const menu=await openAccount(page);
+    await expect(menu.locator('.account-who')).toContainText('Ada');
+    await menu.getByRole('menuitemradio',{name:'River',exact:true}).click();
+    if(timing==='while the save was in flight'){
+      // The save was already on its way under Ada's invitation: it lands on Ada.
+      await expect.poll(()=>!!releaseSave).toBe(true);
+      await switchInvite();releaseSave();
+      await expect(menu.getByRole('status')).toHaveText('Avatar saved.');
+      expect(await of(key)).toMatchObject({name:'Ada',avatar:'river',bio:'Ada bio'});
+    }else{
+      await expect(menu.getByRole('status')).toHaveText('This browser is now using a different invitation. Reload this page before changing the avatar.');
+      await expect(page.locator('#btn-account')).toHaveText('🏮');
+      expect(await of(key)).toMatchObject({name:'Ada',avatar:'lantern',bio:'Ada bio'});
+    }
+    expect(await of(otherKey)).toMatchObject({name:'Bea',avatar:'lantern',bio:'Bea bio'});
   }finally{await server.close();}
 });
 

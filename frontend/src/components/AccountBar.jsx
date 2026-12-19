@@ -1,31 +1,45 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { withKey } from "../auth.js";
+import { betaKey } from "../auth.js";
 import { AVATARS, avatarGlyph, menuStep } from "../account.js";
+
+const SWITCHED = "This browser is now using a different invitation. Reload this page before changing the avatar.";
 
 // Sound and the player's own things sit in the page corner on the living
 // scene and the world map. The right panel keeps what drives play.
 export default function AccountBar({ playerName, participantId, seed, node, soundOn, onToggleSound, scoreVolume, onScoreVolume }) {
   const [open, setOpen] = useState(false);
-  const [profile, setProfile] = useState(null);
+  // The profile and the invitation it was read with. Every tab shares the
+  // stored invitation, so another tab can change it under this one: a save
+  // goes out under the invitation that loaded what the menu shows, never
+  // under whichever one the browser holds at that moment.
+  const [account, setAccount] = useState(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const root = useRef(null), button = useRef(null), menu = useRef(null);
+  const reading = useRef(0);
+  const profile = account?.profile || null;
 
-  const readProfile = useCallback(async () => {
-    const response = await fetch(withKey(`/profile?seed=${encodeURIComponent(seed)}`), { cache: "no-store" });
-    const data = await response.json();
-    if (!response.ok || !data.profile) throw new Error(data.error || "");
-    return data.profile;
+  const load = useCallback(async () => {
+    const turn = ++reading.current, key = betaKey();
+    setLoadFailed(false);
+    try {
+      const response = await fetch(`/profile?seed=${encodeURIComponent(seed)}`, { headers: { "X-Beta-Key": key }, cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok || !data.profile) throw new Error(data.error || "");
+      if (turn === reading.current) setAccount({ profile: data.profile, key });
+    } catch {
+      if (turn === reading.current) setLoadFailed(true);
+    }
   }, [seed]);
 
   // The avatar belongs to the invited participant, known once the shared
   // world has welcomed this tab.
   useEffect(() => {
-    let current = true;
-    setProfile(null);
-    if (participantId) readProfile().then(p => { if (current) setProfile(p); }, () => {});
-    return () => { current = false; };
-  }, [participantId, readProfile]);
+    setAccount(null); setStatus("");
+    if (participantId) load();
+    return () => { reading.current += 1; };
+  }, [participantId, load]);
 
   const close = useCallback((refocus) => {
     setOpen(false);
@@ -37,6 +51,8 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
   // Opening hands the keyboard to the menu; a press outside it closes it.
   useEffect(() => {
     if (!open) return undefined;
+    // A read that failed is asked again each time the menu opens.
+    if (participantId && !account && loadFailed) load();
     const all = items();
     (all.find(item => item.getAttribute("aria-checked") === "true") || all[0])?.focus();
     const outside = (event) => { if (!root.current?.contains(event.target)) close(false); };
@@ -53,23 +69,24 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
     if (next !== at) { event.preventDefault(); all[next]?.focus(); }
   };
 
-  // A save sends the whole profile, so the rest is read fresh first: the
-  // Journal page may have changed the bio or goals since this menu opened.
+  // Only the avatar is sent, so a bio, goals or visibility saved on the
+  // Journal page meanwhile stays as it is.
   const choose = async (avatar) => {
-    if (busy || avatar === profile?.avatar) return;
+    if (busy || !account || avatar === profile.avatar) return;
+    if (betaKey() !== account.key) { setStatus(SWITCHED); return; }
     setBusy(true); setStatus("");
     try {
-      const latest = await readProfile();
-      const response = await fetch(withKey("/profile/save"), {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bio: latest.bio, goals: latest.goals, avatar, published: latest.published, seed }),
+      const response = await fetch("/profile/avatar", {
+        method: "POST", headers: { "Content-Type": "application/json", "X-Beta-Key": account.key },
+        body: JSON.stringify({ avatar, seed }),
       });
       const data = await response.json();
       if (await globalThis.EnfoldedParticipation?.recover(response, data)) {
         throw new Error("The participation notice is now accepted. The avatar was not saved. Choose it again.");
       }
       if (!response.ok || !data.profile) throw new Error(data.error || "");
-      setProfile(data.profile);
+      if (data.profile.id !== profile.id) throw new Error(SWITCHED);
+      setAccount({ profile: data.profile, key: account.key });
       setStatus("Avatar saved.");
     } catch (error) {
       setStatus(error.message || "The avatar was not saved. Try again.");
@@ -101,8 +118,9 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
       {profile && <div className="account-avatars" role="group" aria-label="Avatar">
         <span className="account-label" aria-hidden="true">Avatar</span>
         {AVATARS.map(([id, mark, label]) => <button key={id} role="menuitemradio" aria-checked={profile.avatar === id}
-          aria-label={label} title={label} disabled={busy} onClick={() => choose(id)}><span aria-hidden="true">{mark}</span></button>)}
+          aria-label={label} title={label} aria-disabled={busy} onClick={() => choose(id)}><span aria-hidden="true">{mark}</span></button>)}
       </div>}
+      {!profile && loadFailed && <button className="account-retry" role="menuitem" onClick={load}>Your avatar could not be loaded. Try again</button>}
       <p className="quiet account-status" role="status">{status}</p>
       <a role="menuitem" href={`${journal}#identity`}>Identity <small>Name and public profile</small></a>
       <a role="menuitem" href={journal}>Journal</a>

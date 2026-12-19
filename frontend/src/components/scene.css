@@ -46,6 +46,8 @@
 .account-label { flex:1;font-size:.875rem;color:var(--muted); }
 .account-avatars button { width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;cursor:pointer;font-size:1.125rem; }
 .account-avatars button[aria-checked=true] { border-color:var(--accent);box-shadow:0 0 0 2px var(--accent); }
+.account-avatars button[aria-disabled=true] { opacity:.6;cursor:progress; }
+.account-retry { text-align:left;min-height:44px;padding:6px 8px;cursor:pointer; }
 .account-status { font-size:.875rem;padding:0 8px; }
 .account-status:empty { display:none; }
 .account-menu a { display:flex;flex-direction:column;justify-content:center;min-height:44px;padding:6px 8px;border-radius:var(--contour);color:var(--text);text-decoration:none; }
