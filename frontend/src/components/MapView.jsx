@@ -264,10 +264,10 @@ export default function MapView({ world, currentNode, outside, onJump, focusOnOp
     // not move the document past Speak, the passage controls or the intro.
     function reveal() {
       // Only the available width determines whether cards stack. In the
-      // tree, leave at least 8rem per column for the card and curved link.
+      // tree, allow 10rem for the widest level label and its curved link.
       const width = view.clientWidth / parseFloat(getComputedStyle(document.documentElement).fontSize);
       view.classList.toggle("map-stacked", width < 40);
-      setCapacity(width < 40 ? Infinity : Math.floor(width / 8));
+      setCapacity(width < 40 ? Infinity : Math.floor(width / 10));
       const area = view.getBoundingClientRect();
       const target = button.getBoundingClientRect();
       if (target.top < area.top || target.bottom > area.top + view.clientHeight) {

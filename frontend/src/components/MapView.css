@@ -40,7 +40,7 @@
   position: relative;
   place-self: center;
   margin-block: .375rem;
-  width: min(11.5rem, calc(100% - .875rem));
+  width: min(11.5rem, calc(100% - 1.25rem));
   top: var(--row-offset);
   min-height: 44px;
   padding: .45rem .65rem;

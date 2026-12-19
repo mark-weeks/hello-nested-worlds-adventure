@@ -64,10 +64,17 @@ test('deep card maps keep their linked tree on desktop and follow keyboard brows
     const view = map.locator('.map-viewport');
     const here = view.locator('.map-place[aria-current]');
     const trail = view.locator('.map-links .map-trail');
+    const particle = view.locator('.map-place').filter({hasText: 'Cedar Anchor Quark'}).locator('.map-scale');
+    const labelFits = () => particle.evaluate(label =>
+      label.clientHeight <= Math.ceil(parseFloat(getComputedStyle(label).lineHeight)) &&
+      label.scrollWidth <= label.clientWidth);
     await expect(here).toContainText('Atom');
+    await expect(particle).toBeVisible();
+    await expect(particle).toHaveText('SubatomicParticle');
     await expect(trail.first()).toBeVisible();
-    await expect(trail).toHaveCount(9);
-    await expect(view.locator('.map-place').filter({hasText: 'Cedar Anchor Quark'})).toBeVisible();
+    await expect.poll(labelFits).toBe(true);
+    await expect(trail).toHaveCount(7);
+    await expect(map.getByText(/Showing levels 3–11/)).toBeVisible();
     await expect.poll(() => cardsFit(map)).toBe(true);
 
     for (const width of [1440, 1180, 1097]) {
@@ -75,6 +82,7 @@ test('deep card maps keep their linked tree on desktop and follow keyboard brows
       await expect(trail.first()).toBeVisible();
       await expect(here).toBeInViewport();
       await expect.poll(() => cardsFit(map)).toBe(true);
+      await expect.poll(labelFits).toBe(true);
     }
     await here.focus();
     for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowLeft');
@@ -88,7 +96,8 @@ test('deep card maps keep their linked tree on desktop and follow keyboard brows
     await expect(view.locator('.map-links')).toBeHidden();
     await expect(here).toBeInViewport();
     await expect.poll(() => cardsFit(map)).toBe(true);
-    await page.setViewportSize({width: 1920, height: 1080});
+    // With room for all eleven columns, the full path returns.
+    await page.setViewportSize({width: 2304, height: 1080});
     await expect(trail.first()).toBeVisible();
     await expect(trail).toHaveCount(9);
     await expect.poll(() => cardsFit(map)).toBe(true);

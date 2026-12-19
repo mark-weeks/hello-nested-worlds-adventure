@@ -18,8 +18,11 @@ Section: Fixed
   for eligible Block and Report actions. The Ideas board waits for a refusal
   before showing invite instructions (Grok C33, `static/ideas.html`).
   Review caught three regressions. At 1920 px an Atom had lost its links.
-  Its eleven levels now fit with nine highlighted links. Replay History
-  keeps every saved property, including the aspect and puzzle flag. If Speak
+  Fitting all eleven levels then split “SubatomicParticle” across lines.
+  With 10rem columns, the same view shows levels 3–11, the label fits on
+  one line and the gaps between cards grew from 14 to 20 px. At 2304 px
+  all eleven levels fit. Replay History keeps every saved property,
+  including the aspect and puzzle flag. If Speak
   fails after travel, the line returns to the same viewer's empty draft unless
   they edited it, sent again or explicitly switched recipients.
   **Verified:** Before the fix, Chromium showed a 38 px cut at 1180 px and
