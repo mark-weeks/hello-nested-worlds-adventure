@@ -97,6 +97,49 @@ export function mapLabelled(node, view, trail) {
   if (node.span * view.q * view.k < LABEL_ROOM) return false;
   return !node.children || WORLD_COLUMN * view.k >= LABEL_COLUMN;
 }
+// The places whose names are drawn at a view: those with room, less any whose
+// name would run into one already taken. Upper scales are taken first, and
+// the `forced` names (the player's, the keyboard's) and the trail always show.
+// A name's width is estimated from its length; a leaf is named beside its dot
+// and any other place above it, as the view draws them.
+const NAME_CHAR = 7.6, NAME_HEIGHT = 15.5, NAME_GAP = 6;
+export function mapNames(layout, view, forced = []) {
+  const { k, q } = view, shown = new Set(), rows = new Map();
+  const box = (node, extra) => {
+    const width = displayName(node.data.name).length * NAME_CHAR + extra;
+    const x = node.y * k, y = node.x * q * k, radius = mapRadius(node, q) * k;
+    return node.children
+      ? { left: x - width / 2, right: x + width / 2, top: y - radius - NAME_GAP - NAME_HEIGHT, bottom: y - radius - NAME_GAP }
+      : { left: x + radius + NAME_GAP, right: x + radius + NAME_GAP + width, top: y - NAME_HEIGHT / 2, bottom: y + NAME_HEIGHT / 2 };
+  };
+  const band = at => Math.floor(at / NAME_HEIGHT);
+  const take = (node, area) => {
+    shown.add(node);
+    for (let row = band(area.top); row <= band(area.bottom); row++) {
+      if (!rows.has(row)) rows.set(row, []);
+      rows.get(row).push(area);
+    }
+  };
+  const free = area => {
+    for (let row = band(area.top); row <= band(area.bottom); row++) {
+      for (const other of rows.get(row) || []) {
+        if (area.left < other.right && other.left < area.right && area.top < other.bottom && other.top < area.bottom) return false;
+      }
+    }
+    return true;
+  };
+  for (const node of layout.nodes) {
+    // The player's own name carries " · You are here".
+    if (forced.includes(node.data.name)) take(node, box(node, node.data.name === forced[0] ? 110 : 0));
+    else if (layout.trail.has(node.data)) take(node, box(node, 0));
+  }
+  for (const node of layout.nodes) {
+    if (shown.has(node) || !mapLabelled(node, view, layout.trail)) continue;
+    const area = box(node, 0);
+    if (free(area)) take(node, area);
+  }
+  return shown;
+}
 // The place a pointer at (x, y) on screen means: the nearest dot in reach.
 // Dots with room reach 14 px; the packed ones only just past their own edge.
 export function mapPick(layout, view, x, y) {
@@ -270,8 +313,8 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
   const [detail, setDetail] = useState(0);
   // The measured fit: a new frame changes the room each place has for its name.
   const [room, setRoom] = useState("");
-  // How many places have room for a name at the zoom drawn. Room only grows
-  // with the zoom, so the count stands for the set.
+  // A number that stands for the set of places named at the zoom drawn: the
+  // names are chosen again only when that set changes.
   const [named, setNamed] = useState(0);
   const focusMarker = useRef(false);
   // Where the player's dot was last drawn, to hold it still when the tree grows.
@@ -343,7 +386,8 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
     const scale = k ?? Math.max(view.current.k, fit.current.full);
     show(scale, width / 2 - node.y * scale, height / 2 - node.x * mapSqueeze(scale, fit.current) * scale);
   }
-  const count = () => layout.nodes.reduce((sum, node) => sum + (mapLabelled(node, view.current, layout.trail) ? 1 : 0), 0);
+  const names = () => mapNames(layout, { k: view.current.k, q: mapSqueeze(view.current.k, fit.current) }, [here, cursor]);
+  const count = () => { let sum = 0; for (const node of names()) sum = (sum * 31 + node.x * 7 + node.y) % 2147483647; return sum; };
   live.current = { fitNow, fitted, onMoved, draw, measure, show, bound, count };
 
   // One zoom behaviour for the life of the view: a drag in progress is never
@@ -470,13 +514,13 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
   const k = 2 ** (detail / 4);
   const labels = useMemo(() => {
     const at = { k, q: mapSqueeze(k, fit.current) };
-    // `k` is a rounded step, close enough to place a name. Room for one is
-    // judged at the zoom drawn, where the rows really are.
-    const drawn = { k: view.current.k, q: mapSqueeze(view.current.k, fit.current) };
+    // `k` is a rounded step, close enough to place a name. Which places are
+    // named is judged at the zoom drawn, where the rows really are.
+    const shown = names();
     return layout.nodes.map((node, index) => {
       const { name } = node.data;
       const current = name === here;
-      if (!current && name !== cursor && !mapLabelled(node, drawn, layout.trail)) return null;
+      if (!shown.has(node)) return null;
       const radius = mapRadius(node, at.q), gap = 6 / k;
       // A leaf is named beside its dot; the root, at the frame's edge, from its dot rightwards.
       const beside = !node.children, edge = !node.parent;

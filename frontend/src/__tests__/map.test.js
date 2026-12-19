@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLOSEST, fitView, mapLabelled, mapLayout, mapNeighbor, mapPick, mapRadius, mapSealLabel, mapSqueeze, worldLayout, WORLD_ROW } from "../components/MapView.jsx";
+import { CLOSEST, fitView, mapLabelled, mapLayout, mapNames, mapNeighbor, mapPick, mapRadius, mapSealLabel, mapSqueeze, worldLayout, WORLD_ROW } from "../components/MapView.jsx";
 
 // A place carries its name and, beside it, the address the server sent.
 function place(path, remaining) {
@@ -161,6 +161,26 @@ describe("seeing the whole world at once", () => {
     expect(mapLabelled(top, { k: 0.3, q: 1 }, map.trail)).toBe(false);
     expect(mapLabelled(top, { k: 0.7, q: 1 }, map.trail)).toBe(true);
     expect(mapLabelled(map.nodes.find(node => node.data.name === here), { k: 0.01, q: 0.01 }, map.trail)).toBe(true);
+  });
+
+  it("leaves out a name that would run into one already drawn, never the player's or the trail's", () => {
+    const map = worldLayout(world, here);
+    // Columns of 136 px: every upper place has room by the column rule, yet long names of neighbours would meet.
+    const view = { k: 0.68, q: 1 };
+    const roomy = map.nodes.filter(node => mapLabelled(node, view, map.trail));
+    const shown = mapNames(map, view, [here]);
+    expect(shown.size).toBeGreaterThan(0);
+    expect(shown.size).toBeLessThanOrEqual(roomy.length);
+    for (const node of map.nodes) if (map.trail.has(node.data)) expect(shown.has(node)).toBe(true);
+    // Upper places sit a column apart; two shown on nearby rows keep their names clear of each other.
+    const upper = [...shown].filter(node => node.children && !map.trail.has(node.data));
+    const width = node => node.data.name.length * 7.6;
+    for (const a of upper) for (const b of upper) {
+      if (a === b || Math.abs(a.x - b.x) * view.k >= 15.5) continue;
+      expect(Math.abs(a.y - b.y) * view.k).toBeGreaterThanOrEqual((width(a) + width(b)) / 2 - 1);
+    }
+    // With the rows and columns wide open, every place is named.
+    expect(mapNames(map, { k: 2, q: 1 }, [here]).size).toBe(map.nodes.length);
   });
 
   it("picks the nearest dot in reach of the pointer, and nothing in empty space", () => {
