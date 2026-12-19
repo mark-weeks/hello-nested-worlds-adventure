@@ -16,9 +16,9 @@
 .map-board {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(var(--map-columns), 15rem);
+  grid-template-columns: repeat(var(--map-columns), minmax(0, 1fr));
   grid-template-rows: repeat(var(--map-rows), minmax(5.5rem, 1fr));
-  width: max-content;
+  width: min(100%, calc(var(--map-columns) * 15rem));
   margin-inline: auto;
   margin-block: 30cqh;
 }
@@ -40,7 +40,8 @@
   position: relative;
   place-self: center;
   margin-block: .375rem;
-  width: min(11.5rem, calc(100cqw - .5rem));
+  width: min(11.5rem, calc(100% - .875rem));
+  top: var(--row-offset);
   min-height: 44px;
   padding: .45rem .65rem;
   border: 1px solid var(--line);
@@ -49,6 +50,20 @@
   color: var(--text);
   cursor: pointer;
   text-align: left;
+}
+/* Keep every level reachable in narrow or enlarged views. */
+.map-stacked .map-board {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 30rem);
+  padding-inline: .5rem;
+}
+.map-stacked .map-links { display: none; }
+.map-stacked .map-place {
+  top: auto;
+  align-self: stretch;
+  margin-inline-start: calc(var(--map-depth) * min(1.5rem, 25cqw / var(--map-columns)));
+  width: auto;
 }
 .map-place:hover {
   background: var(--raised);
@@ -64,6 +79,7 @@
 }
 .map-scale, .map-name {
   display: block;
+  overflow-wrap: anywhere;
 }
 .map-scale {
   font: .8125rem/1.35 system-ui, sans-serif;
@@ -74,7 +90,6 @@
 }
 .map-name {
   font: 1.0625rem/1.25 Georgia, serif;
-  overflow-wrap: anywhere;
 }
 .map-hint {
   margin: 0;
@@ -132,12 +147,11 @@
 .map-labels text {
   fill: var(--text);
   font: 13px/1 system-ui, sans-serif;
-  font-size: calc(13px / var(--map-k, 1));
   paint-order: stroke;
   stroke: var(--canvas);
-  stroke-width: calc(4px / var(--map-k, 1));
+  stroke-width: 4px;
 }
-.map-labels .map-you text { fill: var(--accent); font-weight: 650; }
+.map-labels text.map-you { fill: var(--accent); font-weight: 650; }
 /* Kept in the page while empty so its first words are announced. */
 .map-reading:empty { margin: 0; padding: 0; min-height: 0; border: 0; }
 /* Beside the dot view the line keeps its height, so its words coming and going do not resize the map. */

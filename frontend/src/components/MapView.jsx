@@ -9,7 +9,7 @@ import "./MapView.css";
 // and CommonJS exports in its production bundle.
 const d3 = globalThis.d3 ?? vendoredD3;
 
-export function mapLayout(world, here, browsing) {
+export function mapLayout(world, here, browsing, capacity = Infinity) {
   const path = findPath(world, here) ?? [world];
   const branch = browsing === here ? path : findPath(world, browsing) ?? path;
   // Open both paths, including each destination's children. Other branches
@@ -18,18 +18,28 @@ export function mapLayout(world, here, browsing) {
   const root = d3.hierarchy(world, place => open.has(place) ? place.children : null);
   // D3 works in grid cells; CSS sizes the rows to the tallest wrapped marker.
   d3.tree().nodeSize([1, 1])(root);
-  const nodes = root.descendants();
+  // A deep tree may need more columns than fit on screen. Show a connected
+  // slice around the keyboard cursor. Keep the real parent links so that
+  // browsing out of the slice brings the next levels into view.
+  const columns = Math.min(capacity, root.height + 1);
+  const first = Math.min(root.height + 1 - columns,
+    Math.max(0, branch.length - 1 - Math.floor(columns / 2)));
+  const start = first ? root.find(node => node.data === branch[first]) : root;
+  const nodes = [];
+  start.eachBefore(node => {
+    if (node.depth < first + columns) nodes.push(node);
+  });
   const top = d3.min(nodes, node => node.x);
   for (const node of nodes) {
-    node.left = node.y + 0.5;
+    node.left = node.y - first + 0.5;
     node.top = node.x - top + 0.5;
   }
   return {
     nodes,
-    links: root.links(),
+    links: nodes.slice(1).map(target => ({ source: target.parent, target })),
     trail: new Set(path),
     cursor: branch.at(-1).name,
-    columns: root.height + 1,
+    first, columns, total: root.height + 1,
     rows: Math.ceil(d3.max(nodes, node => node.top) + 0.5),
   };
 }
@@ -97,11 +107,9 @@ export function mapLabelled(node, view, trail) {
   if (node.span * view.q * view.k < LABEL_ROOM) return false;
   return !node.children || WORLD_COLUMN * view.k >= LABEL_COLUMN;
 }
-// The places whose names are drawn at a view: those with room, less any whose
-// name would run into one already taken. Upper scales are taken first, and
-// the `forced` names (the player's, the keyboard's) and the trail always show.
-// A name's width is estimated from its length; a leaf is named beside its dot
-// and any other place above it, as the view draws them.
+// Shortlist names before measuring text. Give the player, keyboard cursor
+// and trail first pick, then take upper scales before lower ones. Estimate
+// a leaf beside its dot and any other place above it.
 const NAME_CHAR = 7.6, NAME_HEIGHT = 15.5, NAME_GAP = 6;
 export function mapNames(layout, view, forced = []) {
   const { k, q } = view, shown = new Set(), rows = new Map();
@@ -171,13 +179,66 @@ export function mapSealLabel(node) {
   return room === node ? "Seal threshold" : "Beyond a seal";
 }
 
+// Names sit above the zoomed drawing in screen coordinates. Measure only
+// candidates in the frame and give the player and keyboard cursor first pick.
+function drawLabels(layer, layout, view, { width, height }, here, cursor, location) {
+  const { x, y, k, q } = view;
+  if (width <= 10 || !height) return;
+  // Estimate only inside the frame so an off-screen name cannot displace one
+  // the player can see. Actual text metrics decide the final position below.
+  const nodes = layout.nodes.filter(node => {
+    const cx = node.y * k + x, cy = node.x * q * k + y;
+    return cx >= 0 && cx <= width && cy >= 0 && cy <= height;
+  });
+  const visible = [];
+  for (const node of mapNames({nodes, trail: layout.trail}, view, [here, cursor])) {
+    const cx = node.y * k + x, cy = node.x * q * k + y;
+    const { name } = node.data;
+    const current = name === here;
+    const r = mapRadius(node, q) * k;
+    visible.push({
+      name, cx, cy, current, leaf: !node.children,
+      radius: current ? Math.max(r + 5 * k, 9) : r,
+      priority: current ? 0 : name === cursor ? 1 : layout.trail.has(node.data) ? 2 : 3,
+    });
+  }
+  visible.sort((a, b) => a.priority - b.priority);
+  const overlay = d3.select(layer);
+  overlay.selectAll("circle").data(visible.filter(d => d.current)).join("circle")
+    .attr("class", "map-here").attr("cx", d => d.cx).attr("cy", d => d.cy).attr("r", d => d.radius);
+  const names = overlay.selectAll("text").data(visible, d => d.name).join("text")
+    .classed("map-you", d => d.current).attr("dominant-baseline", "middle")
+    .attr("textLength", null).attr("lengthAdjust", "spacingAndGlyphs")
+    .text(d => d.current ? `${displayName(d.name)} · ${location}` : displayName(d.name));
+  // Read the actual glyph widths together, before writing positions. Keep
+  // room for the stroke around each name and try both sides of crowded dots.
+  names.each(function(d) { d.width = this.getComputedTextLength(); });
+  const used = [];
+  names.each(function({ cx, cy, width: measured, radius, leaf }) {
+    const w = Math.min(measured, width - 10);
+    const left = Math.max(5, Math.min(width - w - 5, cx - w / 2));
+    const options = [[left, cy - radius - 14], [left, cy + radius + 14]];
+    if (leaf && cx + radius + 6 + w <= width - 5) options.unshift([cx + radius + 6, cy]);
+    const place = options.find(([x, y]) => y >= 13 && y <= height - 13 &&
+      !used.some(box => x < box.right + 5 && x + w > box.left - 5 && Math.abs(y - box.y) < 22));
+    if (!place) { this.remove(); return; }
+    const [x, y] = place;
+    if (w < measured) this.setAttribute("textLength", w);
+    this.setAttribute("x", x);
+    this.setAttribute("y", y);
+    used.push({ left: x, right: x + w, y });
+  });
+}
+
 const linkPath = d3.linkHorizontal().x(node => node.left).y(node => node.top);
 
-export default function MapView({ world, currentNode, onJump, focusOnOpen = false, worldComplete = true, wholeStatus = "idle", onLoadWhole }) {
+export default function MapView({ world, currentNode, outside, onJump, focusOnOpen = false, worldComplete = true, wholeStatus = "idle", onLoadWhole }) {
   const here = currentNode.name;
+  const location = outside ? "You are outside" : "You are here";
   const [cursor, setCursor] = useState(null);
   const browsing = cursor?.from === here ? cursor.name : here;
-  const map = useMemo(() => mapLayout(world, here, browsing), [world, here, browsing]);
+  const [capacity, setCapacity] = useState(Infinity);
+  const map = useMemo(() => mapLayout(world, here, browsing, capacity), [world, here, browsing, capacity]);
   // Two distances on one map: the places near the player as cards, and the
   // whole world as dots. "whole" fits everything; "wide" starts at the player.
   const [distance, setDistance] = useState("near");
@@ -202,11 +263,13 @@ export default function MapView({ world, currentNode, onJump, focusOnOpen = fals
     // Scroll the map only. Opening it on a saved place or resizing it must
     // not move the document past Speak, the passage controls or the intro.
     function reveal() {
+      // Only the available width determines whether cards stack. In the
+      // tree, leave at least 8rem per column for the card and curved link.
+      const width = view.clientWidth / parseFloat(getComputedStyle(document.documentElement).fontSize);
+      view.classList.toggle("map-stacked", width < 40);
+      setCapacity(width < 40 ? Infinity : Math.floor(width / 8));
       const area = view.getBoundingClientRect();
       const target = button.getBoundingClientRect();
-      if (target.left < area.left || target.right > area.left + view.clientWidth) {
-        view.scrollLeft += target.left - area.left - (view.clientWidth - target.width) / 2;
-      }
       if (target.top < area.top || target.bottom > area.top + view.clientHeight) {
         view.scrollTop += target.top - area.top - (view.clientHeight - target.height) / 2;
       }
@@ -240,8 +303,10 @@ export default function MapView({ world, currentNode, onJump, focusOnOpen = fals
         if (!worldComplete) onLoadWhole?.();
       }}>Whole world</button>
       <button type="button" onClick={() => {
-        if (near) { setCursor(null); marker.current?.scrollIntoView({ block: "center", inline: "center" }); }
-        else { setDistance("wide"); whole.current?.find(); }
+        if (near) {
+          if (browsing === here) marker.current?.scrollIntoView({ block: "center", inline: "center" });
+          else { focusMarker.current = true; setCursor(null); }
+        } else { setDistance("wide"); whole.current?.find(); }
       }}>Find me</button>
       <button type="button" aria-label="Zoom out" onClick={() => near ? setDistance("wide") : (setDistance("wide"), whole.current?.zoom(1 / 1.5))}>−</button>
       <button type="button" aria-label="Zoom in" aria-disabled={near} onClick={() => {
@@ -250,7 +315,7 @@ export default function MapView({ world, currentNode, onJump, focusOnOpen = fals
         if (whole.current?.zoom(1.5) === false) setDistance("near"); else setDistance("wide");
       }}>+</button>
     </div>
-    {!near && <WholeWorld control={whole} world={world} here={here} fitted={distance === "whole"}
+    {!near && <WholeWorld control={whole} world={world} here={here} location={location} fitted={distance === "whole"}
       onJump={onJump} onMoved={() => setDistance("wide")} instructions={instructions} />}
     {near && <div className="map-viewport" ref={viewport} tabIndex={-1}>
       <div className="map-board" style={{ "--map-columns": map.columns, "--map-rows": map.rows }}>
@@ -270,16 +335,17 @@ export default function MapView({ world, currentNode, onJump, focusOnOpen = fals
           return <button type="button" key={name} className="map-place"
             ref={active ? marker : undefined} tabIndex={active ? 0 : -1}
             aria-current={current ? "location" : undefined} aria-describedby={instructions}
-            title={address ? `Address ${address}` : undefined}
+            title={address ? `Position ${address}` : undefined}
             style={{
-              gridColumn: node.depth + 1,
+              "--map-depth": node.depth,
+              gridColumn: node.depth - map.first + 1,
               gridRow: row + 1,
               // Keep parents centered between their branches even at a fractional row.
-              top: `${(node.top - row - 0.5) * 100}%`,
+              "--row-offset": `${(node.top - row - 0.5) * 100}%`,
             }}
             onKeyDown={event => browse(event, node)} onClick={() => onJump(name, address)}>
             <span className="map-scale">
-              {level}{seal && ` · ${seal}`}{current && " · You are here"}
+              {level}{seal && ` · ${seal}`}{current && ` · ${location}`}
             </span>
             <span className="map-name">{displayName(name)}</span>
           </button>;
@@ -287,6 +353,7 @@ export default function MapView({ world, currentNode, onJump, focusOnOpen = fals
       </div>
     </div>}
     <p className="map-hint" id={instructions}>
+      {near && map.columns < map.total && `Showing levels ${map.first + 1}–${map.first + map.columns}. `}
       Choose a place to travel. With a keyboard, browse with the arrow keys and travel with Enter.
     </p>
     <p className={`map-hint map-reading${near ? "" : " map-reading-open"}`} role="status">
@@ -299,7 +366,7 @@ export default function MapView({ world, currentNode, onJump, focusOnOpen = fals
 
 // Every loaded place as a dot on curved links. Drag or scroll to move and
 // zoom; the same arrow keys browse it, and Enter travels.
-function WholeWorld({ control, world, here, fitted, onJump, onMoved, instructions }) {
+function WholeWorld({ control, world, here, location, fitted, onJump, onMoved, instructions }) {
   const layout = useMemo(() => worldLayout(world, here), [world, here]);
   const svg = useRef(null), canvas = useRef(null), behavior = useRef(null), marker = useRef(null);
   const live = useRef({});
@@ -309,13 +376,7 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
   const fit = useRef({ k: 1, q: 1, full: 1, x: 0, y: 0 });
   const last = useRef(null), nextY = useRef(null), parts = useRef({ placed: [], links: [] });
   const [cursor, setCursor] = useState(here);
-  // Quarter-octave steps of the zoom: names and rings are redrawn per step.
-  const [detail, setDetail] = useState(0);
-  // The measured fit: a new frame changes the room each place has for its name.
-  const [room, setRoom] = useState("");
-  // A number that stands for the set of places named at the zoom drawn: the
-  // names are chosen again only when that set changes.
-  const [named, setNamed] = useState(0);
+  const labels = useRef(null);
   const focusMarker = useRef(false);
   // Where the player's dot was last drawn, to hold it still when the tree grows.
   const drawn = useRef(null);
@@ -327,6 +388,7 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
     const { k, q, x, y } = view.current;
     canvas.current.setAttribute("transform", `translate(${x},${y}) scale(${k})`);
     svg.current.style.setProperty("--map-k", k);
+    drawLabels(labels.current, layout, view.current, size(), here, cursor, location);
     if (parts.current.q === q && parts.current.layout === layout) return;
     parts.current.q = q; parts.current.layout = layout;
     for (const element of parts.current.placed) {
@@ -366,7 +428,6 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
     if (!width || !height) return false;
     fit.current = fitView(layout.box, width, height);
     bound(view.current.k);
-    setRoom(`${fit.current.k}:${fit.current.q}`);
     return true;
   }
   // The fitting zoom bounds how far out the wheel can go. A view kept from a
@@ -386,9 +447,7 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
     const scale = k ?? Math.max(view.current.k, fit.current.full);
     show(scale, width / 2 - node.y * scale, height / 2 - node.x * mapSqueeze(scale, fit.current) * scale);
   }
-  const names = () => mapNames(layout, { k: view.current.k, q: mapSqueeze(view.current.k, fit.current) }, [here, cursor]);
-  const count = () => { let sum = 0; for (const node of names()) sum = (sum * 31 + node.x * 7 + node.y) % 2147483647; return sum; };
-  live.current = { fitNow, fitted, onMoved, draw, measure, show, bound, count };
+  live.current = { fitNow, fitted, onMoved, draw, measure, show, bound };
 
   // One zoom behaviour for the life of the view: a drag in progress is never
   // torn down by a redraw.
@@ -410,9 +469,7 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
       last.current = now;
       view.current = { k: now.k, q, x: now.x, y };
       live.current.bound(now.k);
-      setNamed(live.current.count());
       live.current.draw();
-      setDetail(Math.round(Math.log2(now.k) * 4));
       if (event.sourceEvent) live.current.onMoved();
     });
     element.call(behavior.current).on("dblclick.zoom", null);
@@ -503,41 +560,18 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
     return <g key={name} className={`map-dot${layout.trail.has(node.data) ? " map-on-trail" : ""}`}
       data-index={index} data-dot={marked ? "marked" : "plain"} role="button" tabIndex={active ? 0 : -1}
       ref={active ? marker : undefined} aria-current={current ? "location" : undefined}
-      aria-label={`${level}${seal ? ` · ${seal}` : ""}${current ? " · You are here" : ""}: ${displayName(name)}`}
+      aria-label={`${level}${seal ? ` · ${seal}` : ""}${current ? ` · ${location}` : ""}: ${displayName(name)}`}
       aria-describedby={instructions}>
       <circle />
       {marked && <circle className="map-mark" vectorEffect="non-scaling-stroke" />}
       <title>{name}</title>
     </g>;
-  }), [layout, here, cursor, instructions]);
-  // Names keep one size on screen, and appear as a place gains room for one.
-  const k = 2 ** (detail / 4);
-  const labels = useMemo(() => {
-    const at = { k, q: mapSqueeze(k, fit.current) };
-    // `k` is a rounded step, close enough to place a name. Which places are
-    // named is judged at the zoom drawn, where the rows really are.
-    const shown = names();
-    return layout.nodes.map((node, index) => {
-      const { name } = node.data;
-      const current = name === here;
-      if (!shown.has(node)) return null;
-      const radius = mapRadius(node, at.q), gap = 6 / k;
-      // A leaf is named beside its dot; the root, at the frame's edge, from its dot rightwards.
-      const beside = !node.children, edge = !node.parent;
-      return <g key={name} data-index={index} className={current ? "map-you" : undefined}>
-        {current && <circle className="map-here" r={Math.max(radius + 5, 9 / k)} vectorEffect="non-scaling-stroke" />}
-        <text x={beside ? radius + gap : edge ? -radius : 0} y={beside ? 0 : -Math.max(radius, current ? 9 / k : 0) - gap}
-          textAnchor={beside || edge ? "start" : "middle"} dominantBaseline={beside ? "middle" : "auto"}>
-          {current ? `${displayName(name)} · You are here` : displayName(name)}</text>
-      </g>;
-    });
-  }, [layout, here, cursor, k, room, named]);
-
+  }), [layout, here, cursor, location, instructions]);
   return <svg className="map-world" ref={svg} role="group" aria-label="The whole world" onClick={choose} onKeyDown={browse}>
     <g ref={canvas}>
       <g className="map-links" aria-hidden="true">{links}</g>
       {dots}
-      <g className="map-labels" aria-hidden="true">{labels}</g>
     </g>
+    <g className="map-labels" aria-hidden="true" ref={labels} />
   </svg>;
 }

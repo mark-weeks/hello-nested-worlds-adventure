@@ -49,6 +49,8 @@ describe('private blocking in both clients', () => {
     const effect = {type:'causal', participant_id:'old-target', text:'A lasting shared change'};
     const events = [
       {type:'chat', liveParticipant:'old-target', text:'live speech'},
+      {type:'chat', text:'earlier live line without a handle'},
+      {type:'system', chatReply:true, text:'private reply'},
       {type:'system', liveParticipant:'old-target', text:'A traveler joined'},
       {kind:'encounter', liveParticipants:['old-target', 'old-other']},
       history, effect,

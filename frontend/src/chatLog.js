@@ -8,7 +8,7 @@ const KEPT = 5;
 export function readChatLog(storage) {
   try {
     const saved = JSON.parse(storage.getItem(KEY));
-    if (!saved || typeof saved.viewer !== "string" || !Array.isArray(saved.lines)) return { viewer: null, lines: [] };
+    if (!saved || typeof saved.viewer !== "string" || !saved.viewer || !Array.isArray(saved.lines)) return { viewer: null, lines: [] };
     const lines = saved.lines
       .filter(line => line && typeof line.text === "string" && (line.type !== "chat" || typeof line.name === "string"))
       .slice(0, KEPT)

@@ -56,6 +56,23 @@ describe("browsing the shared world map", () => {
     expect(browsing).toBe("Harbor 1211111");
   });
 
+  it("shows a connected group of levels and keeps hidden parents reachable", () => {
+    const map = mapLayout(world, here, here, 5);
+    expect([map.first, map.columns, map.total]).toEqual([2, 5, 7]);
+    expect(map.links).toHaveLength(map.nodes.length - 1);
+    for (const { source, target } of map.links) {
+      expect(map.nodes).toContain(source);
+      expect(target.left).toBe(source.left + 1);
+      expect(target.left).toBeLessThan(map.columns);
+    }
+    const parent = mapNeighbor(map.nodes[0], "ArrowLeft");
+    expect(parent.data.name).toBe("Harbor 11");
+    const earlier = mapLayout(world, here, parent.data.name, 5);
+    expect(earlier.first).toBe(0);
+    expect(earlier.cursor).toBe(parent.data.name);
+    expect(earlier.nodes.map(node => node.data.name)).toContain("Harbor 1");
+  });
+
   it("marks the Room threshold and its descendants while keeping the whole branch navigable", () => {
     const grain = { name: "Grain", level: "Molecule" };
     const bowl = { name: "Bowl", level: "Object", children: [grain] };
@@ -99,13 +116,15 @@ describe("seeing the whole world at once", () => {
       for (const [width, height] of [[1440, 700], [1024, 560], [390, 600]]) {
         const view = fitView(map.box, width, height);
         expect(view.q).toBeLessThanOrEqual(1);
-        for (const node of map.nodes) {
-          const [x, y] = screen(node, view);
-          expect(x).toBeGreaterThanOrEqual(0); expect(x).toBeLessThanOrEqual(width);
-          expect(y).toBeGreaterThanOrEqual(0); expect(y).toBeLessThanOrEqual(height);
-        }
+        // Check every point through its extrema, avoiding thousands of
+        // separate matcher calls for the same four frame boundaries.
+        const points = map.nodes.map(node => screen(node, view));
+        const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
+        expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
+        expect(Math.max(...xs)).toBeLessThanOrEqual(width);
+        expect(Math.min(...ys)).toBeGreaterThanOrEqual(0);
+        expect(Math.max(...ys)).toBeLessThanOrEqual(height);
         // The tree uses the frame: its full width, and most of its height.
-        const ys = map.nodes.map(node => screen(node, view)[1]);
         expect(map.box.width * view.k).toBeCloseTo(width);
         expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(height * 0.8);
       }
