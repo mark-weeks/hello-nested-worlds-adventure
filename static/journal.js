@@ -44,6 +44,8 @@
     if (!profileLoaded) {
       for (const id of ['bio', 'goals', 'avatar']) $(id).value = profile[id];
       $('published').checked = profile.published; profileLoaded = true;
+      // The account menu's Identity link names this section, which is hidden until now.
+      if (location.hash === '#identity') $('identity').scrollIntoView();
     }
     $('home-label').replaceChildren();
     if (profile.home) $('home-label').append('Home bookmark: ', link(profile.home.node));

@@ -83,6 +83,42 @@ def test_private_notes_never_appear_in_profiles_and_cannot_be_taken(accounts):
     assert 'home' not in participants.profile(a)
 
 
+def test_avatar_change_touches_nothing_else_in_the_profile(accounts):
+    a, b = [participants.identify(k)['id'] for k in accounts]
+    # No profile row yet: the avatar alone creates a private, empty profile.
+    assert participants.set_avatar(b, 'river')['avatar'] == 'river'
+    assert participants.profile(b, owner=True) | {'home': None} == {
+        'id': b, 'name': 'Bea', 'bio': '', 'goals': '', 'avatar': 'river', 'published': False, 'home': None}
+    participants.save_profile(a, {'bio': 'Public bio', 'goals': 'A goal', 'avatar': 'leaf', 'published': True})
+    participants.set_home(a, 382, 'Room-1')
+    saved = participants.set_avatar(a, 'star')
+    assert saved == {'id': a, 'name': 'Ada', 'bio': 'Public bio', 'goals': 'A goal', 'avatar': 'star',
+                     'published': True, 'home': {'seed': 382, 'node': 'Room-1'}}
+    assert participants.profile(b, owner=True)['avatar'] == 'river'
+    for bad in ('crown', '', None, 3, ['star']):
+        with pytest.raises(ValueError):
+            participants.set_avatar(a, bad)
+    assert participants.profile(a)['avatar'] == 'star'
+
+
+def test_avatar_route_saves_for_the_key_that_asked_without_a_moderation_screen(http, accounts, monkeypatch):
+    from server import moderation
+    def forbidden(*args, **kwargs):
+        raise AssertionError('an avatar carries no text to screen')
+    assert http('/profile/save', body={'bio': 'Kept bio', 'goals': 'Kept goal', 'published': True, 'seed': 382})[0] == 200
+    monkeypatch.setattr(moderation, 'screen', forbidden)
+    before = persistence.get_mutations(382)
+    status, data, _ = http('/profile/avatar', body={'avatar': 'river', 'seed': 382})
+    assert status == 200
+    assert (data['profile']['avatar'], data['profile']['bio'], data['profile']['published']) == ('river', 'Kept bio', True)
+    assert http('/profile', key=accounts[1])[1]['profile']['avatar'] == 'lantern'
+    status, data, _ = http('/profile/avatar', body={'avatar': 'crown', 'seed': 382})
+    assert status == 400 and data['error'] == 'Choose an available avatar.'
+    assert http('/profile/avatar', key='nw_' + 'z' * 32, body={'avatar': 'leaf', 'seed': 382})[0] == 403
+    assert http('/profile')[1]['profile']['avatar'] == 'river'
+    assert persistence.get_mutations(382) == before
+
+
 def test_receipt_and_effect_rollback_together_and_reject_changed_intent(accounts):
     owner = participants.identify(accounts[0])['id']
     def fail():

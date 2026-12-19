@@ -6,7 +6,7 @@ from server.world_mechanics import node_addresses
 
 
 def handle(handler, path, qs, body=None):
-    routes = {'/me', '/profile', '/journal/data', '/journal/note', '/profile/save', '/profile/home', '/blocks'}
+    routes = {'/me', '/profile', '/journal/data', '/journal/note', '/profile/save', '/profile/avatar', '/profile/home', '/blocks'}
     if path not in routes:
         return False
     handler._private_response = True
@@ -60,6 +60,10 @@ def handle(handler, path, qs, body=None):
                     # Same definitive-hold shape as Ideas: 422, held true.
                     raise moderation.PolicyHold(moderation.PROFILE_HOLD)
             data = {'profile': participants.save_profile(me['id'], body)}
+        elif path == '/profile/avatar':
+            # The avatar alone: no free text, so nothing to screen, and a bio
+            # or visibility saved elsewhere meanwhile is left as it stands.
+            data = {'profile': participants.set_avatar(me['id'], body.get('avatar'))}
         elif path in ('/journal/note', '/profile/home'):
             name = body.get('node', '')
             if not isinstance(name, str) or len(name) > 128:

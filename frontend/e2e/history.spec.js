@@ -36,7 +36,7 @@ for (const route of ["/app"]) {
         const errors = [];
         page.on("pageerror", error => errors.push(error.message));
         await page.goto(server.url + route);
-        await disclose(page,"History & journal");
+        await disclose(page,"History");
         await page.waitForLoadState("networkidle");
         const reads = { world: 0, node: 0, history: 0 };
         page.on("request", req => {
@@ -82,7 +82,7 @@ for (const route of ["/app"]) {
           return !!outcome;
         }, { timeout: 15_000 }).toBe(true);
         await page.goto(server.url + route);
-        await disclose(page,"History & journal");
+        await disclose(page,"History");
         await expect(page.getByText(outcome.narration.text, { exact: false }).first()).toBeVisible();
         await page.getByRole("button", { name: "View full chronicle" }).click();
         await expect(page.getByText(outcome.narration.text, { exact: false }).last()).toBeVisible();

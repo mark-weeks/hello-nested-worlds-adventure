@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {promisify} from 'node:util';
 import {serveBrowser} from './server.js';
-import {disclose} from './disclosures.js';
+import { disclose, openAccount } from './disclosures.js';
 
 const execute = promisify(execFile);
 const repo = path.resolve(import.meta.dirname, '../..');
@@ -71,7 +71,7 @@ async function enter(page, server, route, key = adaKey, name = 'Ada') {
   });
   await page.addInitScript(({key, name}) => {
     localStorage.setItem('nw_beta_key', key); localStorage.setItem('nw_player_name', name);
-    localStorage.setItem('nw_seen_intro', '1'); localStorage.setItem('nw_sound_preference', 'off');
+    localStorage.setItem('nw_seen_intro', '1'); localStorage.setItem('nw_sound_muted','1');
   }, {key, name});
   await page.goto(server.url + route);
   await ready;
@@ -144,7 +144,7 @@ for (const route of ['/app']) {
       await expect(bea.getByLabel('Message to travelers')).toBeEnabled();
       await bea.getByLabel('Message to travelers').fill('A fixture line to cite.');
       await bea.getByRole('button', {name: 'Send', exact: true}).click();
-      await disclose(page, 'History & journal');
+      await disclose(page, 'History');
       const feed = page.getByLabel('Recent events');
       await expect(feed).toContainText('A fixture line to cite.');
       const cite = feed.getByRole('button', {name: 'Report Bea', exact: true});
@@ -216,7 +216,7 @@ for (const route of ['/app']) {
       relay.send({type: 'chat', name: 'Ada', text: 'My own line.', participant_id: relay.welcomes.at(-1).participant_id, evidence_ref: 'own-evidence'});
       relay.send({type: 'chat', name: 'No reference', text: 'Neither handle nor evidence.'});
       relay.send({type: 'chat', name: 'Unnamed traveler', text: 'Synthetic anonymous evidence.', evidence_ref: 'synthetic-evidence'});
-      await disclose(page, 'History & journal');
+      await disclose(page, 'History');
       const feed = page.getByLabel('Recent events');
       await expect(feed).toContainText('My own line.');
       await expect(feed).toContainText('Neither handle nor evidence.');
@@ -410,7 +410,7 @@ for (const route of ['/app']) {
       const {page, relay} = people, bodies = [];
       const beaHandle = relay.frames.find(frame => frame.type === 'player_join' && frame.name === 'Bea').participant_id;
       relay.send({type: 'chat', name: 'Bea', text: 'Synthetic stale evidence.', participant_id: beaHandle, evidence_ref: 'expired-evidence'});
-      await disclose(page, 'History & journal');
+      await disclose(page, 'History');
       await page.route(url => url.pathname === '/reports', async intercepted => {
         bodies.push(intercepted.request().postDataJSON());
         await intercepted.fulfill({status: 422, json: {error: 'That evidence is unavailable. Select the traveler again.'}});
@@ -632,7 +632,7 @@ test('/app: the travelers panel says how to meet travelers and opens Speak to on
     await expect(log).toContainText('No lines in this tab yet.');
     relay.send({type: 'chat', name: 'Ada', text: 'A line that should be seen.', participant_id: 'a'.repeat(32), evidence_ref: null});
     await expect(log).toContainText('Ada: A line that should be seen.');
-    await page.getByText('Sound & help', {exact: true}).click();
+    await openAccount(page);
     await expect(page.getByRole('link', {name: 'Original explorer', exact: true})).toHaveCount(0);
 
     // The meeting is remembered across a reload, and Speak starts with an empty box.
@@ -745,7 +745,7 @@ test('/app: Speak and chat drafts survive reconnecting as the same viewer only',
     const chat = page.getByRole('log', {name: 'Recent chat', exact: true});
     relay.send({type: 'chat', name: 'Visitor', text: 'An earlier conversation.'});
     await expect(chat).toContainText('An earlier conversation.');
-    await disclose(page, 'History & journal');
+    await disclose(page, 'History');
     const feed = page.getByLabel('Recent events');
     await expect(feed).toContainText('An earlier conversation.');
     relay.send({...welcome, participant_id: 'f'.repeat(32), agents: []});

@@ -37,7 +37,7 @@ async function enter(page, server, route, credential=key, name='Ada') {
     localStorage.setItem('nw_beta_key',credential);
     localStorage.setItem('nw_player_name',name);
     localStorage.setItem('nw_seen_intro','1');
-    localStorage.setItem('nw_sound_preference','off');
+    localStorage.setItem('nw_sound_muted','1');
   },{credential,name});
   await page.goto(server.url+route);
   await page.getByText('Travelers & chat',{exact:true}).click();
@@ -250,7 +250,7 @@ for(const route of ['/app'])test(`${route}: the same block controls hide an inha
     const page=await owner.newPage(),sibling=await owner.newPage();
     await enter(page,server,route);
     await enter(sibling,server,'/app');
-    await disclose(page,'History & journal');
+    await disclose(page,'History');
     const feed=page.getByLabel('Recent events');
     await more(page, 'Tessera');
     await expect(page.getByRole('button',{name:'Block Tessera',exact:true})).toBeVisible();
@@ -298,7 +298,7 @@ test("/app: a feed row's Block and Report controls stay that traveler's when new
   try {
     const page=await owner.newPage();
     await enter(page,server,'/app');
-    await disclose(page,'History & journal');
+    await disclose(page,'History');
     const feed=page.getByLabel('Recent events');
     await server.command('1');
     await expect(feed).toContainText('A live Tessera line 1');

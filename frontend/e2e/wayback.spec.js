@@ -45,7 +45,7 @@ test("/app scrubs a node from present to birth", async ({ page }) => {
   await waitForFirstWitness(page);
 
   const trigger = page.getByRole("button", { name: "Replay History" });
-  await disclose(page,"History & journal");
+  await disclose(page,"History");
   let release;
   const opening = new Promise(resolve => { release = resolve; });
   await page.route(/\/wayback\?/, async route => {
