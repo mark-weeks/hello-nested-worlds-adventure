@@ -72,7 +72,7 @@ Status: checklist "On puzzles" note: "world-reading" no longer describes the puz
   rebuilt, committed and fresh; installed-wheel smoke passed; Playwright 212 passed and 1 failed, the failure
   being `core-loop-keyboard.spec.js:148`, which fails in this container on unchanged main and passes in CI.
   Five new browser tests in `puzzle-boards.spec.js` solve each board and the Resonant Word in the app.
-  After the review fixes the affected checks were rerun, not the whole suite: Ruff clean, 328 Python in the
+  After the review fixes the affected checks were rerun, not the whole suite: Ruff clean, 354 Python in the
   puzzle, seal, pin, contract and fragment files, 438 Vitest, bundle rebuilt and fresh, and the 17 tests of
   `puzzle-boards.spec.js` and `map-seal.spec.js` (two of them new: keyboard focus and the move limit).
   **Irreversibility check:** golden re-pin, intentional and owner-approved for this change on 2026-12-19 (the
