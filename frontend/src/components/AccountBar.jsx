@@ -4,41 +4,49 @@ import { AVATARS, avatarGlyph, menuStep } from "../account.js";
 
 const SWITCHED = "This browser is now using a different invitation. Reload this page before changing the avatar.";
 
+// The invitation this page started with. Every tab shares the stored
+// invitation, so another tab can change it under this one at any moment:
+// before the world welcomes this tab, between a failed read and its retry,
+// or while the menu is open. The profile is only ever read and saved under
+// this one, and only while the browser still holds it.
+const PAGE_KEY = betaKey();
+const sameInvitation = () => betaKey() === PAGE_KEY;
+
 // Sound and the player's own things sit in the page corner on the living
 // scene and the world map. The right panel keeps what drives play.
 export default function AccountBar({ playerName, participantId, seed, node, soundOn, onToggleSound, scoreVolume, onScoreVolume }) {
   const [open, setOpen] = useState(false);
-  // The profile and the invitation it was read with. Every tab shares the
-  // stored invitation, so another tab can change it under this one: a save
-  // goes out under the invitation that loaded what the menu shows, never
-  // under whichever one the browser holds at that moment.
-  const [account, setAccount] = useState(null);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [profile, setProfile] = useState(null);
+  // "loading", "failed" (the read can be asked again) or "switched" (it cannot).
+  const [reading, setReading] = useState("idle");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const root = useRef(null), button = useRef(null), menu = useRef(null);
-  const reading = useRef(0);
-  const profile = account?.profile || null;
+  const turns = useRef(0);
+  // Whether a failed read has been asked again from the open menu.
+  const [retried, setRetried] = useState(false);
 
   const load = useCallback(async () => {
-    const turn = ++reading.current, key = betaKey();
-    setLoadFailed(false);
+    const turn = ++turns.current;
+    const settle = (state, read = null) => { if (turn === turns.current) { setProfile(read); setReading(state); } };
+    if (!sameInvitation()) { settle("switched"); return; }
+    setReading("loading");
     try {
-      const response = await fetch(`/profile?seed=${encodeURIComponent(seed)}`, { headers: { "X-Beta-Key": key }, cache: "no-store" });
+      const response = await fetch(`/profile?seed=${encodeURIComponent(seed)}`, { headers: { "X-Beta-Key": PAGE_KEY }, cache: "no-store" });
       const data = await response.json();
       if (!response.ok || !data.profile) throw new Error(data.error || "");
-      if (turn === reading.current) setAccount({ profile: data.profile, key });
+      if (sameInvitation()) settle("idle", data.profile); else settle("switched");
     } catch {
-      if (turn === reading.current) setLoadFailed(true);
+      settle(sameInvitation() ? "failed" : "switched");
     }
   }, [seed]);
 
   // The avatar belongs to the invited participant, known once the shared
   // world has welcomed this tab.
   useEffect(() => {
-    setAccount(null); setStatus("");
+    setProfile(null); setReading("idle"); setStatus("");
     if (participantId) load();
-    return () => { reading.current += 1; };
+    return () => { turns.current += 1; };
   }, [participantId, load]);
 
   const close = useCallback((refocus) => {
@@ -52,13 +60,23 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
   useEffect(() => {
     if (!open) return undefined;
     // A read that failed is asked again each time the menu opens.
-    if (participantId && !account && loadFailed) load();
+    if (participantId && !profile && reading === "failed") { setRetried(true); load(); }
     const all = items();
     (all.find(item => item.getAttribute("aria-checked") === "true") || all[0])?.focus();
     const outside = (event) => { if (!root.current?.contains(event.target)) close(false); };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, [open, close]);
+
+  // The retry item leaves the menu when the read succeeds. If the keyboard
+  // was on it, hand it to the avatar now shown, so Escape and the arrow keys
+  // still reach the menu.
+  useEffect(() => {
+    if (!open || !menu.current || menu.current.contains(document.activeElement)) return;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const all = items();
+    (all.find(item => item.getAttribute("aria-checked") === "true") || all[0])?.focus();
+  }, [open, profile, reading]);
 
   const onMenuKey = (event) => {
     if (event.key === "Escape") { event.stopPropagation(); close(true); return; }
@@ -72,12 +90,12 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
   // Only the avatar is sent, so a bio, goals or visibility saved on the
   // Journal page meanwhile stays as it is.
   const choose = async (avatar) => {
-    if (busy || !account || avatar === profile.avatar) return;
-    if (betaKey() !== account.key) { setStatus(SWITCHED); return; }
+    if (busy || !profile || avatar === profile.avatar) return;
+    if (!sameInvitation()) { setStatus(SWITCHED); return; }
     setBusy(true); setStatus("");
     try {
       const response = await fetch("/profile/avatar", {
-        method: "POST", headers: { "Content-Type": "application/json", "X-Beta-Key": account.key },
+        method: "POST", headers: { "Content-Type": "application/json", "X-Beta-Key": PAGE_KEY },
         body: JSON.stringify({ avatar, seed }),
       });
       const data = await response.json();
@@ -86,7 +104,7 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
       }
       if (!response.ok || !data.profile) throw new Error(data.error || "");
       if (data.profile.id !== profile.id) throw new Error(SWITCHED);
-      setAccount({ profile: data.profile, key: account.key });
+      setProfile(data.profile);
       setStatus("Avatar saved.");
     } catch (error) {
       setStatus(error.message || "The avatar was not saved. Try again.");
@@ -120,8 +138,11 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
         {AVATARS.map(([id, mark, label]) => <button key={id} role="menuitemradio" aria-checked={profile.avatar === id}
           aria-label={label} title={label} aria-disabled={busy} onClick={() => choose(id)}><span aria-hidden="true">{mark}</span></button>)}
       </div>}
-      {!profile && loadFailed && <button className="account-retry" role="menuitem" onClick={load}>Your avatar could not be loaded. Try again</button>}
-      <p className="quiet account-status" role="status">{status}</p>
+      {/* Kept in place while the read is asked again, so the keyboard is not dropped mid-retry. */}
+      {!profile && (reading === "failed" || (reading === "loading" && retried)) && <button className="account-retry" role="menuitem"
+        aria-disabled={reading === "loading"} onClick={() => { if (reading === "failed") { setRetried(true); load(); } }}>
+        {reading === "loading" ? "Loading your avatar…" : "Your avatar could not be loaded. Try again"}</button>}
+      <p className="quiet account-status" role="status">{reading === "switched" ? SWITCHED : status}</p>
       <a role="menuitem" href={`${journal}#identity`}>Identity <small>Name and public profile</small></a>
       <a role="menuitem" href={journal}>Journal</a>
       <a role="menuitem" href="/guide">Player's Guide ↗</a>

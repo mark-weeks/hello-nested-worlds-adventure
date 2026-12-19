@@ -149,10 +149,16 @@ test('a profile read that failed is asked again when the menu opens',async({page
     await expect(page.locator('#node-name')).toBeVisible();
     await expect.poll(()=>reads).toBe(1);
     await expect(page.locator('#btn-account')).toHaveText('U');
-    const menu=await openAccount(page);
+    // Opened from the keyboard, the read is asked again and the keyboard ends on the avatar shown.
+    await page.locator('#btn-account').focus();await page.keyboard.press('ArrowDown');
+    const menu=page.getByRole('menu',{name:'Account',exact:true});
     await expect(menu.getByRole('menuitemradio')).toHaveCount(4);
     expect(reads).toBe(2);
     await expect(page.locator('#btn-account')).toHaveText('🏮');
+    await expect(menu.getByRole('menuitemradio',{name:'Lantern',exact:true})).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(page.locator('#btn-account')).toBeFocused();
 
     // While the service stays down the menu says so and offers the read again.
     await page.unroute('**/profile?*');
@@ -164,24 +170,42 @@ test('a profile read that failed is asked again when the menu opens',async({page
     const retry=closed.getByRole('menuitem',{name:'Your avatar could not be loaded. Try again',exact:true});
     await expect(retry).toBeVisible();
     await expect(closed.getByRole('menuitemradio')).toHaveCount(0);
+    await expect(retry).toBeFocused();
     down=false;
-    await retry.click();
+    await page.keyboard.press('Enter');
     await expect(closed.getByRole('menuitemradio')).toHaveCount(4);
     await expect(retry).toHaveCount(0);
+    await expect(closed.getByRole('menuitemradio',{name:'Lantern',exact:true})).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(closed.getByRole('menuitemradio',{name:'Leaf',exact:true})).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(closed).toHaveCount(0);
   }finally{await server.close();}
 });
 
 // Every tab shares the stored invitation, so opening a second invitation in
-// another tab changes it under the first tab.
-for(const timing of ['after the menu loaded','while the profile was being read','while the save was in flight']) test(`an avatar save never reaches another account when the invitation changes ${timing}`,async({page})=>{
+// another tab changes it under the first tab, at any moment.
+const SWITCHED='This browser is now using a different invitation. Reload this page before changing the avatar.';
+for(const timing of ['before the world welcomed this tab','between a failed profile read and its retry','while the profile was being read','after the menu loaded','while the save was in flight']) test(`an avatar never reaches another account when the invitation changes ${timing}`,async({context,page})=>{
   const server=await startTwo();
   const of=async k=>(await (await fetch(server.url+'/profile',{headers:{'X-Beta-Key':k}})).json()).profile;
-  const switchInvite=()=>page.evaluate(k=>localStorage.setItem('nw_beta_key',k),otherKey);
+  const save=(k,bio)=>fetch(server.url+'/profile/save',{method:'POST',headers:{'X-Beta-Key':k,'Content-Type':'application/json'},body:JSON.stringify({bio,avatar:'lantern',published:false,seed:382})});
   try{
     for(const k of [key,otherKey])await acknowledgeCurrentStudy(server.url,k);
-    await fetch(server.url+'/profile/save',{method:'POST',headers:{'X-Beta-Key':key,'Content-Type':'application/json'},body:JSON.stringify({bio:'Ada bio',avatar:'lantern',published:false,seed:382})});
-    await fetch(server.url+'/profile/save',{method:'POST',headers:{'X-Beta-Key':otherKey,'Content-Type':'application/json'},body:JSON.stringify({bio:'Bea bio',avatar:'lantern',published:false,seed:382})});
-    let releaseRead=null,releaseSave=null;
+    await save(key,'Ada bio');await save(otherKey,'Bea bio');
+    // The second tab: the same browser, so the same stored invitation.
+    const second=await context.newPage();
+    await second.goto(server.url+'/guide');
+    const switchInvite=()=>second.evaluate(k=>localStorage.setItem('nw_beta_key',k),otherKey);
+    let releaseWelcome=null,releaseRead=null,releaseSave=null,reads=0;
+    const asked=[];page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/profile'))asked.push(r.headers()['x-beta-key']);});
+    if(timing==='before the world welcomed this tab')await page.routeWebSocket(/\/ws\?/,socket=>{
+      const peer=socket.connectToServer();const held=[];let open=false;
+      releaseWelcome=()=>{open=true;for(const m of held)socket.send(m);};
+      peer.onMessage(m=>{if(open)socket.send(m);else held.push(m);});
+      socket.onMessage(m=>peer.send(m));
+    });
+    if(timing==='between a failed profile read and its retry')await page.route('**/profile?*',r=>++reads===1 ? r.fulfill({status:503,contentType:'application/json',body:'{"error":"busy"}'}) : r.continue());
     if(timing==='while the profile was being read')await page.route('**/profile?*',async r=>{await new Promise(done=>{releaseRead=done;});await r.continue();});
     if(timing==='while the save was in flight')await page.route('**/profile/avatar',async r=>{await new Promise(done=>{releaseSave=done;});await r.continue();});
     await page.addInitScript(({key,node})=>{
@@ -190,27 +214,49 @@ for(const timing of ['after the menu loaded','while the profile was being read',
     },{key,node:region});
     await page.goto(server.url+'/app');
     await expect(page.locator('#node-name')).toBeVisible();
+    const account=page.locator('#btn-account');
+    if(timing==='before the world welcomed this tab'){
+      await expect.poll(()=>!!releaseWelcome).toBe(true);
+      await switchInvite();releaseWelcome();
+      await expect(page.getByText('● Connected to the shared world')).toBeVisible();
+    }
+    if(timing==='between a failed profile read and its retry'){
+      await expect.poll(()=>reads).toBe(1);
+      await switchInvite();
+    }
     if(timing==='while the profile was being read'){
       await expect.poll(()=>!!releaseRead).toBe(true);
       await switchInvite();releaseRead();
     }
-    await expect(page.locator('#btn-account')).toHaveText('🏮');
+    const late=['after the menu loaded','while the save was in flight'].includes(timing);
+    if(late)await expect(account).toHaveText('🏮');
     if(timing==='after the menu loaded')await switchInvite();
     const menu=await openAccount(page);
     await expect(menu.locator('.account-who')).toContainText('Ada');
-    await menu.getByRole('menuitemradio',{name:'River',exact:true}).click();
-    if(timing==='while the save was in flight'){
-      // The save was already on its way under Ada's invitation: it lands on Ada.
-      await expect.poll(()=>!!releaseSave).toBe(true);
-      await switchInvite();releaseSave();
-      await expect(menu.getByRole('status')).toHaveText('Avatar saved.');
-      expect(await of(key)).toMatchObject({name:'Ada',avatar:'river',bio:'Ada bio'});
-    }else{
-      await expect(menu.getByRole('status')).toHaveText('This browser is now using a different invitation. Reload this page before changing the avatar.');
-      await expect(page.locator('#btn-account')).toHaveText('🏮');
+    if(!late){
+      // Nothing of the other account is read or shown, and there is no avatar to choose.
+      await expect(menu.getByRole('status')).toHaveText(SWITCHED);
+      await expect(menu.getByRole('menuitemradio')).toHaveCount(0);
+      await expect(menu.getByRole('menuitem',{name:/could not be loaded/})).toHaveCount(0);
+      await expect(account).toHaveText('A');
       expect(await of(key)).toMatchObject({name:'Ada',avatar:'lantern',bio:'Ada bio'});
+    }else{
+      await menu.getByRole('menuitemradio',{name:'River',exact:true}).click();
+      if(timing==='while the save was in flight'){
+        // The save was already on its way under Ada's invitation: it lands on Ada.
+        await expect.poll(()=>!!releaseSave).toBe(true);
+        await switchInvite();releaseSave();
+        await expect(menu.getByRole('status')).toHaveText('Avatar saved.');
+        expect(await of(key)).toMatchObject({name:'Ada',avatar:'river',bio:'Ada bio'});
+      }else{
+        await expect(menu.getByRole('status')).toHaveText(SWITCHED);
+        await expect(account).toHaveText('🏮');
+        expect(await of(key)).toMatchObject({name:'Ada',avatar:'lantern',bio:'Ada bio'});
+      }
     }
     expect(await of(otherKey)).toMatchObject({name:'Bea',avatar:'lantern',bio:'Bea bio'});
+    // This tab never asked for a profile under the other invitation.
+    expect(asked.filter(k=>k!==key)).toEqual([]);
   }finally{await server.close();}
 });
 
