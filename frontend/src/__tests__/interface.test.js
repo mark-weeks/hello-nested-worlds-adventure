@@ -43,5 +43,9 @@ describe("the line under Conditions", () => {
     const thing = { level: "Object", properties: { material: "stone", air: "warm" }, senses: { material: "stone", atmosphere: "heat" } };
     expect(cue(thing)).toBe("stone · heat atmosphere");
     expect(cue({ level: "Room", properties: { air: "dry" }, senses: { material: "mineral", atmosphere: "still" } })).toBe("still atmosphere");
+    // A planet's air is its sky (review of #225: the line had gone empty on every planet).
+    expect(cue({ level: "Planet", properties: { sky: "amber haze" }, senses: { material: "mineral", atmosphere: "still" } })).toBe("still atmosphere");
+    // What the senses read out of geometry, biome or aspect is not a fallback.
+    expect(cue({ level: "Planet", properties: { biome: "basalt desert" }, senses: { material: "stone", atmosphere: "dust" } })).toBe("stone · dust atmosphere");
   });
 });

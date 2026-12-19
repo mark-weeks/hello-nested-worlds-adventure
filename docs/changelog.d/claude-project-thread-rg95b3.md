@@ -89,6 +89,13 @@ Section: Fixed
   History waits for entry. A recipient chosen by hand after a traveler's Speak
   shortcut is kept across tabs. Stellar density had read "on a scale of 50 to
   500" for 525.
+  A second review (Claude) added two: the cue line had gone empty on every
+  planet, whose air is its `sky` (74 planets on seed 382, by the reviewer's
+  count), so the line now also shows `sky` and whatever the senses read out of
+  geometry, biome or aspect; and a hop row from 4 to 7 July 2026 that carries
+  only `_origin` still read as a solve made here, so `_SOLVED_HERE` excludes
+  it. Ripple rows from before 4 July carry no mark and cannot be told apart;
+  the staging twin was first deployed on 13 December 2026, so it holds none.
   **Verified:** `./scripts/check.sh` with `ENFOLDED_E2E=1` on the merge of main
   at `b1bfba0`: Ruff clean, 4,796 Python passed and 4 skipped, 428 Vitest,
   bundle fresh, installed-wheel smoke passed, Playwright 198 passed and 9
@@ -101,7 +108,10 @@ Section: Fixed
   fixes: Ruff clean, 308 Python in the eleven affected suites, 431 Vitest,
   bundle rebuilt, and 48 of 48 Playwright in `delivery`, `history`,
   `reporting`, `round4-playtest`, `round5-playtest`, `map-seal` and `wayback`.
-  The full suite was not repeated after either correction.
+  After the second review's fixes: Ruff clean, 16 round 5 tests and 179
+  Python in five neighbouring suites, 431 Vitest, bundle rebuilt, Playwright
+  24 of 24 in `round5-playtest`, `ux`, `map-seal` and `smoke`, 8 of 8 in
+  `expressive`. The full suite was not repeated after these corrections.
   **Irreversibility check:** none — no migration, no golden re-pin, no generator
   or era-bank change, no new `world_mutations` write path (three reads narrowed,
   one read added). `compute_event_effects` adds `disturbed: False` to the delta

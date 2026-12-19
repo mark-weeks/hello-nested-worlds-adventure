@@ -77,6 +77,19 @@ class TestSealLabelFollowsTheGate:
         assert seal_check(seed, room) is not None
         assert _served(seed, room) is True
 
+    def test_an_early_hop_row_that_names_only_its_origin_is_not_a_solve_here(self):
+        # Hop rows from the first days of staged delivery carry `_origin` and
+        # neither a hop number, a delivery nor a strength (review of #225).
+        seed = 5108
+        region, room = _region_with_locked_room(seed)
+        persistence.record_mutation(
+            seed, room.name, "PUZZLE_SOLVED", "Ada",
+            {"puzzle": build_puzzle(room, 0).name, "contributors": ["Ada"],
+             "_origin": region.name})
+        assert seal_check(seed, room) is not None
+        assert _served(seed, room) is True
+        assert persistence.solved_here_since_rearm(seed, room.name) is False
+
     def test_ripples_do_not_renew_a_puzzle_nobody_solved(self):
         seed = 5103
         region, room = _region_with_locked_room(seed)

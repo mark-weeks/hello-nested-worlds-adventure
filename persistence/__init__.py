@@ -689,10 +689,13 @@ def pending_causal_hops(world_seed: int | None = None) -> int:
 # ripple is chronicled at the node it reaches under the same event type, with
 # the origin's payload, so a neighbour's solve must not read as this node's:
 # hop rows carry the queue delivery that fired them and arrive below the
-# origin strength. Rows written before strengths were kept have none.
+# origin strength. Rows written before strengths were kept have none, and
+# hop rows from the first days of staged delivery (4 to 7 July 2026) carry
+# only the origin's name.
 _SOLVED_HERE = ("mutation_type = 'PUZZLE_SOLVED'"
                 " AND json_extract(data, '$.delivery') IS NULL"
                 " AND json_extract(data, '$._hop') IS NULL"
+                " AND json_extract(data, '$._origin') IS NULL"
                 " AND (strength IS NULL OR strength >= 1.0)")
 
 
