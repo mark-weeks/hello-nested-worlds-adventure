@@ -238,6 +238,61 @@ class TestSpeakSystemBlocks:
         assert "gives the name" not in dyn
 
 
+@pytest.mark.parametrize("traveler", [False, True])
+def test_density_is_explained_as_a_measurement_to_each_voice(captured_speak_call, traveler):
+    node = SpatialNode("Test field", "Galaxy", properties={"shape": "elliptical"})
+    for density in (None, 155, 162):
+        if density is not None:
+            node.properties["star_density"] = density
+        question = "What do you notice first?"
+        if traveler:
+            consciousness.voice_agent(types.SimpleNamespace(name="scholar"), "Halden", node, question)
+        else:
+            consciousness.speak(node, question)
+        context = captured_speak_call["system"][1]["text"]
+        assert "shape=elliptical" in context
+        if density is None:
+            assert "stellar density" not in context
+        else:
+            assert f"stellar density reading {density}" in context
+            assert "total star count is unknown" in context
+            assert f"{density} stars" not in context
+            assert "star_density=" not in context
+
+
+def test_open_questions_distinguish_local_details_from_the_regions_score(captured_speak_call):
+    node = SpatialNode("Test pass", "Region", properties={"weather": "crosswinds"})
+    question = "What is it like here?"
+    for speaker in (None, "Tessera", "Bellhollow"):
+        if speaker:
+            consciousness.voice_agent(types.SimpleNamespace(name="tender"), speaker, node, question)
+        else:
+            consciousness.speak(node, question)
+        bible, context = (block["text"] for block in captured_speak_call["system"])
+        assert "weather=crosswinds" in context
+        assert "flute" in context  # still known when asked about the music
+        assert "Name the instrument only when asked about sound or music" in bible
+        if speaker:
+            assert consciousness.CAST_VOICES[speaker] in context
+        else:
+            assert consciousness.place_temperament(node.name)[1] in context
+
+
+def test_rooms_get_their_own_cadence_and_senses_without_a_stock_memory(captured_speak_call):
+    rooms = [
+        SpatialNode("Quiet Hall", "Room", properties={"air": "dry and papery", "ceiling_m": 12}),
+        SpatialNode("Amber Vault", "Room", properties={"air": "cool and mineral", "ceiling_m": 3}),
+    ]
+    for room, other in (rooms, rooms[::-1]):
+        consciousness.speak(room, "What is this place like?")
+        bible, context = (block["text"] for block in captured_speak_call["system"])
+        assert "remember footsteps" not in bible
+        assert room.properties["air"] in context
+        assert other.properties["air"] not in context
+        assert consciousness.place_temperament(room.name)[1] in context
+        assert consciousness.place_temperament(other.name)[1] not in context
+
+
 class TestVoiceAgentSurroundings:
     """voice_agent must carry the node's real state into the prompt: the
     agent bible instructs danger-avoidance and scale-appropriate observation,

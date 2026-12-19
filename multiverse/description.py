@@ -35,8 +35,9 @@ def describe_place(level, properties, resonance):
         if number('dark_matter_ratio') is not None:
             current.append(f"dark matter holds {number('dark_matter_ratio') * 100:g}% of its balance")
     elif level == 'Galaxy':
-        if text('shape'):
-            current.append(f"the stars hold a {text('shape')} form")
+        if shape := text('shape'):
+            article = 'an' if shape[0].lower() in 'aeiou' else 'a'
+            current.append(f"the stars hold {article} {shape} form")
         if text('dust'):
             current.append(f"{text('dust')} dust lies between them")
         if number('star_density') is not None:

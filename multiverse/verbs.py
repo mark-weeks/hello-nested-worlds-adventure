@@ -124,9 +124,11 @@ def _kindle(node: "SpatialNode", token: str):
         changed["kindled"] = True
     if not changed:
         return None, "The galaxy is already burning as bright as it can."
+    if "star_density" not in changed:
+        return changed, "Kindling takes hold here."
     return changed, (
-        f"New stars catch along the dust lanes — {changed.get('star_density', density)} "
-        "points of light where there were fewer."
+        "New stars catch along the dust lanes. "
+        f"Stellar density rises to {changed['star_density']}."
     )
 
 

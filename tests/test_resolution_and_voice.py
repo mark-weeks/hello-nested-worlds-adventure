@@ -112,6 +112,18 @@ class TestSpeakResolution:
         assert data["response"] == consciousness.LEVEL_FALLBACKS["Multiverse"]
         assert "Service unavailable" not in data["response"]
 
+    def test_quiet_room_does_not_claim_to_remember_footsteps(self, srv, monkeypatch):
+        monkeypatch.setattr(consciousness.runtime, "configured", lambda *args, **kwargs: False)
+        room = generate_node_hierarchy(seed=42, max_depth=7)
+        while room.level != "Room":
+            room = room.children[0]
+        data, status = _post(f"{srv}/speak", {
+            "node_name": room.name, "message": "What is it like here?", "seed": 42,
+        })
+        assert status == 200
+        assert data == {"response": consciousness.fallback_voice(room), "ai": False}
+        assert "footstep" not in data["response"].lower()
+
     def test_speak_persists_both_sides_and_builds_transcript(self, srv, monkeypatch):
         real = generate_node_hierarchy(seed=42, max_depth=1)
         seen = {}
