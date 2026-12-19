@@ -78,12 +78,27 @@ class TestComposeExchange:
                 assert not re.search(r"\.\.|[.?!] [a-z]|\bnode\b", entry["line"])
         assert node.properties["aspect"] == clause + "."
 
-    @pytest.mark.parametrize("count,expected", [
-        (1, "One inscription marks the walls."), (3, "3 inscriptions mark the walls."),
+    @pytest.mark.parametrize("props,ripple,expected", [
+        ({"danger_level": 8}, 0, "The danger here reads 8 of 10."),
+        ({"condition": "damaged"}, 0, "The material is damaged."),
+        ({"stability": "fraying"}, 0, "The weave is fraying."),
+        ({"stabilized": True}, 0, "Someone stabilized this place, recently."),
+        ({"inscriptions": 1}, 0, "One inscription marks the walls."),
+        ({"inscriptions": 3}, 0, "3 inscriptions mark the walls."),
+        ({}, 0.5, "The causal pressure here hums under everything."),
+        ({"weather": "ground fog"}, 0, "The weather is ground fog."),
+        ({"lighting": "dim"}, 0, "The lighting is dim."),
+        ({"air": "cool and mineral"}, 0, "The air is cool and mineral."),
+        ({"sky": "storm green"}, 0, "The sky is storm green."),
+        ({"glow": "faint violet"}, 0, "The glow is faint violet."),
+        ({"membrane": "glassine"}, 0, "The membrane is glassine."),
+        ({}, 0, "This room is quieter than it should be."),
     ])
-    def test_inscription_detail_agrees_in_number(self, count, expected):
-        node = _node(props={"inscriptions": count})
-        assert expected in compose_exchange(3, node, "A", "tender", "B", "scholar")[0]["line"]
+    def test_observations_without_aspects_form_complete_sentences(self, props, ripple, expected):
+        node = _node(props=props, ripple=ripple)
+        line = compose_exchange(3, node, "A", "tender", "B", "scholar")[0]["line"]
+        assert expected in line
+        assert ".." not in line
 
     def test_shape_speakers_and_stage_direction(self):
         lines = compose_exchange(1, _node(), "A", "wanderer", "B", "destabilizer")
@@ -92,12 +107,6 @@ class TestComposeExchange:
         assert lines[1]["speaker"] == "B" and lines[1]["persona"] == "destabilizer"
         assert lines[2]["speaker"] == ""  # closing stage direction
         assert all(ln["line"] for ln in lines)
-
-    def test_grounded_in_the_nodes_actual_state(self):
-        node = _node(props={"danger_level": 8})
-        lines = compose_exchange(3, node, "A", "tender", "B", "scholar")
-        text = " ".join(ln["line"] for ln in lines)
-        assert "danger here reads 8" in text
 
     def test_unknown_persona_falls_back_to_wanderer_voice(self):
         lines = compose_exchange(5, _node(), "A", "glitch", "B", "???")

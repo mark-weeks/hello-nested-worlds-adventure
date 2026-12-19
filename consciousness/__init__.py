@@ -943,8 +943,7 @@ LEVEL_FALLBACKS: dict[str, str] = {
         "from the terrain does not speak."
     ),
     "Room": (
-        "Dust settles where a voice should be. The room remembers "
-        "footsteps, but it will not speak of them now."
+        "The room holds its breath. Dust settles where a voice should be."
     ),
     "Object": (
         "It sits inert under your attention — material, mute. Whatever it "
