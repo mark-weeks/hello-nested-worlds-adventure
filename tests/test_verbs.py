@@ -14,6 +14,7 @@ import urllib.request
 
 import pytest
 
+import consciousness
 import persistence
 from tests.study_fixture import acknowledge_current_study
 from multiverse.generator import LEVELS, generate_node_hierarchy
@@ -136,6 +137,14 @@ class TestVerbEffects:
             changed, _ = apply_verb(node, VERBS_BY_NAME[verb])
             assert changed[key] == expected, f"{verb} on {level}"
 
+    @pytest.mark.parametrize("props", [{"star_density": 999}, {}])
+    def test_kindle_mark_alone_never_claims_a_density_change(self, props):
+        node = _node("Galaxy", props)
+        changed, flavor = apply_verb(node, VERBS_BY_NAME["kindle"])
+        assert changed == {"kindled": True}
+        assert flavor == "Kindling takes hold here."
+        assert apply_verb(node, VERBS_BY_NAME["kindle"])[0] is None
+
     def test_every_verb_mutates_a_canonical_node(self):
         # Against real generated nodes (not synthetic props), every level's
         # verb finds something to do on first use — at minimum its flag.
@@ -201,6 +210,27 @@ class TestActEndpoint:
 
         # The outward cascade is on the queue, not already everywhere.
         assert persistence.pending_causal_hops(42) >= 2
+
+    def test_instant_kindle_reports_density_and_voices_receive_the_action(self, srv):
+        root = generate_node_hierarchy(seed=42, max_depth=3)
+        galaxy = root.children[0].children[0]
+        persistence.record_substance_change(
+            42, galaxy.name, "TEST_CHANGE", None, {}, {"star_density": 155})
+        result = self._post(srv, "/act", {
+            "seed": 42, "depth": 3, "node_name": galaxy.name, "player_name": "Ada",
+        })
+        assert result["changed"] == {"star_density": 162, "kindled": True}
+        assert "Stellar density rises to 162." in result["flavor"]
+        assert "points of light" not in result["flavor"]
+
+        # Both voices see the narrated SCALE_ACT, not the receipt's flavor.
+        history = consciousness.history_for_voice(42, galaxy.name)
+        action = next(row for row in history if row["id"] == result["event_id"])
+        assert action["type"] == "SCALE_ACT"
+        assert "flavor" not in action["data"]
+        memory = consciousness._history_block(history)
+        assert "Ada chose to kindle" in memory
+        assert result["flavor"] not in memory
 
     def test_rejected_horizon_act_does_not_rebuild(self, srv, monkeypatch):
         # A wrong verb and an uninvited request_id return before the ring.
