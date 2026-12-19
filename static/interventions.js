@@ -215,14 +215,19 @@ class InterventionComposer extends HTMLElement {
       // attempt made at this place is still theirs to wait for: say what it is
       // and when it is due. One made elsewhere is listed below, not announced here.
       const waiting=!this.busy && !this.pending && this.data?.recent?.find(r=>r.mine && r.pending && r.origin===this.ctx?.node?.name);
-      if(waiting) { this.waited=waiting.id; return `Your attempt (${waiting.summary}) is accepted. Consequences are pending${InterventionComposer.due(waiting.lands_in)}.`; }
+      if(waiting) {
+        this.waited=waiting.id;
+        return `Your attempt (${waiting.summary}) is accepted. ${InterventionComposer.progress(waiting)}`;
+      }
       // The attempt this line was waiting for has landed: say so, rather than going blank.
       const landed=!this.busy && !this.pending && this.waited && this.data?.recent?.find(r=>r.id===this.waited && !r.pending);
       return landed ? `Your attempt (${landed.summary}) has settled. All its consequences have landed.` : '';
     }
     if(!mine || !tail.test(this.message)) return this.message;
-    // "Settles" is about this place; the travelling part is said to be elsewhere.
-    return this.message.replace(tail,(_all,words)=>mine.pending ? `${words.startsWith('Its') ? 'Beyond this place, its consequences are still travelling' : words}${InterventionComposer.due(mine.lands_in)}.` : words.startsWith('Its') ? 'All its consequences have settled.' : 'Consequences have settled.');
+    return this.message.replace(tail,(_all,words)=>{
+      if(mine.pending) return InterventionComposer.progress(mine, words.startsWith('Its') ? 'Beyond this place, its consequences are still travelling' : words);
+      return words.startsWith('Its') ? 'All its consequences have settled.' : 'Consequences have settled.';
+    });
   }
   // A recovery copy written within the last ten minutes belongs to the visit
   // a reload just interrupted. An older one, or one with no time, may be from
@@ -231,14 +236,24 @@ class InterventionComposer extends HTMLElement {
   // player only looked away from Act and came back.
   static keptHere = new Set();
   static fresh(at) { const age=Date.now()-at; return typeof at === 'number' && age >= 0 && age < 600000; }
-  // When a queued consequence is due, in words a waiting player can plan around.
+  // Each observed result can start a fresh wait. Name only a place already
+  // reached, and bind the new estimate to the next consequence, not the
+  // whole attempt. Older plans can queue several at once with a single ETA
+  // for the last of them, so don't present that time as the next arrival.
+  static progress(record, initial='Consequences are pending') {
+    const last=record.arrivals?.at(-1);
+    const due=InterventionComposer.due(record.lands_in);
+    if(!last) return initial + (due ? ', '+due : '') + '.';
+    const next=record.pending===1 && record.lands_in>0 ? ` The next is ${due}.` : '';
+    return `Last observed at ${display(last.node)}. More consequences are travelling.${next}`;
+  }
+  // Zero means due, not proof that a delivery or retry has succeeded.
   static due(seconds) {
     if(seconds == null) return '';
-    // Zero is past due: the work is being delivered, or retried, right now.
-    if(seconds <= 0) return ', arriving now';
-    if(seconds < 45) return ', due within a minute';
+    if(seconds <= 0) return 'due now';
+    if(seconds < 45) return 'due within a minute';
     const minutes=Math.max(1,Math.round(seconds/60));
-    return `, due in about ${minutes} minute${minutes===1?'':'s'}`;
+    return `due in about ${minutes} minute${minutes===1?'':'s'}`;
   }
   // Pending work is shown in full. Settled work folds to one line, and only
   // the newest few records show until the player asks for the rest.
@@ -247,13 +262,13 @@ class InterventionComposer extends HTMLElement {
     const title=`${r.performer} · ${r.summary}${r.by_intention ? ' · from an intention' : ''}`;
     const arrivals=parent=>{ for(const a of r.arrivals || []) { const b=el('button',`Observed · ${display(a.node)}`); b.setAttribute('data-focus-key',`observed:${a.event_id}`); b.onclick=()=>this.jumpToObserved(a.node,this.data?.addresses?.[a.node]); parent.append(b,el('p',a.flavor || 'A consequence was observed.')); } };
     if(r.pending) {
-      const item=el('article'); item.append(el('strong',title),el('p',`${display(r.origin)} · Attempt accepted. ${(r.arrivals || []).length ? 'More consequences are travelling' : 'Consequences pending'}${InterventionComposer.due(r.lands_in)}.`));
+      const item=el('article'); item.append(el('strong',title),el('p',`${display(r.origin)} · Attempt accepted. ${InterventionComposer.progress(r,'Consequences pending')}`));
       arrivals(item); return item;
     }
     this.openRecent ||= new Set();
     const item=el('details',null,{open:this.openRecent.has(r.id),className:'settled'});
     item.ontoggle=()=>{ if(item.open) this.openRecent.add(r.id); else this.openRecent.delete(r.id); };
-    const summary=el('summary',`${title} · Settled`); summary.setAttribute('data-focus-key',`settled:${r.id}`);
+    const summary=el('summary',`${title} · ${display(r.origin)} · Settled`); summary.setAttribute('data-focus-key',`settled:${r.id}`);
     item.append(summary,el('p',`${display(r.origin)} · Attempt accepted. All consequences settled.`));
     arrivals(item); return item;
   }

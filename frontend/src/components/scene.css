@@ -42,3 +42,4 @@
  .scene-art { height:38svh; min-height:14rem;max-height:30rem; }
  .world-panel { border-left:0;padding:24px 20px; }
 }
+.traveler-more .traveler-help { flex-basis:100%;font-size:.875rem;overflow-wrap:anywhere; }

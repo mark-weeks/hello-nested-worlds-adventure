@@ -250,8 +250,11 @@ test('Public shell, loading, network failure and keyboard retry', async ({page})
     await page.route('**/ideas/search',async route => { await gate; await route.abort(); });
     await page.reload();
     await expect(page.locator('#message')).toContainText('Loading ideas');
+    // A pending read and a broken connection say nothing about eligibility.
+    await expect(page.locator('#notice')).toBeHidden();
     await capture(page,'board-loading'); release();
     await expect(page.locator('#message')).toContainText('connection did not finish');
+    await expect(page.locator('#notice')).toBeHidden();
     await capture(page,'board-load-failure');
     await page.unroute('**/ideas/search');
     await page.locator('#retry').focus(); await page.keyboard.press('Enter');

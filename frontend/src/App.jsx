@@ -125,6 +125,10 @@ export default function App() {
   // unmounts the panel. Each choice is a new request, so choosing the same
   // traveler twice opens Speak again.
   const [speakTo, setSpeakTo] = useState(null);
+  // A journey can replace the entire panel while a deeper place loads.
+  // Keep only unsent Speak text here, in memory for the current viewer.
+  const [speakLine, setSpeakLine] = useState("");
+  const [speakSession, setSpeakSession] = useState(0);
   // Travelers seen walking stay addressable after their walk ends.
   const [met, setMet] = useState(() => {
     try { const saved = JSON.parse(localStorage.getItem("nw_met_travelers")); return Array.isArray(saved) ? saved.filter(m => typeof m?.name === "string").slice(0, 8) : []; }
@@ -460,6 +464,15 @@ export default function App() {
       setTransients(effects => globalThis.EnfoldedClient.liveEventsAfterWelcome(effects, previousViewer, viewer));
       liveViewerId.current = viewer;
       mySessionId.current = msg.session_id;
+      if (previousViewer && previousViewer !== viewer) {
+        // A second welcome may arrive before the restore effect runs.
+        savedChat.current.confirmed = "";
+        chatDraft.clear();
+        chatRestore.clear();
+        setSpeakLine("");
+        setSpeakTo(null);
+        setSpeakSession(session => session + 1);
+      }
       setParticipantId(viewer);
       reporting.setViewer(viewer);
       reporting.load();
@@ -556,7 +569,7 @@ export default function App() {
       pushEvent({ type: "puzzle",
                   text: msg.entangled_with
                     ? `⇄ ${displayName(msg.node)} resolves — entangled with ${displayName(msg.entangled_with)}`
-                    : `Puzzle solved: ${msg.puzzle} @ ${displayName(msg.node)}${by}` });
+                    : `Puzzle solved: ${msg.puzzle} at ${displayName(msg.node)}${by}` });
       // Only the gate says a seal opened: an agent's or an entangled
       // resolution opens no door, so the served state is read again.
       if (msg.node !== currentNodeName) refreshCurrentNode(msg.node);
@@ -610,7 +623,7 @@ export default function App() {
     },
     onAgentEncounter: (msg) => {
       if ((msg.participant_ids || []).some(id => blockIds.current.has(id))) return;
-      pushEvent({ type: "system", liveParticipants: msg.participant_ids, text: `⚡ ${msg.agent1} meets ${msg.agent2} @ ${displayName(msg.node)}` });
+      pushEvent({ type: "system", liveParticipants: msg.participant_ids, text: `⚡ ${msg.agent1} meets ${msg.agent2} at ${displayName(msg.node)}` });
       if (msg.node === currentNodeName) {
         pushTransient({ kind: "encounter",
                         agent1: msg.agent1, agent2: msg.agent2,
@@ -996,6 +1009,7 @@ export default function App() {
       <a className="skip-link" href="#interactions">Skip to interactions</a>
       <SceneView
         world={worldRootRef.current}
+        outside={sealNotice?.room === currentNode.name && !sealNotice.opened}
         node={currentNode}
         transients={transients}
         parent={nodeStack.at(-2)}
@@ -1032,6 +1046,7 @@ export default function App() {
         onWaybackListen={previewWaybackSound}
         sealed={sealNotice?.room === currentNode.name ? sealNotice : null}
         answered={answered.node === currentNode.name ? answered.count : 0}
+        speakDraft={{message: speakLine, setMessage: setSpeakLine, session: speakSession}}
         speakTo={speakTo?.node === currentNode.name ? speakTo : null}
         onSpeakWith={speakWith}
         met={blocksKnown ? met.filter(m => !agents[m.name] && !blocks.some(b => b.name === m.name)) : []}

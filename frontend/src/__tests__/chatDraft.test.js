@@ -144,6 +144,21 @@ describe("a line that comes back while the /app input is unmounted", () => {
     return input;
   }
 
+  it("drops held text and stale replies when another viewer takes over", () => {
+    const draft = createChatDraft();
+    const restore = createChatRestore();
+    const first = draft.sent("previous viewer's held line");
+    restore.deliver(draft.declined({ref: first}));
+    const previous = draft.sent("another line awaiting a verdict");
+
+    draft.clear();
+    restore.clear();
+    expect(mountedInput(restore).value).toBe("");
+    const next = draft.sent("new viewer's own line");
+    expect(draft.declined({ref: previous})).toBeNull();
+    expect(draft.declined({ref: next})).toBe("new viewer's own line");
+  });
+
   it("fills the input at once while it is mounted", () => {
     const restore = createChatRestore();
     const input = mountedInput(restore);

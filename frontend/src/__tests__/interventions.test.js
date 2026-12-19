@@ -51,20 +51,67 @@ describe("recent actions", () => {
     expect(soon.tag).toBe("article");
   });
 
-  it("says a past-due consequence is arriving, and that more are travelling once one has been observed", () => {
+  it("distinguishes due work from observed outcomes and gives the next estimate", () => {
     const [due, partly] = listed([record("a", { pending: 1, lands_in: 0 }),
       record("b", { pending: 1, lands_in: 120, arrivals: [{ node: "Fen-113", event_id: 7, flavor: "The reeds lean." }] })]);
-    expect(text(due)).toContain("Consequences pending, arriving now.");
-    expect(text(partly)).toContain("More consequences are travelling, due in about 2 minutes.");
+    expect(text(due)).toContain("Consequences pending, due now.");
+    expect(text(partly)).toContain("Last observed at Fen-113. More consequences are travelling. The next is due in about 2 minutes.");
     expect(text(partly)).not.toContain("Consequences pending");
+  });
+
+  it.each(["receipt", "reload"])("tracks observed places instead of restarting one countdown after a %s", mode => {
+    const c = new Composer();
+    c.ctx = { node: { name: "Mire" } };
+    c.message = mode === "receipt" ? "Ada attempts Kindle. Consequences are pending." : "";
+    c.own = mode === "receipt" ? "a" : null;
+    const wait = (lands_in, places) => {
+      const recent = [record("a", { origin: "Mire", mine: true, summary: "Kindle", pending: 1, lands_in,
+        arrivals: places.map((node, i) => ({ node, event_id: 10 + i })) })];
+      c.data = { recent };
+      return [c.statusText(), text(listed(recent)[0])];
+    };
+    for (const line of wait(0, [])) {
+      expect(line).toContain("due now.");
+      expect(line).not.toContain("observed");
+    }
+    for (const line of wait(12, ["Mire"])) {
+      expect(line).toContain("Last observed at Mire. More consequences are travelling. The next is due within a minute.");
+      expect(line).not.toContain("Vale");
+    }
+    for (const line of wait(0, ["Mire"])) {
+      expect(line).toContain("Last observed at Mire. More consequences are travelling.");
+      expect(line).not.toMatch(/arriving now|due now|settled/i);
+    }
+    for (const line of wait(12, ["Mire", "Vale"])) {
+      expect(line).toContain("Last observed at Vale. More consequences are travelling. The next is due within a minute.");
+    }
+    c.data = { recent: [record("a", { origin: "Mire", mine: true, summary: "Kindle" })] };
+    expect(c.statusText()).toContain("settled");
+    expect(c.statusText()).not.toMatch(/pending|due|travelling/);
+  });
+
+  it("does not promise a next arrival time from a legacy plan's last due time", () => {
+    const [older] = listed([record("a", { pending: 2, lands_in: 120, arrivals: [{ node: "Fen", event_id: 7 }] })]);
+    expect(text(older)).toContain("Last observed at Fen. More consequences are travelling.");
+    expect(text(older)).not.toContain("The next");
   });
 
   it("marks an attempt that was written as an intention, for its author and for others", () => {
     const [mine, theirs, pressed] = listed([record("a", { by_intention: true }),
       record("b", { performer: "Bea", by_intention: true }), record("c")]);
-    expect(mine.children[0].textContent).toBe("Ada · act a · from an intention · Settled");
-    expect(theirs.children[0].textContent).toBe("Bea · act b · from an intention · Settled");
-    expect(pressed.children[0].textContent).toBe("Ada · act c · Settled");
+    expect(mine.children[0].textContent).toBe("Ada · act a · from an intention · Mire-112 · Settled");
+    expect(theirs.children[0].textContent).toBe("Bea · act b · from an intention · Mire-112 · Settled");
+    expect(pressed.children[0].textContent).toBe("Ada · act c · Mire-112 · Settled");
+  });
+
+  it("distinguishes otherwise identical intentions before opening either row", () => {
+    const places = ["Reed Chamber", "Sunlit Stair"];
+    const rows = listed(places.map((origin, i) => record(String(i), { origin, summary: "Shade", by_intention: true })));
+    expect(rows.map(r => r.children[0].textContent)).toEqual([
+      "Ada · Shade · from an intention · Reed Chamber · Settled",
+      "Ada · Shade · from an intention · Sunlit Stair · Settled",
+    ]);
+    expect(rows.every(r => !r.open)).toBe(true);
   });
 
   it("tells a returning player what they are still waiting for", () => {
@@ -99,7 +146,7 @@ describe("recent actions", () => {
     const [item] = listed([record("a", { arrivals: [{ node: "Fen-113", event_id: 7, flavor: "The reeds lean." }] })]);
     expect(item.tag).toBe("details");
     expect(item.open).toBe(false);
-    expect(item.children[0].textContent).toBe("Ada · act a · Settled");
+    expect(item.children[0].textContent).toBe("Ada · act a · Mire-112 · Settled");
     expect(text(item)).toContain("All consequences settled.");
     expect(text(item)).toContain("The reeds lean.");
   });
@@ -109,7 +156,7 @@ describe("recent actions", () => {
     expect(shown).toHaveLength(4);
     const older = shown[3];
     expect(older.children[0].textContent).toBe("Show 2 older");
-    expect(older.children.slice(1).map(n => n.children[0].textContent)).toEqual(["Ada · act d · Settled", "Ada · act e · Settled"]);
+    expect(older.children.slice(1).map(n => n.children[0].textContent)).toEqual(["Ada · act d · Mire-112 · Settled", "Ada · act e · Mire-112 · Settled"]);
   });
 
   it("keeps a short list whole", () => {

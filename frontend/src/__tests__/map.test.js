@@ -99,13 +99,15 @@ describe("seeing the whole world at once", () => {
       for (const [width, height] of [[1440, 700], [1024, 560], [390, 600]]) {
         const view = fitView(map.box, width, height);
         expect(view.q).toBeLessThanOrEqual(1);
-        for (const node of map.nodes) {
-          const [x, y] = screen(node, view);
-          expect(x).toBeGreaterThanOrEqual(0); expect(x).toBeLessThanOrEqual(width);
-          expect(y).toBeGreaterThanOrEqual(0); expect(y).toBeLessThanOrEqual(height);
-        }
+        // Check every point through its extrema, avoiding thousands of
+        // separate matcher calls for the same four frame boundaries.
+        const points = map.nodes.map(node => screen(node, view));
+        const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
+        expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
+        expect(Math.max(...xs)).toBeLessThanOrEqual(width);
+        expect(Math.min(...ys)).toBeGreaterThanOrEqual(0);
+        expect(Math.max(...ys)).toBeLessThanOrEqual(height);
         // The tree uses the frame: its full width, and most of its height.
-        const ys = map.nodes.map(node => screen(node, view)[1]);
         expect(map.box.width * view.k).toBeCloseTo(width);
         expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(height * 0.8);
       }

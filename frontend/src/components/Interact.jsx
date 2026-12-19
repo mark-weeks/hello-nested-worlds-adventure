@@ -3,6 +3,7 @@ import "../../../static/intents.js";
 import "../../../static/clientlogic.js";
 import { betaKey, withKey } from "../auth.js";
 import Interventions from "./Interventions.jsx";
+import { conditionRows } from "../panelRows.js";
 import { displayName } from "../names.js";
 import { speakGroups, speakTargets } from "../speakTargets.js";
 
@@ -15,7 +16,7 @@ const { hearSpeech } = globalThis.EnfoldedClient;
 // (/puzzle + /puzzle/attempt). Kept in its own component so TextPanel stays
 // small; mirrors the request shapes the D3 explorer already uses.
 
-export default function Interact({ node, seed, depth, playerName, onSolved, onNodeChanged, onJump, onEnsurePosition, sealed = null, answered = 0, speakTo = null, agentsHere = [], met = [] }) {
+export default function Interact({ node, seed, depth, playerName, onSolved, onNodeChanged, onJump, onEnsurePosition, sealed = null, answered = 0, speakDraft, speakTo = null, agentsHere = [], met = [] }) {
   const [tab, setTab] = useState("speak");
   // A refused entry is answered where the player is looking: the puzzle that
   // opens the seal comes forward, under a line that says so.
@@ -54,7 +55,7 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
         )}
       </div>
       {tab === "speak" &&
-        <Speak key={`sp-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} met={met} initialTarget={speakTo?.name} />}
+        <Speak draft={speakDraft} key={`sp-${speakDraft.session}-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} met={met} initialTarget={speakTo?.name} />}
       {tab === "puzzle" &&
         <Puzzle key={`pz-${nodeKey}`} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} answered={answered} />}
       {tab === "act" && verb &&
@@ -80,8 +81,8 @@ function Evidence({ seed, node, epoch }) {
   const place = row => (
     <div key={row.node}>
       <strong>{displayName(row.node)}</strong>
-      {Object.entries(row.properties || {}).filter(([k, v]) => k !== "aspect" && k !== "has_puzzle" && (v === null || typeof v !== "object")).map(([k, v]) =>
-        <div className="prop" key={k}><span>{k.replaceAll("_", " ")}</span><span>{String(v)}</span></div>)}
+      {conditionRows(row, { snapshot: true }).map(([label, value]) =>
+        <div className="prop" key={label}><span>{label}</span><span>{value}</span></div>)}
     </div>
   );
   return (
@@ -99,12 +100,14 @@ function Evidence({ seed, node, epoch }) {
 
 // ── Speak to a place or a traveler (POST /speak, /agent/voice) ─────────────────────────────────────────────
 
-function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarget }) {
-  const [message, setMessage] = useState("");
+function Speak({ draft, node, seed, playerName, agentsHere = [], met = [], initialTarget }) {
+  const {message, setMessage} = draft;
   const [response, setResponse] = useState(null);
   const [said, setSaid] = useState("");
   // The exchange now awaited; a change of addressee ends it.
   const exchange = useRef(null);
+  // A failed reply for the old place must not refill the new recipient’s box.
+  useEffect(() => () => { exchange.current = null; }, []);
   const loading = response?.kind === "loading";
   // Who can be addressed here: the place itself, plus any agents whose
   // traces are in this node's history — the presences you found evidence of.
@@ -177,7 +180,7 @@ function Speak({ node, seed, playerName, agentsHere = [], met = [], initialTarge
     // A line that drew no reply goes back into an empty box, to be sent again.
     // Not after the addressee changed: the line was meant for someone else.
     if (heard.kind !== "reply" && exchange.current === waiting) setMessage(current => current || text);
-  }, [message, node, seed, playerName, loading, target]);
+  }, [message, node, seed, playerName, loading, target, setMessage]);
 
   useEffect(() => {
     if (!picking) setFilterShown(false);
