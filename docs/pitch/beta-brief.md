@@ -85,12 +85,11 @@ gaps closed"). Without a key, it doesn't 503 — it answers with an authored lin
 of silence in its own scale's voice and flags `ai: false` (see skeptic Q6).
 
 **3. Solve a puzzle — and notice you're not solving it alone.** *(keyless)*
-Every node carries a puzzle seeded from its own identity. Some decode an
-inscription or infer a pattern; most now ask you to read the world — a sealed
-door listens for its keeper's weather, a Keeper Witness asks for an enclosing
-place's human-readable name at gentle tiers and composes two or three named
-landmarks at harder tiers, and an Ancestral Compass combines readings from two
-scales you must visit. Arriving at a node joins
+Every node carries a puzzle seeded from its own identity, and it is worked
+out, not looked up: a tumbler code with graded feedback, witnesses of whom
+only some tell the truth, a last-stone game, a letter sum, a carving whose
+method you must infer, or a small board of lamps or turning channels. A sealed
+door asks a tumbler code of its own. Arriving at a node joins
 its **pooled co-op session**: attempts are shared across everyone standing there,
 and one correct answer counts for all (`server/rooms.py`, CHANGELOG "Co-op puzzle
 sessions" / "travelers panel"). Difficulty is a per-node ★ rating spread across
