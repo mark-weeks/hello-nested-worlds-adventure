@@ -7,7 +7,9 @@ Status: checklist "On puzzles" note: "world-reading" no longer describes the puz
   reasoning families replace them** (`puzzles/classics.py`, `puzzles/originals.py`, `puzzles/boards.py`,
   `puzzles/judge.py`, `puzzles/riddles.py`, `puzzles/letter_sums.py`, `puzzles/generators.py`,
   `puzzles/instances.py`, `puzzles/quality.py`, `puzzles/types.py`, `puzzles/data.py`, `puzzles/gates.py`,
-  `server/handlers.py`, `tests/test_puzzle_families.py`, `tests/test_continuity_freeze.py`).
+  `server/handlers.py`, `frontend/src/components/PuzzleBoard.jsx`, `frontend/src/board.js`,
+  `frontend/src/components/Interact.jsx`, `static/participation.js`, `static/guide.html`,
+  `tests/test_puzzle_families.py`, `tests/test_continuity_freeze.py`).
   Owner direction on 19 December after the round 5 test: remove the "navigation" type entirely, the ciphers that
   "simply turn letters of the alphabet forward" are dull, and nobody wants the Ancestral Compass ("read its
   theme; keep that reading's first and last letter"); puzzles should be classics plus clever originals. The owner
@@ -22,8 +24,8 @@ Status: checklist "On puzzles" note: "world-reading" no longer describes the puz
   number patterns, and three boards (lamps, a sliding frame, turning channels) whose answer is a list of moves
   replayed on the public board. Anagrams remain at difficulty 1 and 2 only (81 places, 1.9%); the Causal Augury
   is unchanged. One module, `puzzles/judge.py`, now decides every answer for HTTP, co-op and the terminal.
-  `/puzzle` gains two public fields, `mode` and `board`; a board is playable today through the answer box
-  because the prompt prints it. Seed 382 after: 4,208 puzzles, 19 families, 10 kinds, largest family 9.41%,
+  `/puzzle` gains two public fields, `mode` and `board`; the prompt also prints the board, so a text client
+  can play it. Seed 382 after: 4,208 puzzles, 19 families, 10 kinds, largest family 9.41%,
   decode 6.82%, prompts 99.38% unique, answers 53.30% unique, no retired family, every answer accepted by the
   judge and none leaking into its prompt or hints. Difficulty stays a per-node draw.
   A sealed room now asks a tumbler code of its own instead of its region's weather, which fixes two round 5
@@ -40,16 +42,25 @@ Status: checklist "On puzzles" note: "world-reading" no longer describes the puz
   inside, because a place resolved from storage carries its ancestors but not its children.
   `GENERATOR_VERSION` is not bumped: no bank, breadth or name changed and the node, name and world digests at
   both depths are identical; only the eight puzzle digests moved (both depths, base and renewal epochs 1 and 2).
-  Known gaps, all in the client and waiting for the client bundle held by PR #226: the app has no board
-  screens; the seal notice and the Player's Guide still say a seal's key "is written in" the place above
-  (`frontend/src/components/Interact.jsx`, `frontend/src/seal.js`, `static/participation.js`); and two tests
-  in `frontend/e2e/map-seal.spec.js` open a seal by typing the region's weather and fail against this server.
-  Until that half lands the Browser E2E job is red on those two and the branch should not be deployed.
-  **Verified:** `./scripts/check.sh`: Ruff clean, 4,800 Python passed and 4 skipped, 401 Vitest passed, bundle
-  fresh, installed-wheel smoke passed. Playwright was interrupted by a container restart after 122 passes and
-  three failures: the two `map-seal.spec.js` tests above and `core-loop-keyboard.spec.js:148`, which fails on
-  unchanged main. The six other puzzle-touching specs were then run alone and all 27 tests passed; the rest of
-  the browser suite was not completed locally.
+  The app half followed once the client bundle was free (PRs #226 and #225 merged first). The three boards
+  are drawn and worked in the Puzzle tab (`frontend/src/components/PuzzleBoard.jsx`, `frontend/src/board.js`):
+  every cell is a button that names its state in words, Undo and Start over are free, the status line says
+  when the goal is reached, and what is submitted is the move list the server replays, so the app decides
+  nothing. A board has no typed answer box. The Resonant Word keeps each miss's letter-by-letter answer in
+  view. The seal notice, the feed line and the Player's Guide no longer say a seal's key "is written in" the
+  place above. "Conditions when this question opened" is now offered only for a Causal Augury, the one family
+  that reads the world; on the others it said "this question still uses these conditions", which was untrue.
+  A seal's question is no longer dressed in one of the room's own readings ("The lighting here is dim"),
+  which the threshold view from PR #225 withholds. Surprise: CI showed four `map-seal.spec.js` failures
+  against the server half where the interrupted local run had shown two; all four used one helper that typed
+  the region's weather, and it now deduces the code from the listed tries (`frontend/e2e/tumbler.js`).
+  Not done: the boards' rules are still spelled out in the question text beside the drawn board, and what the
+  Resonant Word answered is not kept across a reload. No human has played the new puzzles.
+  **Verified:** on the merged branch (main `ef934ac`): Ruff clean; 4,819 Python passed and 4 skipped, run in
+  three parts because one run outlives this container; 438 Vitest passed (6 new in `board.test.js`); bundle
+  rebuilt, committed and fresh; installed-wheel smoke passed; Playwright 212 passed and 1 failed, the failure
+  being `core-loop-keyboard.spec.js:148`, which fails in this container on unchanged main and passes in CI.
+  Five new browser tests in `puzzle-boards.spec.js` solve each board and the Resonant Word in the app.
   **Irreversibility check:** golden re-pin, intentional and owner-approved for this change on 2026-12-19 (the
   proposal card stated that picking a build option approves it): the eight puzzle digests in
   `tests/test_continuity_freeze.py` change because new places are born with different questions; world, name,
