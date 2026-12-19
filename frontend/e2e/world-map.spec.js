@@ -47,6 +47,54 @@ for (const width of [1024, 1440]) {
   });
 }
 
+const cardsFit = map => map.locator('.map-viewport').evaluate(view => {
+  const left = view.getBoundingClientRect().left;
+  return view.scrollWidth === view.clientWidth && [...view.querySelectorAll('button')].every(card => {
+    const box = card.getBoundingClientRect();
+    return box.left >= left && box.right <= left + view.clientWidth;
+  });
+});
+
+test('deep card maps keep their linked tree on desktop and follow keyboard browsing', async ({page}) => {
+  const server = await serveUX();
+  try {
+    await page.setViewportSize({width: 1920, height: 1080});
+    await enterUX(page, server, '/', 'Distant Tide Nuclide');
+    const map = page.getByRole('group', {name: 'World map', exact: true});
+    const view = map.locator('.map-viewport');
+    const here = view.locator('.map-place[aria-current]');
+    const trail = view.locator('.map-links .map-trail');
+    await expect(here).toContainText('Atom');
+    await expect(trail.first()).toBeVisible();
+    await expect(trail).toHaveCount(9);
+    await expect(view.locator('.map-place').filter({hasText: 'Cedar Anchor Quark'})).toBeVisible();
+    await expect.poll(() => cardsFit(map)).toBe(true);
+
+    for (const width of [1440, 1180, 1097]) {
+      await page.setViewportSize({width, height: 800});
+      await expect(trail.first()).toBeVisible();
+      await expect(here).toBeInViewport();
+      await expect.poll(() => cardsFit(map)).toBe(true);
+    }
+    await here.focus();
+    for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowLeft');
+    const root = view.getByRole('button', {name: /Elder Reed Cosmos/});
+    await expect(root).toBeFocused();
+    await expect(root).toBeInViewport();
+    await expect(page.locator('#node-name')).toHaveText('Distant Tide Nuclide');
+    await map.getByRole('button', {name: 'Find me', exact: true}).click();
+    await expect(here).toBeInViewport();
+    await page.setViewportSize({width: 390, height: 844});
+    await expect(view.locator('.map-links')).toBeHidden();
+    await expect(here).toBeInViewport();
+    await expect.poll(() => cardsFit(map)).toBe(true);
+    await page.setViewportSize({width: 1920, height: 1080});
+    await expect(trail.first()).toBeVisible();
+    await expect(trail).toHaveCount(9);
+    await expect.poll(() => cardsFit(map)).toBe(true);
+  } finally { await server.close(); }
+});
+
 test('cards fit their viewport and whole-world labels stay readable at the edges', async ({page}) => {
   const server = await serveUX();
   const widths = [1920, 1180, 1097, 390];
@@ -57,13 +105,7 @@ test('cards fit their viewport and whole-world labels stay readable at the edges
     await expect(here).toHaveAttribute('title', /^Position [0-9]+$/);
     for (const width of widths) {
       await page.setViewportSize({width, height: 800});
-      await expect.poll(() => map.locator('.map-viewport').evaluate(view => {
-        const left = view.getBoundingClientRect().left;
-        return view.scrollWidth === view.clientWidth && [...view.querySelectorAll('button')].every(card => {
-          const box = card.getBoundingClientRect();
-          return box.left >= left && box.right <= left + view.clientWidth;
-        });
-      })).toBe(true);
+      await expect.poll(() => cardsFit(map)).toBe(true);
     }
     // At the top of this branch several ancestors used to print on one another.
     await map.getByRole('button', {name: 'Whole world', exact: true}).click();

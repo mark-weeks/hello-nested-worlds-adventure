@@ -198,10 +198,15 @@ travel from a passage button or observed consequence moves focus to the new
 identity heading. Both exploration columns scroll with the document, so a long
 passage list remains reachable beside long disclosed history, including at 200%
 text size. The map says **You are here** at the player's marker, or **You are
-outside** while waiting at a closed seal. When columns would be too narrow, cards
-form an indented list with each branch below its parent. The name, scale, position
-and description remain in the single identity block. Resizing keeps
-the current pan and zoom unless the selected marker would fall outside the map.
+outside** while waiting at a closed seal. The nearby map keeps the curved links
+and highlighted trail when its panel is at least 40rem wide. Each column gets
+at least 8rem. If the full path does not fit, the map shows the connected levels
+around the selected card and names the visible range. Arrow keys bring earlier
+or deeper levels into view without traveling. **Find me** returns to the player.
+Below 40rem, the cards form an indented list with each branch below its parent.
+The name, scale, position and description remain in the single identity block.
+Resizing keeps the current pan and zoom unless the selected marker would fall
+outside the map.
 
 Conditions, History & journal, Travelers & chat, and Sound & help are disclosed
 when needed. The map keeps its existing Observe capability inside Travelers.

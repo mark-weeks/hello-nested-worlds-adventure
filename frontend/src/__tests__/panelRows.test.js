@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { conditionRows, TERMS, uniqueTravelers } from "../panelRows.js";
+import { conditionRows, replayRows, TERMS, uniqueTravelers } from "../panelRows.js";
 
 describe("conditions a place shows", () => {
   const room = (properties, sealed) => ({ properties, sealed });
@@ -24,6 +24,16 @@ describe("conditions a place shows", () => {
   });
   it("does not infer a historical seal state from a generated flag", () => {
     expect(conditionRows(room({ locked: true }, false), { snapshot: true })).toEqual([["has a seal", "yes"]]);
+  });
+  it("keeps every archived property in Replay History without expanding the conditions or evidence rows", () => {
+    const node = room({ aspect: "a quiet hall", has_puzzle: false, ceiling_m: 6.5, locked: true,
+      resonance: { energy: 1 }, echoes: ["low", "high"] }, false);
+    expect(replayRows(node)).toEqual([
+      ["aspect", "a quiet hall"], ["has puzzle", "no"], ["ceiling height", "6.5 m"], ["has a seal", "yes"],
+      ["resonance", '{"energy":1}'], ["echoes", '["low","high"]'],
+    ]);
+    expect(conditionRows(node)).toEqual([["ceiling height", "6.5 m"], ["seal", "open"]]);
+    expect(conditionRows(node, { snapshot: true })).toEqual([["ceiling height", "6.5 m"], ["has a seal", "yes"]]);
   });
 });
 

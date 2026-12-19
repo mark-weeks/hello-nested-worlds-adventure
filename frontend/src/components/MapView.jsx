@@ -9,7 +9,7 @@ import "./MapView.css";
 // and CommonJS exports in its production bundle.
 const d3 = globalThis.d3 ?? vendoredD3;
 
-export function mapLayout(world, here, browsing) {
+export function mapLayout(world, here, browsing, capacity = Infinity) {
   const path = findPath(world, here) ?? [world];
   const branch = browsing === here ? path : findPath(world, browsing) ?? path;
   // Open both paths, including each destination's children. Other branches
@@ -18,20 +18,28 @@ export function mapLayout(world, here, browsing) {
   const root = d3.hierarchy(world, place => open.has(place) ? place.children : null);
   // D3 works in grid cells; CSS sizes the rows to the tallest wrapped marker.
   d3.tree().nodeSize([1, 1])(root);
-  // In narrow views the cards stack, each branch following its parent.
+  // A deep tree may need more columns than fit on screen. Show a connected
+  // slice around the keyboard cursor. Keep the real parent links so that
+  // browsing out of the slice brings the next levels into view.
+  const columns = Math.min(capacity, root.height + 1);
+  const first = Math.min(root.height + 1 - columns,
+    Math.max(0, branch.length - 1 - Math.floor(columns / 2)));
+  const start = first ? root.find(node => node.data === branch[first]) : root;
   const nodes = [];
-  root.eachBefore(node => nodes.push(node));
+  start.eachBefore(node => {
+    if (node.depth < first + columns) nodes.push(node);
+  });
   const top = d3.min(nodes, node => node.x);
   for (const node of nodes) {
-    node.left = node.y + 0.5;
+    node.left = node.y - first + 0.5;
     node.top = node.x - top + 0.5;
   }
   return {
     nodes,
-    links: root.links(),
+    links: nodes.slice(1).map(target => ({ source: target.parent, target })),
     trail: new Set(path),
     cursor: branch.at(-1).name,
-    columns: root.height + 1,
+    first, columns, total: root.height + 1,
     rows: Math.ceil(d3.max(nodes, node => node.top) + 0.5),
   };
 }
@@ -229,7 +237,8 @@ export default function MapView({ world, currentNode, outside, onJump, focusOnOp
   const location = outside ? "You are outside" : "You are here";
   const [cursor, setCursor] = useState(null);
   const browsing = cursor?.from === here ? cursor.name : here;
-  const map = useMemo(() => mapLayout(world, here, browsing), [world, here, browsing]);
+  const [capacity, setCapacity] = useState(Infinity);
+  const map = useMemo(() => mapLayout(world, here, browsing, capacity), [world, here, browsing, capacity]);
   // Two distances on one map: the places near the player as cards, and the
   // whole world as dots. "whole" fits everything; "wide" starts at the player.
   const [distance, setDistance] = useState("near");
@@ -254,10 +263,11 @@ export default function MapView({ world, currentNode, outside, onJump, focusOnOp
     // Scroll the map only. Opening it on a saved place or resizing it must
     // not move the document past Speak, the passage controls or the intro.
     function reveal() {
-      // If the branches would leave less than 8.5rem per card, show an
-      // indented tree in reading order rather than clipping columns.
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      view.classList.toggle("map-stacked", view.clientWidth < map.columns * 8.5 * rem);
+      // Only the available width determines whether cards stack. In the
+      // tree, leave at least 8rem per column for the card and curved link.
+      const width = view.clientWidth / parseFloat(getComputedStyle(document.documentElement).fontSize);
+      view.classList.toggle("map-stacked", width < 40);
+      setCapacity(width < 40 ? Infinity : Math.floor(width / 8));
       const area = view.getBoundingClientRect();
       const target = button.getBoundingClientRect();
       if (target.top < area.top || target.bottom > area.top + view.clientHeight) {
@@ -293,8 +303,10 @@ export default function MapView({ world, currentNode, outside, onJump, focusOnOp
         if (!worldComplete) onLoadWhole?.();
       }}>Whole world</button>
       <button type="button" onClick={() => {
-        if (near) { setCursor(null); marker.current?.scrollIntoView({ block: "center", inline: "center" }); }
-        else { setDistance("wide"); whole.current?.find(); }
+        if (near) {
+          if (browsing === here) marker.current?.scrollIntoView({ block: "center", inline: "center" });
+          else { focusMarker.current = true; setCursor(null); }
+        } else { setDistance("wide"); whole.current?.find(); }
       }}>Find me</button>
       <button type="button" aria-label="Zoom out" onClick={() => near ? setDistance("wide") : (setDistance("wide"), whole.current?.zoom(1 / 1.5))}>−</button>
       <button type="button" aria-label="Zoom in" aria-disabled={near} onClick={() => {
@@ -326,7 +338,7 @@ export default function MapView({ world, currentNode, outside, onJump, focusOnOp
             title={address ? `Position ${address}` : undefined}
             style={{
               "--map-depth": node.depth,
-              gridColumn: node.depth + 1,
+              gridColumn: node.depth - map.first + 1,
               gridRow: row + 1,
               // Keep parents centered between their branches even at a fractional row.
               "--row-offset": `${(node.top - row - 0.5) * 100}%`,
@@ -341,6 +353,7 @@ export default function MapView({ world, currentNode, outside, onJump, focusOnOp
       </div>
     </div>}
     <p className="map-hint" id={instructions}>
+      {near && map.columns < map.total && `Showing levels ${map.first + 1}–${map.first + map.columns}. `}
       Choose a place to travel. With a keyboard, browse with the arrow keys and travel with Enter.
     </p>
     <p className={`map-hint map-reading${near ? "" : " map-reading-open"}`} role="status">

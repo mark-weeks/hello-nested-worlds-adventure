@@ -126,8 +126,10 @@ export default function App() {
   // traveler twice opens Speak again.
   const [speakTo, setSpeakTo] = useState(null);
   // A journey can replace the entire panel while a deeper place loads.
-  // Keep only unsent Speak text here, in memory for the current viewer.
+  // Keep the viewer's draft and the one send that may refill it across
+  // travel and tab switches. The reply itself stays in its original panel.
   const [speakLine, setSpeakLine] = useState("");
+  const speakExchange = useRef(null);
   const [speakSession, setSpeakSession] = useState(0);
   // Travelers seen walking stay addressable after their walk ends.
   const [met, setMet] = useState(() => {
@@ -469,6 +471,7 @@ export default function App() {
         savedChat.current.confirmed = "";
         chatDraft.clear();
         chatRestore.clear();
+        speakExchange.current = null;
         setSpeakLine("");
         setSpeakTo(null);
         setSpeakSession(session => session + 1);
@@ -822,6 +825,7 @@ export default function App() {
   }, [loadWorld, pushEvent, travel, worldDepth]);
 
   const speakWith = useCallback((name, traveler) => {
+    speakExchange.current = null;
     // A traveler who has walked on is addressed from where the player stands.
     if (!traveler.node) traveler = { ...traveler, node: currentNodeName };
     const here = traveler.node === currentNodeName;
@@ -1046,7 +1050,7 @@ export default function App() {
         onWaybackListen={previewWaybackSound}
         sealed={sealNotice?.room === currentNode.name ? sealNotice : null}
         answered={answered.node === currentNode.name ? answered.count : 0}
-        speakDraft={{message: speakLine, setMessage: setSpeakLine, session: speakSession}}
+        speakDraft={{message: speakLine, setMessage: setSpeakLine, session: speakSession, exchange: speakExchange}}
         speakTo={speakTo?.node === currentNode.name ? speakTo : null}
         onSpeakWith={speakWith}
         met={blocksKnown ? met.filter(m => !agents[m.name] && !blocks.some(b => b.name === m.name)) : []}

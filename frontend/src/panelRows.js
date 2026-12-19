@@ -20,6 +20,19 @@ const readings = new Map([
   ["has_settlement", ["settlement"]],
 ]);
 
+function propertyReading(k, v) {
+  const [label, unit] = readings.get(k) ?? [k === "locked" ? "has a seal" : k.replaceAll("_", " ")];
+  if (typeof v === "boolean") return [label, v ? "yes" : "no"];
+  if (v === null) return [label, "unknown"];
+  if (typeof v === "object") return [label, JSON.stringify(v)];
+  return [label, unit ? `${v} ${unit}` : String(v)];
+}
+
+// Replay History is the one place to read the full state at the chosen step.
+export function replayRows(node) {
+  return Object.entries(node.properties || {}).map(([k, v]) => propertyReading(k, v));
+}
+
 export function conditionRows(node, { snapshot = false } = {}) {
   return Object.entries(node.properties || {})
     .filter(([k, v]) => k !== "aspect" && k !== "has_puzzle" && (v === null || typeof v !== "object"))
@@ -27,10 +40,7 @@ export function conditionRows(node, { snapshot = false } = {}) {
       // A saved lock flag records that this room has a seal. Only a live
       // reading knows whether the seal is currently open.
       if (k === "locked" && !snapshot) return ["seal", node.sealed === false ? "open" : v ? "sealed" : "none"];
-      const [label, unit] = readings.get(k) ?? [k === "locked" ? "has a seal" : k.replaceAll("_", " ")];
-      if (typeof v === "boolean") return [label, v ? "yes" : "no"];
-      if (v === null) return [label, "unknown"];
-      return [label, unit ? `${v} ${unit}` : String(v)];
+      return propertyReading(k, v);
     });
 }
 

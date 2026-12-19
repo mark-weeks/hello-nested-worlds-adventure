@@ -56,6 +56,23 @@ describe("browsing the shared world map", () => {
     expect(browsing).toBe("Harbor 1211111");
   });
 
+  it("shows a connected group of levels and keeps hidden parents reachable", () => {
+    const map = mapLayout(world, here, here, 5);
+    expect([map.first, map.columns, map.total]).toEqual([2, 5, 7]);
+    expect(map.links).toHaveLength(map.nodes.length - 1);
+    for (const { source, target } of map.links) {
+      expect(map.nodes).toContain(source);
+      expect(target.left).toBe(source.left + 1);
+      expect(target.left).toBeLessThan(map.columns);
+    }
+    const parent = mapNeighbor(map.nodes[0], "ArrowLeft");
+    expect(parent.data.name).toBe("Harbor 11");
+    const earlier = mapLayout(world, here, parent.data.name, 5);
+    expect(earlier.first).toBe(0);
+    expect(earlier.cursor).toBe(parent.data.name);
+    expect(earlier.nodes.map(node => node.data.name)).toContain("Harbor 1");
+  });
+
   it("marks the Room threshold and its descendants while keeping the whole branch navigable", () => {
     const grain = { name: "Grain", level: "Molecule" };
     const bowl = { name: "Bowl", level: "Object", children: [grain] };

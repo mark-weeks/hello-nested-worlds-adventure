@@ -101,13 +101,9 @@ function Evidence({ seed, node, epoch }) {
 // ── Speak to a place or a traveler (POST /speak, /agent/voice) ─────────────────────────────────────────────
 
 function Speak({ draft, node, seed, playerName, agentsHere = [], met = [], initialTarget }) {
-  const {message, setMessage} = draft;
+  const {message, setMessage, exchange} = draft;
   const [response, setResponse] = useState(null);
   const [said, setSaid] = useState("");
-  // The exchange now awaited; a change of addressee ends it.
-  const exchange = useRef(null);
-  // A failed reply for the old place must not refill the new recipient’s box.
-  useEffect(() => () => { exchange.current = null; }, []);
   const loading = response?.kind === "loading";
   // Who can be addressed here: the place itself, plus any agents whose
   // traces are in this node's history — the presences you found evidence of.
@@ -177,10 +173,12 @@ function Speak({ draft, node, seed, playerName, agentsHere = [], met = [], initi
     }), withKey(addressingAgent ? "/agent/voice" : "/speak"), !!betaKey());
     // A target change ends the exchange, even if the player later switches back.
     setResponse(current => current === waiting ? heard : current);
-    // A line that drew no reply goes back into an empty box, to be sent again.
-    // Not after the addressee changed: the line was meant for someone else.
-    if (heard.kind !== "reply" && exchange.current === waiting) setMessage(current => current || text);
-  }, [message, node, seed, playerName, loading, target, setMessage]);
+    // Travel can unmount Speak. Only the latest send may refill the draft,
+    // and an explicit recipient change, edit or viewer change cancels it.
+    if (exchange.current !== waiting) return;
+    exchange.current = null;
+    if (heard.kind !== "reply") setMessage(current => current || text);
+  }, [message, node, seed, playerName, loading, target, setMessage, exchange]);
 
   useEffect(() => {
     if (!picking) setFilterShown(false);
@@ -237,7 +235,7 @@ function Speak({ draft, node, seed, playerName, agentsHere = [], met = [], initi
         style={s.textarea}
         maxLength={1024}
         value={message}
-        onChange={e => setMessage(e.target.value)}
+        onChange={e => { exchange.current = null; setMessage(e.target.value); }}
         onKeyDown={e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); }}
         placeholder="Ask something, for example: describe yourself."
       />
