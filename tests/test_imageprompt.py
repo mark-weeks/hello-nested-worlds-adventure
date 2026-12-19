@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from multiverse.generator import LEVELS, generate_node_hierarchy
 from server.imageprompt import (
     HIERARCHY_STYLES, MAX_CHILDREN, MAX_PROMPT_BYTES,
@@ -132,6 +134,60 @@ class TestAssemblePrompt:
             out = assemble_prompt(level, "X", {}, [])
             baseline = HIERARCHY_STYLES[level]
             assert baseline in out
+
+    def test_only_spiral_shapes_ask_for_spiral_arms(self):
+        for shape in ("spiral", "barred spiral", "elliptical", "irregular", "ring",
+                      "lenticular", "shell", "tidal plume", "double core", "threadwork", ""):
+            out = assemble_prompt("Galaxy", "X", {"shape": shape, "dust": "sulfur"}, [])
+            if shape in ("spiral", "barred spiral"):
+                assert "spiral arms" in out and "sulfur dust lanes" in out
+            else:
+                assert "spiral" not in out and "dust lanes" not in out
+
+    def test_atmosphere_and_city_lights_do_not_select_a_time_of_day(self):
+        bright = {"sky": "milk white", "inhabited": True}
+        dark = {**bright, "sky": "ink dark"}
+        for props in (bright, dark):
+            out = assemble_prompt("Planet", "X", props, [])
+            assert "city lights" in out and f"{props['sky']} atmosphere" in out
+            assert "sunlit" not in out and "night side" not in out
+        assert style_signature("Planet", bright, []) != style_signature("Planet", dark, [])
+
+    @pytest.mark.parametrize("terrain", [
+        "ruins", "urban", "underground", "drowned", "wilderness", "floating",
+        "terraced", "petrified", "shifting dunes", "crystal fields", "overgrown", "cliffbound",
+    ])
+    def test_unsettled_terrain_does_not_require_empty_open_land(self, terrain):
+        props = {"terrain": terrain, "has_settlement": False}
+        out = assemble_prompt("Region", "X", props, [])
+        assert terrain in out and "no settlement" in out
+        assert "empty land" not in out and "distant structures" not in out
+        if terrain in ("ruins", "urban"):
+            assert "no settlement or inhabited buildings" in out
+            assert "Never show inhabited buildings, towns," in out
+            assert "standing buildings" not in out and "Never show buildings" not in out
+        else:
+            assert "no settlement or standing buildings" in out
+            assert "Never show buildings, towns," in out
+            assert "planet's surface" not in out and "sky" not in out
+        assert out.startswith("A picture of a wide view of one region of a planet.")
+
+    def test_unsettled_land_still_shows_its_room_entrances(self):
+        rooms = [_child("Room", "X Library", lighting="dim"),
+                 _child("Room", "Y Chapel", lighting="bright")]
+        empty = {"terrain": "urban", "has_settlement": False}
+        settled = {**empty, "has_settlement": True}
+        out = assemble_prompt("Region", "X", empty, [], children=rooms)
+        assert "abandoned street grid" in out and "2 isolated openings" in out
+        assert "an opening, dimly lit; an opening, brightly and evenly lit" in out
+        assert "library" not in out and "chapel" not in out
+        assert "opening" not in assemble_prompt("Region", "X", empty, [])
+        unlit = [_child("Room", "Z Gallery")]
+        assert "a narrow entrance" in assemble_prompt("Region", "X", empty, [], children=unlit)
+        out = assemble_prompt("Region", "X", settled, [], children=rooms)
+        assert "small settlement" in out and "2 built places" in out
+        assert "a library" in out and "a chapel" in out
+        assert style_signature("Region", empty, []) != style_signature("Region", settled, [])
 
     def test_unknown_level_falls_back_to_default(self):
         out = assemble_prompt("Hyperspace", "X", {}, [])
