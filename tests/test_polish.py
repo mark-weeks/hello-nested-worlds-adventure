@@ -59,7 +59,8 @@ class TestGuidePage:
         assert "Travelers &amp; chat, open More" in safety
         assert "Block hides their live chat and presence" in safety
         assert "same More menu, Report opens a form" in safety
-        assert "recent events in History &amp; journal" in safety
+        assert "recent events in History &amp; journal and choose Report beside it." in safety
+        assert "If the message has a More menu, open it to find Report." in safety
         assert "Send report or Cancel" in safety
 
     def test_guide_ideas_link_leads_to_the_named_form(self, srv):
