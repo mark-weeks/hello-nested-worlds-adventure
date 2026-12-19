@@ -685,6 +685,27 @@ def pending_causal_hops(world_seed: int | None = None) -> int:
     return _pending_work("causal_queue", world_seed)
 
 
+# A solve a player or agent made at the node itself. Every hop of a solve's
+# ripple is chronicled at the node it reaches under the same event type, with
+# the origin's payload, so a neighbour's solve must not read as this node's:
+# hop rows carry the queue delivery that fired them and arrive below the
+# origin strength. Rows written before strengths were kept have none.
+_SOLVED_HERE = ("mutation_type = 'PUZZLE_SOLVED'"
+                " AND json_extract(data, '$.delivery') IS NULL"
+                " AND json_extract(data, '$._hop') IS NULL"
+                " AND (strength IS NULL OR strength >= 1.0)")
+
+
+@_with_db
+def count_node_solves(world_seed: int, node_name: str) -> int:
+    """Solves made at this node, by anyone; a neighbour's ripple is not one."""
+    with _connection() as conn:
+        return conn.execute(
+            f"""SELECT COUNT(*) FROM world_mutations
+                WHERE world_seed = ? AND node_name = ? AND {_SOLVED_HERE}""",
+            (world_seed, node_name)).fetchone()[0]
+
+
 @_with_db
 def get_puzzle_solve(world_seed: int, node_name: str,
                      puzzle_name: str) -> dict[str, Any] | None:
@@ -699,8 +720,7 @@ def get_puzzle_solve(world_seed: int, node_name: str,
     with _connection() as conn:
         rows = conn.execute(
             """SELECT player_name, data FROM world_mutations
-               WHERE world_seed = ? AND node_name = ?
-                 AND mutation_type = 'PUZZLE_SOLVED'
+               WHERE world_seed = ? AND node_name = ? AND """ + _SOLVED_HERE + """
                ORDER BY recorded_at DESC, id DESC LIMIT 20""",
             (world_seed, node_name),
         ).fetchall()
@@ -777,7 +797,7 @@ def get_node_activity_history(world_seed: int, node_name: str,
 
 @_with_db
 def get_player_exchanges(world_seed: int, node_name: str, identity: str,
-                         limit: int = 3) -> list[dict[str, Any]]:
+                         limit: int = 6) -> list[dict[str, Any]]:
     """The most recent PLAYER_SPEAK exchanges between one speaker and this
     node, oldest first — the per-(node, speaker) conversation transcript that
     lets the second conversation know the first one happened.
@@ -789,7 +809,10 @@ def get_player_exchanges(world_seed: int, node_name: str, identity: str,
     orphan yours. (SQLite-ism: json_extract — see the dialect seam note.)
 
     Each entry is {"user": <what they said>, "assistant": <what the node
-    answered, if recorded>}.
+    answered, if recorded>}. When the two have spoken more often than
+    `limit`, the first entry carries "earlier": how many older exchanges
+    are not included, so a voice can say that it remembers more than it can
+    quote, and never that nothing was said.
     """
     if not identity:
         return []
@@ -805,11 +828,20 @@ def get_player_exchanges(world_seed: int, node_name: str, identity: str,
                ORDER BY recorded_at DESC, id DESC LIMIT ?""",
             (world_seed, node_name, *aliases, limit),
         ).fetchall()
+        total = conn.execute(
+            f"""SELECT COUNT(*) FROM world_mutations
+               WHERE world_seed = ? AND node_name = ?
+                 AND mutation_type = 'PLAYER_SPEAK'
+                 AND json_extract(data, '$.identity') IN ({placeholders})""",
+            (world_seed, node_name, *aliases),
+        ).fetchone()[0] if len(rows) == limit else len(rows)
     out: list[dict[str, Any]] = []
     for (blob,) in reversed(rows):
         data = json.loads(blob) if blob else {}
         if data.get("message"):
             out.append({"user": data["message"], "assistant": data.get("reply")})
+    if out and total > len(rows):
+        out[0]["earlier"] = total - len(rows)
     return out
 
 
@@ -1113,8 +1145,8 @@ def nodes_solved_since_rearm(world_seed: int, node_name: str | None = None) -> s
     """Nodes whose current puzzle a human has solved.
 
     A node has one puzzle per epoch and a PUZZLE_REARM opens the next, so a
-    human PUZZLE_SOLVED later than the node's last rearm is a solve of the
-    current puzzle. One read for a whole world, for labelling many rooms at
+    human PUZZLE_SOLVED made at the node later than its last rearm is a solve
+    of the current puzzle; the ripple of a solve elsewhere is not. One read for a whole world, for labelling many rooms at
     once; entry itself is still decided by ``puzzles.gates.seal_check``.
     Agent solves (payload carries "agent") never count.
     """
@@ -1124,7 +1156,7 @@ def nodes_solved_since_rearm(world_seed: int, node_name: str | None = None) -> s
         rows = conn.execute(
             f"""SELECT node_name,
                        MAX(CASE WHEN mutation_type = 'PUZZLE_REARM' THEN id END),
-                       MAX(CASE WHEN mutation_type = 'PUZZLE_SOLVED'
+                       MAX(CASE WHEN {_SOLVED_HERE}
                                  AND json_extract(data, '$.agent') IS NULL THEN id END)
                 FROM world_mutations
                 WHERE world_seed = ? AND mutation_type IN ('PUZZLE_REARM', 'PUZZLE_SOLVED'){selected}
@@ -1406,7 +1438,7 @@ def agent_attention_signals(world_seed: int, names: list[str], *,
                     SELECT node_name, data, ROW_NUMBER() OVER (
                         PARTITION BY node_name ORDER BY recorded_at DESC, id DESC) AS rn
                     FROM world_mutations WHERE world_seed=? AND node_name IN ({marks})
-                      AND mutation_type='PUZZLE_SOLVED') WHERE rn<=20""",
+                      AND {_SOLVED_HERE}) WHERE rn<=20""",
                     (world_seed, *names)).fetchall()
                 for name, blob in rows:
                     data = json.loads(blob or '{}')

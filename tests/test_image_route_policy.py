@@ -255,7 +255,9 @@ def test_the_prompt_sent_shows_the_places_born_inside_the_one_pictured(http, tmp
 
 @pytest.mark.parametrize("path, level, traits, expected, excluded", [
     ("114", "Galaxy", {"shape": "elliptical"},
-     ("smooth elliptical cloud", "3 star systems"), ("spiral", "dust lanes")),
+     ("A picture of an elliptical galaxy", "featureless oval glow", "3 star systems",
+      "Never show spiral arms, a pinwheel, a flat swirling disc or dark dust lanes,"),
+     ("dust lanes;", "spiral arms winding")),
     ("11421", "Planet", {"sky": "milk white", "inhabited": False},
      ("luminous milk white atmosphere", "uninhabited"), ("no lights", "city lights", "sunlit")),
     ("114212", "Region", {"terrain": "petrified", "has_settlement": False},
@@ -310,9 +312,9 @@ def test_a_picture_made_from_the_earlier_wording_is_made_again(http, tmp_path, m
     from multiverse import store
     node = store.resolve_node_by_name(382, place)
     signature = imageprompt.style_signature(node.level, node.properties, [])
-    assert persistence.get_cached_image(f"382:{place}:sensory-v2:{signature}") == url
+    assert persistence.get_cached_image(f"382:{place}:sensory-v3:{signature}") == url
     # A row keyed on the earlier wording is not this picture's row.
-    persistence.cache_image(f"382:{place}:sensory-v1:{signature}", "/media/generated/" + "0" * 40 + ".jpg")
+    persistence.cache_image(f"382:{place}:sensory-v2:{signature}", "/media/generated/" + "0" * 40 + ".jpg")
     assert http("/image", body={"node_name": place})[1] == {"url": url}
     assert len(provider.sent) == 1
 

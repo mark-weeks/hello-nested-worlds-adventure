@@ -61,7 +61,9 @@ def _maybe_rearm(seed: int, node_name: str, kind: EventKind,
     permanent world never runs out of puzzles."""
     if kind not in (EventKind.DANGER_ALERT, EventKind.STRUCTURAL_CHANGE):
         return
-    solves = persistence.count_node_mutations(seed, node_name, "PUZZLE_SOLVED")
+    # Solves made here only: the ripple of a neighbour's solve is chronicled
+    # here under the same type and must not renew a puzzle nobody solved.
+    solves = persistence.count_node_solves(seed, node_name)
     rearms = persistence.count_node_mutations(seed, node_name, "PUZZLE_REARM")
     if solves > rearms:
         persistence.record_mutation(
