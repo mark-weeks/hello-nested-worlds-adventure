@@ -16,16 +16,46 @@ const readings = new Map([
   ["age_years", ["age", "years"]],
   ["mass_amu", ["molecular mass", "amu"]],
   ["resonance_nm", ["resonance", "nm"]],
+  // Readings the round 5 playtest could not place: a bare number with no
+  // unit or scale, and a count of worlds beside a shorter list of passages.
+  ["gravity", ["gravity", "g"]],
+  // Density is born between 50 and 500 and acts move it past either end,
+  // so the range is given as where galaxies begin, not as a fixed scale.
+  ["star_density", ["stellar density", "(galaxies begin between 50 and 500)"]],
+  ["planet_count", ["worlds in orbit"]],
   ["contains_npc", ["resident character"]],
   ["has_settlement", ["settlement"]],
 ]);
 
+// A whole number of six digits or more is grouped, as the place's own
+// sentence groups it ("572,084,853 people live here"). The digits are the
+// same; fractions and shorter numbers are shown exactly as served.
+function plain(v) {
+  if (typeof v === "boolean") return v ? "yes" : "no";
+  if (v === null || v === undefined) return "unknown";
+  if (typeof v === "number" && Number.isInteger(v) && Math.abs(v) >= 100000) return v.toLocaleString("en-US");
+  return String(v);
+}
+
+// Nested state (a resonance, a list of echoes) in words, not as stored JSON.
+function nested(v) {
+  if (Array.isArray(v)) return v.length ? v.map(item => item !== null && typeof item === "object" ? nested(item) : plain(item)).join(", ") : "none";
+  const parts = Object.entries(v).map(([k, item]) =>
+    `${k.replaceAll("_", " ")} ${item === null || typeof item !== "object" ? plain(item) : Array.isArray(item) ? nested(item) : `(${nested(item)})`}`);
+  return parts.length ? parts.join(" · ") : "none";
+}
+
 function propertyReading(k, v) {
   const [label, unit] = readings.get(k) ?? [k === "locked" ? "has a seal" : k.replaceAll("_", " ")];
-  if (typeof v === "boolean") return [label, v ? "yes" : "no"];
-  if (v === null) return [label, "unknown"];
-  if (typeof v === "object") return [label, JSON.stringify(v)];
-  return [label, unit ? `${v} ${unit}` : String(v)];
+  if (v !== null && typeof v === "object") return [label, nested(v)];
+  return [label, unit && typeof v === "number" ? `${plain(v)} ${unit}` : plain(v)];
+}
+
+// What an answer changed, in the same labels and values as Conditions
+// (round 5: "Reward: stabilized → true · danger level → 6").
+export function changeLine(changed) {
+  const rows = Object.entries(changed || {}).map(([k, v]) => propertyReading(k, v));
+  return rows.length ? `Your answer changed this place: ${rows.map(([label, value]) => `${label} is now ${value}`).join(" · ")}.` : "";
 }
 
 // Replay History is the one place to read the full state at the chosen step.
@@ -60,7 +90,7 @@ export function uniqueTravelers(players) {
 export const TERMS = [
   ["Causal pressure", "How much the consequences of acts here and nearby have pressed on this place. A passage marked \u2248 pressure stands at 0.3 or more."],
   ["stabilized", "An answered question, here or nearby, settled this place."],
-  ["disturbed", "A consequence roughened this place. Fresh unrest also ends stabilized."],
+  ["disturbed", "A consequence roughened this place. Fresh unrest also ends stabilized, and an answered question ends disturbed."],
   ["condition", "The state of its matter: pristine, worn, damaged, then corrupted. Strong consequences wear it down."],
   ["danger level", "From 1 to 10. An answered question lowers it and an alert raises it. A passage shows it from 7."],
   ["\u25c8 and \u2726", "\u25c8 marks a player. \u2726 marks an AI traveler."],

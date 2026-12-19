@@ -1140,14 +1140,27 @@ def _senses_of(node: "SpatialNode") -> dict:
         return {}
 
 
-def _scene_words(senses: dict) -> str:
-    """Mirror of static/sensory.js: plate or stratified bands, air, rings, motif, scars."""
+def _scene_words(senses: dict, properties: dict | None = None) -> str:
+    """Mirror of static/sensory.js: plate or stratified bands, air, rings, motif, scars.
+
+    The senses block falls back to "mineral" and still air for a place born
+    without a material or any air, which is every place from a planetary
+    system outward. A voice given those defaults repeats them (round 5
+    playtest: a galaxy called itself mineral in a still atmosphere), so with
+    `properties` it is told only the material and air the place has.
+    """
+    p = properties if isinstance(properties, dict) else None
+    has_material = p is None or bool(p.get("material"))
+    has_air = (p is None or senses.get("atmosphere") not in (None, "still")
+               or any(p.get(k) for k in ("air", "weather", "sky")))
     if senses.get("plate"):
         seen = "a curated scene of this place"
     else:
         bands = "helical bands" if senses.get("texture") in ("helical", "filament") else "stratified bands"
-        seen = f"{bands} of {senses.get('material') or 'mineral'}"
-    seen += " " + _ATMOSPHERE_WORDS.get(senses.get("atmosphere"), _ATMOSPHERE_WORDS["still"])
+        seen = (f"{bands} of {senses.get('material') or 'mineral'}" if has_material
+                else f"{bands} of light and shadow")
+    if has_air:
+        seen += " " + _ATMOSPHERE_WORDS.get(senses.get("atmosphere"), _ATMOSPHERE_WORDS["still"])
     if senses.get("woven"):
         seen += ", three woven rings turning"
     if senses.get("memory"):
@@ -1171,11 +1184,17 @@ def _score_words(level: str, senses: dict) -> str:
 
 def _voice_properties(node: SpatialNode) -> str:
     """Keep the meaning of a measurement when either speaker quotes a number."""
-    return "; ".join(
-        f"stellar density reading {value} (how tightly stars cluster, total star count is unknown)"
-        if node.level == "Galaxy" and key == "star_density" else f"{key}={value}"
-        for key, value in (node.properties or {}).items()
-    )
+    def reading(key, value):
+        if node.level == "Galaxy" and key == "star_density":
+            return (f"stellar density reading {value} (how tightly stars cluster, "
+                    "total star count is unknown)")
+        if node.level == "Planetary System" and key == "planet_count":
+            # The born count is of worlds in orbit; fewer are places a
+            # traveler can enter (round 5: "planet count 12", two listed).
+            return (f"worlds in orbit {value} (all that circle the star; only "
+                    "some are charted as places a traveler can enter)")
+        return f"{key}={value}"
+    return "; ".join(reading(key, value) for key, value in (node.properties or {}).items())
 
 
 def _presentation_line(node: "SpatialNode") -> str:
@@ -1183,7 +1202,7 @@ def _presentation_line(node: "SpatialNode") -> str:
         return ""
     senses = _senses_of(node)
     return (
-        f"\nTo those who look, you appear as {_scene_words(senses)}; to those who listen, "
+        f"\nTo those who look, you appear as {_scene_words(senses, node.properties)}; to those who listen, "
         f"your ambience plays {_score_words(node.level, senses)}."
     )
 
@@ -1238,6 +1257,32 @@ def _speaker_line(speaker: str | None) -> str:
         f"\nThe visitor addressing you now gives the name {name}. If that "
         "name appears in your memory below, you have met before — greet them "
         "as returning, and let what passed between you shape what you say now."
+    )
+
+
+def _transcript_line(transcript: list[dict] | None) -> str:
+    """Say that the prior turns are this place's memory of this visitor.
+
+    The recorded-history block is a short window shared with every event
+    that reaches the place, so on a busy node it stops listing an exchange
+    within minutes while the conversation turns still carry it. Round 5
+    playtest: a region answered "no earlier question is recorded here" to a
+    visitor it had answered sixteen minutes before. The turns are the
+    authority on what passed between the two; the count covers exchanges
+    older than the turns carried."""
+    turns = [t for t in (transcript or []) if t.get("user")]
+    if not turns:
+        return ""
+    earlier = turns[0].get("earlier")
+    more = (f" You spoke {earlier} more time{'s' if earlier != 1 else ''} before those; "
+            "you remember that you did, though not the words."
+            if isinstance(earlier, int) and earlier > 0 else "")
+    return (
+        "\nThe earlier turns of this conversation are what this visitor said to "
+        "you here before, and what you answered, oldest first. They are your "
+        "memory of this visitor even where the recorded history below does "
+        "not list them: never say that nothing was asked or that no earlier "
+        "question is recorded." + more
     )
 
 
@@ -1317,6 +1362,7 @@ def speak(node: SpatialNode, message: str,
         + _ripple_line(ripple_score)
         + _speaker_line(speaker)
         + _company_line(company)
+        + _transcript_line(transcript)
         + _history_block(history or [])
     )
 
@@ -1381,7 +1427,7 @@ def _node_surroundings_block(node: SpatialNode) -> str:
     if node.level in _SCORE_FORMS:
         senses = _senses_of(node)
         lines.append(
-            f"It shows itself as {_scene_words(senses)}; its ambience plays "
+            f"It shows itself as {_scene_words(senses, node.properties)}; its ambience plays "
             f"{_score_words(node.level, senses)}."
         )
     ripple = getattr(node, "ripple_score", 0.0) or 0.0

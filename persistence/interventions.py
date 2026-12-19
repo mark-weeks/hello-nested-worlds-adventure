@@ -180,7 +180,7 @@ def _settle_attempt(conn, work_id, ident, hop, node, world, source, plan, now):
     physics = interventions_v3
     if hop == 0:
         delta, signal, outcomes = physics.settle(live(world, node), plan)
-        flavor = 'The attempted action settles. ' + ' '.join(
+        flavor = 'The attempted action takes hold. ' + ' '.join(
             f"{interventions_v2.OPERATORS[o['op']]['label']}: {physics.describe(o)}" for o in outcomes)
         if not delta and any(o['changed'] for o in outcomes):
             flavor += ' No net material change remains.'
@@ -262,7 +262,7 @@ def advance(seed=None, *, now=None):
                         plan = json.loads(raw_plan)
                         try:
                             settled = interpreter.simulate(live(world, node), plan['steps'], plan['level'], plan['token'])
-                            delta, flavor = settled['changed'], 'The delayed action settles: ' + settled['summary'] + '.'
+                            delta, flavor = settled['changed'], 'The delayed action takes hold: ' + settled['summary'] + '.'
                         except ValueError:
                             # Changed conditions can make an accepted action moot. Record that
                             # outcome once; never keep retrying a physically impossible promise.

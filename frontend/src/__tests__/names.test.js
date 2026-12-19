@@ -36,11 +36,11 @@ describe("live narration builders", () => {
   // CAUSAL_EVENT or an observer row can never leak an address again.
   it("the causal feed line speaks the display name", () => {
     expect(causalFeedLine("PUZZLE_SOLVED", "Hidden Thorn Quark-11431112111", 0.5))
-      .toBe("↯ puzzle solved · Hidden Thorn Quark ×0.50");
+      .toBe("↯ puzzle solved · Hidden Thorn Quark · felt at 50% strength");
   });
 
   it("uses traveler in the live feed without changing a place name", () => {
-    expect(causalFeedLine("AGENT_VISIT", "Agent Rock", 1)).toBe("↯ traveler visit · Agent Rock ×1.00");
+    expect(causalFeedLine("AGENT_VISIT", "Agent Rock", 1)).toBe("↯ traveler visit · Agent Rock");
   });
 
   it("the causal feed line survives a missing strength", () => {

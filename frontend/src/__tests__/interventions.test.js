@@ -136,8 +136,8 @@ describe("recent actions", () => {
   it("says where the travelling part of a settled attempt is", () => {
     const c = new Composer();
     c.own = "a"; c.data = { recent: [record("a", { mine: true, pending: 1, lands_in: 12 })] };
-    c.message = "Ada attempts Kindle. The attempted action settles. Kindle: It warms. Its wider consequences are still travelling.";
-    expect(c.statusText()).toBe("Ada attempts Kindle. The attempted action settles. Kindle: It warms. Beyond this place, its consequences are still travelling, due within a minute.");
+    c.message = "Ada attempts Kindle. The attempted action takes hold. Kindle: It warms. Its wider consequences are still travelling.";
+    expect(c.statusText()).toBe("Ada attempts Kindle. The attempted action takes hold. Kindle: It warms. Beyond this place, its consequences are still travelling, due within a minute.");
     c.data = { recent: [record("a", { mine: true })] };
     expect(c.statusText()).toMatch(/All its consequences have settled\.$/);
   });

@@ -13,6 +13,8 @@ import { firstWrapCrossing, wrapAffordance } from "./wrap.js";
 import { displayName, nodeAddress } from "./names.js";
 import { createNodeRefresher } from "./nodeRefresh.js";
 import { createChatDraft, createChatRestore } from "./chatDraft.js";
+import { keepDraft, savedDraft } from "./drafts.js";
+import { foldRipples, rippleOf } from "./feed.js";
 import { rememberTravelers } from "./speakTargets.js";
 import { arrivalScreen, openWorld, WORLD_UNREACHED_LINE } from "./arrival.js";
 import { readChatLog, restoredFor, writeChatLog } from "./chatLog.js";
@@ -129,7 +131,7 @@ export default function App() {
   // A journey can replace the entire panel while a deeper place loads.
   // Keep the viewer's draft and the one send that may refill it across
   // travel and tab switches. The reply itself stays in its original panel.
-  const [speakLine, setSpeakLine] = useState("");
+  const [speakLine, setSpeakLine] = useState(() => savedDraft(sessionStorage, "speak", inviteMark()));
   const speakExchange = useRef(null);
   const [speakSession, setSpeakSession] = useState(0);
   // Travelers seen walking stay addressable after their walk ends.
@@ -353,8 +355,11 @@ export default function App() {
         const historyResponse = await fetch(withKey(`/history?seed=${data.seed}`));
         if (historyResponse.ok) {
           const history = await historyResponse.json();
-          const past = (history.mutations || []).slice(0, MAX_HISTORY)
-            .map(m => ({ type: "history", text: describeMutation(m), id: ++eventIds.current }));
+          // Folded before the cut, so one action's ripple does not use up
+          // the whole backfill.
+          const past = foldRipples((history.mutations || [])
+            .map(m => ({ type: "history", text: describeMutation(m), ripple: rippleOf(m.narration) })))
+            .slice(0, MAX_HISTORY).map(row => ({ ...row, id: ++eventIds.current }));
           if (past.length) setEvents(ev => [...ev, ...past].slice(0, MAX_EVENTS));
         }
       }
@@ -525,6 +530,10 @@ export default function App() {
         pushEvent({ type: "system",
                     text: `▦ ${displayName(room)} is sealed — its key is written in ${displayName(msg.keeper) || "the scale above"}` });
         if (msg.prompt) pushEvent({ type: "system", text: msg.prompt });
+        // The tree in hand may still call this room open (a seal renewed
+        // since it was served): read the room again so its passage and its
+        // seal reading say what the refusal just said.
+        refreshCurrentNode(room);
       } else {
         pushEvent({ type: "system", text: `✕ no way to ${displayName(msg.node)} — ${msg.reason}` });
       }
@@ -557,7 +566,7 @@ export default function App() {
     },
     onCausalEvent:  (msg) => {
       const text = causalNoticeLine(msg);
-      if (text) pushEvent({ type: "causal", text, kind: msg.kind, node: msg.node, strength: msg.strength });
+      if (text) pushEvent({ type: "causal", text, kind: msg.kind, node: msg.node, strength: msg.strength, ripple: rippleOf(msg.narration) });
       if (msg.node === currentNodeName) {
         pushTransient({ kind: "ripple", strength: msg.strength ?? 1.0,
                         eventKind: msg.kind, duration: 1500 });
@@ -751,6 +760,8 @@ export default function App() {
     if (places.current.here !== currentNodeName) places.current = { here: currentNodeName, before: places.current.here };
     rememberThreshold(sessionStorage, sealNotice?.room === currentNodeName ? sealNotice : null, currentAddress, places.current.before, startedUnder.current, inviteMark());
   }, [sealNotice, currentNodeName, currentAddress]);
+  // Unsent Speak text returns after a reload of this tab (drafts.js).
+  useEffect(() => { keepDraft(sessionStorage, "speak", speakLine, startedUnder.current, inviteMark()); }, [speakLine]);
   // The seal line belongs to the refused room; walking away retires it, and
   // a later refusal there raises it again.
   useEffect(() => { setSealNotice(notice => notice && notice.room !== currentNodeName ? null : notice); }, [currentNodeName]);
@@ -824,12 +835,17 @@ export default function App() {
     travel(path);
   }, [loadWorld, pushEvent, travel, worldDepth]);
 
+  const speakRequests = useRef(0);
   const speakWith = useCallback((name, traveler) => {
     speakExchange.current = null;
     // A traveler who has walked on is addressed from where the player stands.
     if (!traveler.node) traveler = { ...traveler, node: currentNodeName };
     const here = traveler.node === currentNodeName;
-    setSpeakTo(prior => ({ name, node: traveler.node, from: currentNodeName, arrived: here, request: (prior?.request || 0) + 1 }));
+    // Each shortcut has its own number for the life of the page: Speak keeps
+    // a recipient chosen by hand under the shortcut it followed, and a number
+    // used again after `speakTo` was cleared would pass for that shortcut.
+    const request = ++speakRequests.current;
+    setSpeakTo({ name, node: traveler.node, from: currentNodeName, arrived: here, request });
     if (!here) jumpTo(traveler.node, traveler.address);
   }, [currentNodeName, jumpTo]);
 

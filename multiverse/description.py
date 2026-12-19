@@ -55,7 +55,10 @@ def describe_place(level, properties, resonance):
         if number('day_length_hours') is not None:
             current.append(f"a day lasts {number('day_length_hours'):g} hours")
         if number('population') is not None:
-            current.append(f"{number('population'):,.0f} inhabitants live here")
+            people = round(number('population'))
+            current.append('no one lives here' if people <= 0 else
+                           'one person lives here' if people == 1 else
+                           f"{people:,} people live here")
     elif level == 'Region':
         if text('terrain'):
             current.append(f"the terrain is {text('terrain')}")

@@ -363,7 +363,7 @@ for (const route of ['/app']) {
       await act.getByText('Recent actions',{exact:true}).click();
       await expect(act).toContainText('Cultivate: The land settles into terraces.');
       await expect(act).not.toContainText('Less danger');
-      await act.getByText('The attempted action settles. Cultivate: The land settles into terraces.',{exact:true}).scrollIntoViewIfNeeded();
+      await act.getByText('The attempted action takes hold. Cultivate: The land settles into terraces.',{exact:true}).scrollIntoViewIfNeeded();
       await page.screenshot({path:capture(`enfolded-partial-${route==='/app'?'scene':'map'}.png`),fullPage:true});
     } finally {await server.close();}
   });

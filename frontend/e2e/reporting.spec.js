@@ -623,6 +623,12 @@ test('/app: the travelers panel says how to meet travelers and opens Speak to on
     await expect(addressee).toHaveText('this place');
     await expect(interact.getByRole('button', {name: 'Speak to this place', exact: true})).toBeVisible();
     await expect(draft).toHaveValue('A line begun before they left.');
+    // The choice made by hand outlasts a visit to Puzzle: the kept line must
+    // not go back to the traveler the shortcut named (review of #225).
+    await interact.getByRole('button', {name: 'Puzzle', exact: true}).click();
+    await interact.getByRole('button', {name: 'Speak', exact: true}).click();
+    await expect(addressee).toHaveText('this place');
+    await expect(draft).toHaveValue('A line begun before they left.');
     await panel.getByRole('button', {name: 'Speak to Tessera', exact: true}).click();
     await expect(interact.getByRole('button', {name: 'Speak to Tessera', exact: true})).toBeVisible();
     await expect(page.locator('#node-name')).toHaveAttribute('title', here);
@@ -635,10 +641,11 @@ test('/app: the travelers panel says how to meet travelers and opens Speak to on
     await openAccount(page);
     await expect(page.getByRole('link', {name: 'Original explorer', exact: true})).toHaveCount(0);
 
-    // The meeting is remembered across a reload, and Speak starts with an empty box.
+    // The meeting is remembered across a reload, and so is the unsent line
+    // (round 5 playtest), now addressed to the place until a traveler is chosen.
     await page.reload();
     const again = page.getByRole('region', {name: 'Interact here'});
-    await expect(again.getByRole('textbox', {name: 'Message to this place'})).toHaveValue('');
+    await expect(again.getByRole('textbox', {name: 'Message to this place'})).toHaveValue('A line begun before they left.');
     await again.getByRole('button', {name: 'Change who you are speaking to', exact: true}).click();
     await expect(again.getByRole('group', {name: 'Met earlier', exact: true}).getByRole('button', {name: 'Tessera · tender', exact: true})).toBeVisible();
   } finally { await context.close(); await server.close(); }
@@ -693,6 +700,39 @@ test('/app: the Speak filter stays editable when a traveler walks out of reach w
     await change.press('Escape');
     await expect(targets).toHaveCount(0);
     await expect(change).toBeFocused();
+  } finally { await context.close(); await server.close(); }
+});
+
+test('/app: a new Speak shortcut after a round trip addresses the traveler just chosen', async ({browser}) => {
+  // Review of #225: leaving clears the shortcut, and a second one numbered
+  // like the first passed for it, so the line went to the earlier traveler.
+  const server = await fixture(); const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    const relay = await enter(page, server, '/app');
+    const panel = page.getByText('Travelers & chat', {exact: true}).locator('..');
+    const here = await page.locator('#node-name').getAttribute('title');
+    for (const [name, id] of [['Tessera', 'e'], ['Halden', 'f']]) {
+      relay.send({type: 'agent_enter', name, persona: 'tender', participant_id: id.repeat(32)});
+      relay.send({type: 'agent_move', name, persona: 'tender', node: here, participant_id: id.repeat(32)});
+    }
+    const interact = page.getByRole('region', {name: 'Interact here'});
+    await panel.getByRole('button', {name: 'Speak to Tessera', exact: true}).click();
+    await expect(interact.locator('#speak-addressee')).toHaveText(/^Tessera/);
+    await interact.getByRole('button', {name: 'Puzzle', exact: true}).click();
+    // Away and back, with Puzzle still open.
+    const nav = page.locator('enfolded-navigation');
+    await nav.locator('.top button').first().click();
+    await expect(page.locator('#node-name')).not.toHaveAttribute('title', here);
+    await nav.getByRole('button', {name: new RegExp(here.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))}).first().click();
+    await expect(page.locator('#node-name')).toHaveAttribute('title', here);
+    await panel.getByRole('button', {name: 'Speak to Halden', exact: true}).click();
+    await expect(interact.locator('#speak-addressee')).toHaveText(/^Halden/);
+    let sent = null;
+    await page.route('**/agent/voice*', route => { sent = route.request().postDataJSON(); return route.fulfill({json: {response: 'Well met.', ai: false}}); });
+    await interact.getByLabel('Message to Halden').fill('Which way did you come?');
+    await interact.getByRole('button', {name: 'Speak to Halden', exact: true}).click();
+    await expect.poll(() => sent?.agent_name).toBe('Halden');
   } finally { await context.close(); await server.close(); }
 });
 

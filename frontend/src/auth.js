@@ -16,13 +16,14 @@ const params = new URLSearchParams(
 
 const urlKey = params.get("key");
 // What this tab remembers for one viewer (the threshold they stood at, the
-// chat lines they were shown) does not pass to another invitation opened in
+// chat lines they were shown, the text they had not sent) does not pass to another invitation opened in
 // the same tab.
 try {
   if (urlKey && typeof localStorage !== "undefined" && typeof sessionStorage !== "undefined"
       && urlKey !== localStorage.getItem(KEY_STORE)) {
     sessionStorage.removeItem("nw_threshold");
     sessionStorage.removeItem("nw_chat_lines");
+    sessionStorage.removeItem("nw_drafts");
   }
 } catch { /* storage unavailable: nothing was remembered */ }
 const invitedName = globalThis.EnfoldedClient.rememberInvite(

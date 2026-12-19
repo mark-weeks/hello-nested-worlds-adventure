@@ -24,7 +24,7 @@ from typing import Iterable
 
 # The revision of the prompt's wording, part of every picture key: a picture
 # made from an earlier wording is not served for this one.
-PROMPT_REVISION = "sensory-v2"
+PROMPT_REVISION = "sensory-v3"
 
 # An image route refuses a prompt longer in bytes than its input bound
 # (`openai_images.prepare`); the documented route sets that bound at 2000.
@@ -223,17 +223,24 @@ _STABILITY = {
     "collapsing": "collapsing inward, tearing apart",
 }
 _GALAXY_SHAPES = {
-    "elliptical": "a smooth elliptical cloud of stars fading evenly from a bright centre to an oval edge",
+    "elliptical": "a smooth, featureless oval glow of old golden stars, like a softly lit egg, "
+                  "brightest at the centre and fading evenly to its edge",
     "spiral": "a disc with distinct spiral arms winding out from the centre",
     "barred spiral": "a straight luminous bar with spiral arms curling from its ends",
-    "irregular": "irregular clumps of stars in an asymmetric outline",
-    "ring": "a luminous ring of stars around a sparse interior",
-    "lenticular": "a smooth lenticular disc with a central bulge",
-    "shell": "concentric shells of starlight",
-    "tidal plume": "a long tidal plume of stars trailing to one side",
-    "double core": "a double core with two distinct concentrations of starlight",
-    "threadwork": "fine threadwork of interconnected stellar strands",
+    "irregular": "ragged, lopsided clumps of stars with no centre and no symmetry",
+    "ring": "one luminous ring of stars around a dark, nearly empty middle, like a wheel without spokes",
+    "lenticular": "a smooth lens of stars seen edge-on, a thin featureless spindle with a central bulge",
+    "shell": "a soft round glow wrapped in several faint nested arcs of starlight, "
+             "like ripples spreading on still water",
+    "tidal plume": "a compact body of stars with one long tidal plume trailing far to one side",
+    "double core": "two separate bright cores side by side inside one shared oval haze of stars",
+    "threadwork": "a loose web of thin stellar strands crossing each other, with knots of light where they meet",
 }
+# The one thing an image model draws for "galaxy" unless told otherwise. The
+# round 5 playtest saw arms on an elliptical and a shell galaxy whose prompts
+# only described their own form, so the other shapes rule the arms out.
+_ARMED_SHAPES = frozenset({"spiral", "barred spiral"})
+_NO_ARMS = "spiral arms, a pinwheel, a flat swirling disc or dark dust lanes"
 _STAR_TYPES = {
     "yellow dwarf":     "a steady yellow star",
     "red dwarf":        "a small dim red star",
@@ -298,7 +305,7 @@ def _show_galaxy(p: dict) -> list[str]:
     if shape:
         out.append(_GALAXY_SHAPES.get(shape, f"{shape} in shape"))
     if _text(p, "dust"):
-        pattern = "lanes" if shape in ("spiral", "barred spiral") else "haze"
+        pattern = "lanes" if shape in _ARMED_SHAPES else "haze"
         out.append(f"{_text(p, 'dust')} dust {pattern}")
     density = _number(p, "star_density")
     if density is not None:
@@ -664,6 +671,12 @@ def assemble_prompt(level: str, name: str, properties: dict,
     modifiers = derive_modifiers(properties, history, ripple_score)
     subject   = _SUBJECTS.get(level, _a(str(level).lower()))
     rules     = _SCALE_RULES.get(level)
+    shape = _text(properties, "shape") if level == "Galaxy" else ""
+    if shape:
+        # The shape leads: it is the first thing said about the picture.
+        subject = f"{_a(shape)} galaxy seen whole from intergalactic space"
+        if shape not in _ARMED_SHAPES:
+            rules = (rules[0], f"{_NO_ARMS}, {rules[1]}")
     without_settlement = level == "Region" and properties.get("has_settlement") is False
     if without_settlement:
         # Allow underground and drowned terrain, as well as open landscapes.

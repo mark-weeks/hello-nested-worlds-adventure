@@ -147,3 +147,20 @@ describe("chronicle entry", () => {
     }
   });
 });
+
+describe("chronicle times", () => {
+  it("shows a stored UTC time as the reader's own month, day and minute", async () => {
+    const { localWhen } = await import("../mutations.js");
+    const stored = "2026-12-19 16:40:02";
+    const there = new Date("2026-12-19T16:40:02Z");
+    const two = n => String(n).padStart(2, "0");
+    expect(localWhen(stored)).toBe(`${two(there.getMonth() + 1)}-${two(there.getDate())} ${two(there.getHours())}:${two(there.getMinutes())}`);
+    expect(localWhen("2026-12-19 16:40:02.123456")).toBe(localWhen(stored));
+  });
+  it("falls back to the stored characters for a time it cannot read", async () => {
+    const { localWhen } = await import("../mutations.js");
+    expect(localWhen("")).toBe("");
+    expect(localWhen(undefined)).toBe("");
+    expect(localWhen("not a time at all")).toBe("not a time at all".slice(5, 16));
+  });
+});

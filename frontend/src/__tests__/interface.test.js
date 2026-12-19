@@ -32,3 +32,20 @@ describe('semantic interface foundations',()=>{
     }
   });
 });
+
+describe("the line under Conditions", () => {
+  const cue = node => globalThis.EnfoldedInterface.cue(node);
+  it("names only the material and air a place has", () => {
+    // Round 5: "mineral · still atmosphere · retained trace" at a galaxy.
+    const galaxy = { level: "Galaxy", properties: { shape: "shell" }, senses: { material: "mineral", atmosphere: "still", memory: "abcd" } };
+    expect(cue(galaxy)).toBe("retained trace");
+    expect(cue({ level: "Galaxy", properties: {}, senses: { material: "mineral", atmosphere: "still" } })).toBe("");
+    const thing = { level: "Object", properties: { material: "stone", air: "warm" }, senses: { material: "stone", atmosphere: "heat" } };
+    expect(cue(thing)).toBe("stone · heat atmosphere");
+    expect(cue({ level: "Room", properties: { air: "dry" }, senses: { material: "mineral", atmosphere: "still" } })).toBe("still atmosphere");
+    // A planet's air is its sky (review of #225: the line had gone empty on every planet).
+    expect(cue({ level: "Planet", properties: { sky: "amber haze" }, senses: { material: "mineral", atmosphere: "still" } })).toBe("still atmosphere");
+    // What the senses read out of geometry, biome or aspect is not a fallback.
+    expect(cue({ level: "Planet", properties: { biome: "basalt desert" }, senses: { material: "stone", atmosphere: "dust" } })).toBe("stone · dust atmosphere");
+  });
+});
