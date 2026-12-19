@@ -1,4 +1,4 @@
-import {disclose} from "./disclosures.js";
+import { disclose, openAccount } from "./disclosures.js";
 import {acknowledgeCurrentStudy, studyEnvironment} from './study-fixture.js';
 import { expect, test } from '@playwright/test';
 import { spawn } from 'node:child_process';
@@ -70,14 +70,6 @@ async function enter(page, server, route='/ideas') {
   }, key);
   await page.goto(server.url + route);
 }
-async function keyboardTo(page, target) {
-  for (let i=0;i<60;i++) {
-    await page.keyboard.press('Tab');
-    if (await target.evaluate(node => node === document.activeElement)) return;
-  }
-  throw new Error('Could not reach control with keyboard');
-}
-
 for (const mobile of [false,true]) {
   for (const route of ['/app']) {
     test(`Ideas returns from ${'the scene'} in the same tab on ${mobile ? 'mobile' : 'desktop'}`, async ({page,context}) => {
@@ -85,15 +77,17 @@ for (const mobile of [false,true]) {
       try {
         await page.setViewportSize(mobile ? {width:390,height:844} : {width:1440,height:1000});
         await enter(page,server,route);
-        await disclose(page,"Sound & help");
-        const link = page.getByRole('link',{name:'Ideas',exact:true});
+        await openAccount(page);
+        const link = page.getByRole('menuitem',{name:'Ideas',exact:true});
         await expect(link).toBeVisible();
-        await expect(page.getByRole('link',{name:"Player's Guide ↗",exact:true})).toBeVisible();
+        await expect(page.getByRole('menuitem',{name:"Player's Guide ↗",exact:true})).toBeVisible();
         await expect(link).toHaveAttribute('href','/ideas');
         await expect.poll(() => page.evaluate(() => localStorage.getItem('nw_last_node'))).not.toBeNull();
         const priorNode = await page.evaluate(() => localStorage.getItem('nw_last_node'));
         await capture(page,`${'scene'}-${mobile ? 'mobile' : 'desktop'}`);
-        await keyboardTo(page,link);
+        // Inside the menu the arrow keys move, and End reaches its last item.
+        await page.keyboard.press('End');
+        await expect(link).toBeFocused();
         await page.keyboard.press('Enter');
         await expect(page.locator('#board')).toBeVisible();
         await expect(page.locator('#attribution')).toContainText('Ada');

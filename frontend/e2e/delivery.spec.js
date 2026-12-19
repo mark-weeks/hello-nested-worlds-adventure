@@ -195,7 +195,7 @@ for(const route of ['/app']) {
         return node.node.properties.star_density;
       },{timeout:15000}).toBe(expected);
       await page.goto(server.url+route);
-      await disclose(page,'History & journal');
+      await disclose(page,'History');
       // The settled work reads as fiction in both chronicles, never as a bare row label.
       await page.getByText('Conditions here',{exact:true}).click();await expect(page.getByText(String(expected),{exact:true}).first()).toBeVisible();
         await page.getByRole('button',{name:'View full chronicle'}).click();

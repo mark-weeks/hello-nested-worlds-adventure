@@ -60,7 +60,7 @@ async function returning(page, key = null) {
     if (location.protocol !== "http:") return;
     localStorage.setItem("nw_seen_intro", "1");
     localStorage.setItem("nw_player_name", name);
-    localStorage.setItem("nw_sound_preference", "off");
+    localStorage.setItem("nw_sound_muted","1");
     if (key && !new URLSearchParams(location.search).has("key")) {
       localStorage.setItem("nw_beta_key", key);
     }

@@ -1,0 +1,302 @@
+// The page corner on the living scene and the world map: mute, volume and the
+// avatar button whose menu holds the player's own things.
+import {test,expect} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {serveBrowser} from './server.js';
+import {serveUX,enterUX,key} from './ux-fixture.js';
+import {acknowledgeCurrentStudy} from './study-fixture.js';
+import {openAccount} from './disclosures.js';
+const samples=JSON.parse(await readFile(new URL('./fixtures/visual-language.json',import.meta.url),'utf8'));
+const region=samples[0].before.name;
+const otherKey='nw_'+'b'.repeat(32);
+// Two invited players in one world, for what happens when a browser changes invitation.
+async function startTwo(){
+  const directory=await mkdtemp(path.join(tmpdir(),'enfolded-account-'));
+  const database=path.join(directory,'worlds.db');
+  const seeded=spawnSync(process.env.ENFOLDED_PYTHON || 'python',['-c',`
+from pathlib import Path
+import sys
+import persistence
+persistence._DB_PATH=Path(sys.argv[1])
+persistence.mint_invite_key('nw_'+'a'*32,'Ada')
+persistence.mint_invite_key('nw_'+'b'*32,'Bea')
+from multiverse import store
+store.ensure_born(382)
+`,database],{cwd:path.resolve(import.meta.dirname,'../..'),encoding:'utf8'});
+  if(seeded.status!==0)throw new Error(seeded.stderr);
+  const server=await serveBrowser({database});
+  return {...server,close:async()=>{await server.close();await rm(directory,{recursive:true,force:true});}};
+}
+const profile=async server=>(await (await fetch(server.url+'/profile',{headers:{'X-Beta-Key':key}})).json()).profile;
+
+for(const route of ['/app','/']) test(`${route}: the corner holds sound and the account menu, and the panel keeps play`,async({page})=>{
+  const server=await serveUX();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  try{
+    await page.setViewportSize({width:1440,height:960});
+    await enterUX(page,server,route,region);
+    await expect(page.locator('#node-name')).toBeVisible();
+    const corner=page.getByRole('group',{name:'Sound and account',exact:true});
+    const account=corner.getByRole('button',{name:'Account menu for UX traveler',exact:true});
+    await expect(corner.getByRole('button',{name:'Mute sound',exact:true})).toBeVisible();
+    await expect(corner.getByRole('slider',{name:'Score volume',exact:true})).toBeVisible();
+    // Top right of the page, clear of the place name.
+    const box=await corner.boundingBox(),name=await page.locator('#node-name').boundingBox();
+    expect(box.y).toBeLessThan(24);expect(1440-(box.x+box.width)).toBeLessThan(32);
+    expect(name.y).toBeGreaterThanOrEqual(box.y+box.height);
+    // The saved avatar is what the button shows.
+    await expect(account).toHaveText('🏮');
+
+    const menu=await openAccount(page);
+    await expect(menu.locator('.account-who')).toContainText('UX traveler');
+    await expect(menu.getByRole('menuitemradio')).toHaveCount(4);
+    await expect(menu.getByRole('menuitemradio',{name:'Lantern',exact:true})).toBeFocused();
+    const links=menu.getByRole('menuitem');
+    await expect(links).toHaveText([/^Identity/,'Journal',"Player's Guide ↗",'Ideas']);
+    await expect(links.nth(0)).toHaveAttribute('href',/^\/journal\?seed=382&node=.+#identity$/);
+    await expect(links.nth(1)).toHaveAttribute('href',/^\/journal\?seed=382&node=[^#]+$/);
+    await expect(links.nth(2)).toHaveAttribute('href','/guide');
+    await expect(links.nth(3)).toHaveAttribute('href','/ideas');
+
+    // Each of these now has one home: none is left in the right panel.
+    const panel=page.locator('.world-panel');
+    await expect(panel.getByText('Sound & help',{exact:true})).toHaveCount(0);
+    await expect(panel.getByRole('link')).toHaveCount(0);
+    await expect(panel.getByRole('slider')).toHaveCount(0);
+    await expect(panel.locator('summary').filter({hasText:/^(Conditions here|History|Travelers & chat)$/})).toHaveCount(3);
+    expect(errors).toEqual([]);
+  }finally{await server.close();}
+});
+
+test('the account menu works from the keyboard and closes without losing the player\'s place',async({page})=>{
+  const server=await serveUX();
+  try{
+    await page.setViewportSize({width:1440,height:960});
+    await enterUX(page,server,'/app',region);
+    const account=page.locator('#btn-account');
+    await account.focus();await page.keyboard.press('ArrowDown');
+    const menu=page.getByRole('menu',{name:'Account',exact:true});
+    await expect(menu.getByRole('menuitemradio',{name:'Lantern',exact:true})).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(menu.getByRole('menuitem',{name:'Ideas',exact:true})).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitemradio',{name:'Lantern',exact:true})).toBeFocused();
+    await page.keyboard.press('ArrowUp');await page.keyboard.press('ArrowUp');
+    await expect(menu.getByRole('menuitem',{name:"Player's Guide ↗",exact:true})).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(account).toBeFocused();
+    await expect(account).toHaveAttribute('aria-expanded','false');
+
+    // A press elsewhere closes it too, and the press still does its own work.
+    await account.click();await expect(menu).toBeVisible();
+    const view=page.locator('enfolded-navigation').getByRole('button',{name:'World map',exact:true});
+    await view.click();
+    await expect(menu).toHaveCount(0);
+    await expect(page.getByRole('region',{name:'World map',exact:true})).toBeVisible();
+  }finally{await server.close();}
+});
+
+test('choosing an avatar saves the avatar alone, keeps the keyboard in the menu and survives a reload',async({page})=>{
+  const server=await serveUX();
+  try{
+    await enterUX(page,server,'/app',region);
+    await expect(page.locator('#node-name')).toBeVisible();
+    await expect(page.locator('#btn-account')).toHaveText('🏮');
+    // The Journal page publishes a bio after this tab read the profile.
+    const saved=await fetch(server.url+'/profile/save',{method:'POST',headers:{'X-Beta-Key':key,'Content-Type':'application/json'},
+      body:JSON.stringify({bio:'Walks the cold places.',goals:'Open every seal.',avatar:'lantern',published:true,seed:382})});
+    expect(saved.ok).toBe(true);
+    const sent=[];page.on('request',r=>{if(r.method()==='POST' && new URL(r.url()).pathname.startsWith('/profile'))sent.push([new URL(r.url()).pathname,r.postDataJSON()]);});
+    const menu=await openAccount(page);
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitemradio',{name:'Leaf',exact:true})).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menu.getByRole('status')).toHaveText('Avatar saved.');
+    await expect(menu.getByRole('menuitemradio',{name:'Leaf',exact:true})).toHaveAttribute('aria-checked','true');
+    await expect(menu.getByRole('menuitemradio',{name:'Leaf',exact:true})).toBeFocused();
+    await expect(page.locator('#btn-account')).toHaveText('🍃');
+    expect(sent).toEqual([['/profile/avatar',{avatar:'leaf',seed:382}]]);
+    expect(await profile(server)).toMatchObject({avatar:'leaf',bio:'Walks the cold places.',goals:'Open every seal.',published:true});
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(page.locator('#btn-account')).toBeFocused();
+    await page.reload();
+    await expect(page.locator('#btn-account')).toHaveText('🍃');
+
+    // A refused save says so in the menu, leaves the avatar as it was, and Escape still closes.
+    await page.route('**/profile/avatar',r=>r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'Choose an available avatar.'})}));
+    const again=await openAccount(page);
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+    await expect(again.getByRole('status')).toHaveText('Choose an available avatar.');
+    await expect(again.getByRole('menuitemradio',{name:'Star',exact:true})).toBeFocused();
+    await expect(page.locator('#btn-account')).toHaveText('🍃');
+    expect((await profile(server)).avatar).toBe('leaf');
+    await page.keyboard.press('Escape');
+    await expect(again).toHaveCount(0);
+  }finally{await server.close();}
+});
+
+test('a profile read that failed is asked again when the menu opens',async({page})=>{
+  const server=await serveUX();
+  try{
+    let reads=0;
+    await page.route('**/profile?*',r=>++reads===1 ? r.fulfill({status:503,contentType:'application/json',body:'{"error":"busy"}'}) : r.continue());
+    await enterUX(page,server,'/app',region);
+    await expect(page.locator('#node-name')).toBeVisible();
+    await expect.poll(()=>reads).toBe(1);
+    await expect(page.locator('#btn-account')).toHaveText('U');
+    // Opened from the keyboard, the read is asked again and the keyboard ends on the avatar shown.
+    await page.locator('#btn-account').focus();await page.keyboard.press('ArrowDown');
+    const menu=page.getByRole('menu',{name:'Account',exact:true});
+    await expect(menu.getByRole('menuitemradio')).toHaveCount(4);
+    expect(reads).toBe(2);
+    await expect(page.locator('#btn-account')).toHaveText('🏮');
+    await expect(menu.getByRole('menuitemradio',{name:'Lantern',exact:true})).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(page.locator('#btn-account')).toBeFocused();
+
+    // While the service stays down the menu says so and offers the read again.
+    await page.unroute('**/profile?*');
+    let down=true;
+    await page.route('**/profile?*',r=>down ? r.fulfill({status:503,contentType:'application/json',body:'{"error":"busy"}'}) : r.continue());
+    await page.reload();
+    await expect(page.locator('#btn-account')).toHaveText('U');
+    const closed=await openAccount(page);
+    const retry=closed.getByRole('menuitem',{name:'Your avatar could not be loaded. Try again',exact:true});
+    await expect(retry).toBeVisible();
+    await expect(closed.getByRole('menuitemradio')).toHaveCount(0);
+    await expect(retry).toBeFocused();
+    down=false;
+    await page.keyboard.press('Enter');
+    await expect(closed.getByRole('menuitemradio')).toHaveCount(4);
+    await expect(retry).toHaveCount(0);
+    await expect(closed.getByRole('menuitemradio',{name:'Lantern',exact:true})).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(closed.getByRole('menuitemradio',{name:'Leaf',exact:true})).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(closed).toHaveCount(0);
+  }finally{await server.close();}
+});
+
+// Every tab shares the stored invitation, so opening a second invitation in
+// another tab changes it under the first tab, at any moment.
+const SWITCHED='This browser is now using a different invitation. Reload this page before changing the avatar.';
+for(const timing of ['before the world welcomed this tab','between a failed profile read and its retry','while the profile was being read','after the menu loaded','while the save was in flight']) test(`an avatar never reaches another account when the invitation changes ${timing}`,async({context,page})=>{
+  const server=await startTwo();
+  const of=async k=>(await (await fetch(server.url+'/profile',{headers:{'X-Beta-Key':k}})).json()).profile;
+  const save=(k,bio)=>fetch(server.url+'/profile/save',{method:'POST',headers:{'X-Beta-Key':k,'Content-Type':'application/json'},body:JSON.stringify({bio,avatar:'lantern',published:false,seed:382})});
+  try{
+    for(const k of [key,otherKey])await acknowledgeCurrentStudy(server.url,k);
+    await save(key,'Ada bio');await save(otherKey,'Bea bio');
+    // The second tab: the same browser, so the same stored invitation.
+    const second=await context.newPage();
+    await second.goto(server.url+'/guide');
+    const switchInvite=()=>second.evaluate(k=>localStorage.setItem('nw_beta_key',k),otherKey);
+    let releaseWelcome=null,releaseRead=null,releaseSave=null,reads=0;
+    const asked=[];page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/profile'))asked.push(r.headers()['x-beta-key']);});
+    if(timing==='before the world welcomed this tab')await page.routeWebSocket(/\/ws\?/,socket=>{
+      const peer=socket.connectToServer();const held=[];let open=false;
+      releaseWelcome=()=>{open=true;for(const m of held)socket.send(m);};
+      peer.onMessage(m=>{if(open)socket.send(m);else held.push(m);});
+      socket.onMessage(m=>peer.send(m));
+    });
+    if(timing==='between a failed profile read and its retry')await page.route('**/profile?*',r=>++reads===1 ? r.fulfill({status:503,contentType:'application/json',body:'{"error":"busy"}'}) : r.continue());
+    if(timing==='while the profile was being read')await page.route('**/profile?*',async r=>{await new Promise(done=>{releaseRead=done;});await r.continue();});
+    if(timing==='while the save was in flight')await page.route('**/profile/avatar',async r=>{await new Promise(done=>{releaseSave=done;});await r.continue();});
+    await page.addInitScript(({key,node})=>{
+      if(sessionStorage.getItem('entered'))return;sessionStorage.setItem('entered','1');
+      localStorage.setItem('nw_beta_key',key);localStorage.setItem('nw_seen_intro','1');localStorage.setItem('nw_player_name','Ada');localStorage.setItem('nw_last_node',node);
+    },{key,node:region});
+    await page.goto(server.url+'/app');
+    await expect(page.locator('#node-name')).toBeVisible();
+    const account=page.locator('#btn-account');
+    if(timing==='before the world welcomed this tab'){
+      await expect.poll(()=>!!releaseWelcome).toBe(true);
+      await switchInvite();releaseWelcome();
+      await expect(page.getByText('● Connected to the shared world')).toBeVisible();
+    }
+    if(timing==='between a failed profile read and its retry'){
+      await expect.poll(()=>reads).toBe(1);
+      await switchInvite();
+    }
+    if(timing==='while the profile was being read'){
+      await expect.poll(()=>!!releaseRead).toBe(true);
+      await switchInvite();releaseRead();
+    }
+    const late=['after the menu loaded','while the save was in flight'].includes(timing);
+    if(late)await expect(account).toHaveText('🏮');
+    if(timing==='after the menu loaded')await switchInvite();
+    const menu=await openAccount(page);
+    await expect(menu.locator('.account-who')).toContainText('Ada');
+    if(!late){
+      // Nothing of the other account is read or shown, and there is no avatar to choose.
+      await expect(menu.getByRole('status')).toHaveText(SWITCHED);
+      await expect(menu.getByRole('menuitemradio')).toHaveCount(0);
+      await expect(menu.getByRole('menuitem',{name:/could not be loaded/})).toHaveCount(0);
+      await expect(account).toHaveText('A');
+      expect(await of(key)).toMatchObject({name:'Ada',avatar:'lantern',bio:'Ada bio'});
+    }else{
+      await menu.getByRole('menuitemradio',{name:'River',exact:true}).click();
+      if(timing==='while the save was in flight'){
+        // The save was already on its way under Ada's invitation: it lands on Ada.
+        await expect.poll(()=>!!releaseSave).toBe(true);
+        await switchInvite();releaseSave();
+        await expect(menu.getByRole('status')).toHaveText('Avatar saved.');
+        expect(await of(key)).toMatchObject({name:'Ada',avatar:'river',bio:'Ada bio'});
+      }else{
+        await expect(menu.getByRole('status')).toHaveText(SWITCHED);
+        await expect(account).toHaveText('🏮');
+        expect(await of(key)).toMatchObject({name:'Ada',avatar:'lantern',bio:'Ada bio'});
+      }
+    }
+    expect(await of(otherKey)).toMatchObject({name:'Bea',avatar:'lantern',bio:'Bea bio'});
+    // This tab never asked for a profile under the other invitation.
+    expect(asked.filter(k=>k!==key)).toEqual([]);
+  }finally{await server.close();}
+});
+
+test('Identity opens the public profile on the Journal page',async({page})=>{
+  const server=await serveUX();
+  try{
+    await page.setViewportSize({width:1280,height:700});
+    await enterUX(page,server,'/app',region);
+    const menu=await openAccount(page);
+    await menu.getByRole('menuitem',{name:/^Identity/}).click();
+    await expect(page).toHaveURL(url=>url.pathname==='/journal' && url.hash==='#identity');
+    await expect(page.getByRole('heading',{name:'Your public identity',exact:true})).toBeInViewport();
+  }finally{await server.close();}
+});
+
+test('on a phone the corner has its own row above the picture and the map toolbar, and a tap starts the score',async({browser})=>{
+  const server=await serveUX();
+  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  const page=await context.newPage();
+  try{
+    // The shared fixture enters muted; this player has made no sound choice.
+    await page.addInitScript(()=>{Storage.prototype.setItem=new Proxy(Storage.prototype.setItem,{apply:(set,store,args)=>args[0]==='nw_sound_muted' && !window.__entered ? undefined : Reflect.apply(set,store,args)});});
+    await enterUX(page,server,'/app',region);
+    await expect(page.locator('#node-name')).toBeVisible();
+    await page.evaluate(()=>{window.__entered=true;});
+    const corner=page.getByRole('group',{name:'Sound and account',exact:true});
+    const box=await corner.boundingBox(),art=await page.locator('.scene-art').boundingBox();
+    expect(box.y+box.height).toBeLessThanOrEqual(art.y);
+    expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(390);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    for(const control of await corner.locator('button').all()){const b=await control.boundingBox();expect(Math.min(b.width,b.height)).toBeGreaterThanOrEqual(44);}
+    await page.locator('#node-name').tap();
+    await expect.poll(()=>page.evaluate(()=>window._nwAmbience?.enabled && window._nwAmbience.ctx.state)).toBe('running');
+    const menu=await openAccount(page);
+    const m=await menu.boundingBox();
+    expect(m.x).toBeGreaterThanOrEqual(0);expect(m.x+m.width).toBeLessThanOrEqual(390);
+    await page.keyboard.press('Escape');
+    // The map's own toolbar stays clear of the corner.
+    await page.locator('enfolded-navigation').getByRole('button',{name:'World map',exact:true}).tap();
+    const find=await page.getByRole('button',{name:'Find me',exact:true}).boundingBox();
+    expect(find.y).toBeGreaterThanOrEqual(box.y+box.height);
+  }finally{await context.close();await server.close();}
+});

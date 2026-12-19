@@ -31,9 +31,31 @@
 .traveler-more > summary::-webkit-details-marker { display:none; }
 .traveler-more[open] { flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end; }
 .traveler-more[open] > summary { color:var(--accent);border-color:var(--accent); }
-.sound-controls { display:flex; flex-wrap:wrap; gap:12px;align-items:center; }
-.sound-controls label { display:flex;gap:8px;align-items:center; }
-.sound-controls input { width:90px; }
+/* Sound and the player's own things share the page corner on the scene and the map. */
+.world-layout { position:relative; }
+.account-bar { position:absolute;top:12px;right:16px;z-index:5;display:flex;align-items:center;gap:8px;padding:4px;border-radius:999px;background:color-mix(in srgb,var(--surface) 88%,transparent); }
+.corner-button { width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;cursor:pointer; }
+.corner-button[aria-pressed=true] { color:var(--attention);border-color:var(--attention); }
+.corner-button.avatar { font-size:1.25rem;line-height:1; }
+.corner-button.avatar[aria-expanded=true] { border-color:var(--accent);color:var(--accent); }
+.corner-volume { width:90px;min-height:44px;padding:0;border:0;background:none;accent-color:var(--accent); }
+.account-menu { position:absolute;top:calc(100% + 8px);right:0;width:min(17rem,calc(100vw - 32px));padding:12px;display:flex;flex-direction:column;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:var(--contour);box-shadow:0 12px 32px rgb(0 0 0 / .45); }
+.account-menu p { margin:0; }
+.account-who { display:flex;gap:8px;align-items:center;padding:4px 8px 12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere; }
+.account-avatars { display:flex;align-items:center;gap:8px;padding:8px; }
+.account-label { flex:1;font-size:.875rem;color:var(--muted); }
+.account-avatars button { width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;cursor:pointer;font-size:1.125rem; }
+.account-avatars button[aria-checked=true] { border-color:var(--accent);box-shadow:0 0 0 2px var(--accent); }
+.account-avatars button[aria-disabled=true] { opacity:.6;cursor:progress; }
+.account-retry { text-align:left;min-height:44px;padding:6px 8px;cursor:pointer; }
+.account-status { font-size:.875rem;padding:0 8px; }
+.account-status:empty { display:none; }
+.account-menu a { display:flex;flex-direction:column;justify-content:center;min-height:44px;padding:6px 8px;border-radius:var(--contour);color:var(--text);text-decoration:none; }
+.account-menu a:hover,.account-menu a:focus-visible { background:var(--raised); }
+.account-menu small { color:var(--muted);font-size:.8125rem; }
+@media(min-width:901px) { .world-panel { padding-top:76px; } }
+/* In one column the corner takes its own row: over the picture it would cover the map's toolbar. */
+@media(max-width:900px) { .account-bar { position:relative;top:auto;right:auto;justify-self:end;margin:4px 12px;background:none; } }
 .chat-row { display:flex;gap:8px; }
 .chat-row input { flex:1; }
 @media(max-width:900px) {

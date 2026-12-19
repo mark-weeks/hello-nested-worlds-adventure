@@ -25,7 +25,7 @@ function TravelerMore({ viewer, name, participant, message = false, evidenceRef,
   </details>;
 }
 
-export default function TextPanel({ node, players, blocks = [], participantId, onBlock, blockBusy, blockStatus, onReport, community, agents = {}, connected, events, seed, depth, playerName, onChat, chatRestore, onJump, onSolved, onNodeChanged, onEnsurePosition, soundOn, onToggleSound, onWaybackListen, scoreVolume, onScoreVolume, sealed = null, answered = 0, speakDraft, speakTo = null, onSpeakWith, met = [], chatLines: recentChat = [] }) {
+export default function TextPanel({ node, players, blocks = [], participantId, onBlock, blockBusy, blockStatus, onReport, community, agents = {}, connected, events, seed, depth, playerName, onChat, chatRestore, onJump, onSolved, onNodeChanged, onEnsurePosition, onWaybackListen, sealed = null, answered = 0, speakDraft, speakTo = null, onSpeakWith, met = [], chatLines: recentChat = [] }) {
   const [chatInput, setChatInput] = useState("");
   const [chronicleOpen, setChronicleOpen] = useState(false);
   const [waybackOpen, setWaybackOpen] = useState(false);
@@ -64,10 +64,9 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
       </details>
     </details>
     <details className="secondary">
-      <summary>History & journal</summary>
+      <summary>History</summary>
       <div className="control-row">
         <button onClick={()=>setWaybackOpen(true)}>Replay History</button>
-        <a className="control" href={`/journal?seed=${seed}&node=${encodeURIComponent(node.name)}`}>Journal</a>
         <button onClick={()=>setChronicleOpen(true)}>View full chronicle</button>
       </div>
       <div className="feed" aria-label="Recent events">
@@ -113,14 +112,6 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
         <input aria-label="Message to travelers" aria-describedby={chatAccessibility.describedBy} maxLength={256} placeholder={!community ? "Loading chat…" : !community.chat.enabled ? "Chat unavailable" : connected ? "Say something…" : "Not connected"} value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>e.key==='Enter' && handleChat()} disabled={!connected || !community?.chat.enabled} />
         <button onClick={handleChat} disabled={!connected || !community?.chat.enabled || !chatInput.trim()}>Send</button>
       </div>
-    </details>
-    <details className="secondary">
-      <summary>Sound & help</summary>
-      <div className="sound-controls">
-        <button id="btn-sound" onClick={onToggleSound} aria-pressed={!!soundOn}>{soundOn ? 'Pause score' : 'Listen to this world'}</button>
-        <label>Volume <input aria-label="Score volume" type="range" min="0" max="1" step=".05" value={scoreVolume} onChange={e=>onScoreVolume(Number(e.target.value))} /></label>
-      </div>
-      <div className="control-row"><a className="control" href="/guide">Player's Guide ↗</a><a className="control" href="/ideas">Ideas</a></div>
     </details>
     <p className="quiet" role="status">{connected ? "● Connected to the shared world" : "○ Reconnecting to the shared world"}</p>
     {chronicleOpen && <Chronicle seed={seed} onClose={()=>setChronicleOpen(false)} />}

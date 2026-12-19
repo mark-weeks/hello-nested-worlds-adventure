@@ -49,7 +49,7 @@ test('the living scene credits only a background it can draw', async ({page}) =>
     await expect(canvas).toHaveAccessibleDescription(/AI-generated background for this place\./);
     expect(requests).toEqual(['Amber Ember Mechanism']);
 
-    await disclose(page, 'History & journal');
+    await disclose(page, 'History');
     await page.getByRole('button', {name: 'Replay History'}).click();
     const replay = page.getByRole('dialog', {name: /Replay History/});
     await expect(replay.getByText(drawn, {exact: true})).toBeVisible();

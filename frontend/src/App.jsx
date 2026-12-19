@@ -3,6 +3,8 @@ import "../../static/interface.js";
 import "../../static/interface.css";
 import SceneView from "./components/SceneView.jsx";
 import TextPanel from "./components/TextPanel.jsx";
+import AccountBar from "./components/AccountBar.jsx";
+import { rememberSound, soundWanted } from "./account.js";
 import useWorldSocket from "./ws.js";
 import { withKey, urlName, betaKey, inviteMark } from "./auth.js";
 import { addressDepth, addressPath, entryPath, findNodeByName, findPath, findNodeAddress, destinationAddress, placeUnreachedLine, rememberAddress, resumeDepth, savedAddress } from "./entry.js";
@@ -31,7 +33,6 @@ const NAME_KEY      = "nw_player_name";
 const LAST_NODE_KEY = "nw_last_node";   // resume: the node the player last stood on
 const LAST_DEPTH_KEY = "nw_view_depth"; // resume: enough of the prefix to contain it
 const INTRO_SEEN    = "nw_seen_intro";  // also read by the no-build pages
-const SOUND_KEY     = "nw_sound_preference";
 
 // The world's recent past is rendered into the event feed on load (via the
 // shared mutations.js) so a new arrival sees a world already in motion —
@@ -165,10 +166,9 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem("nw_score_volume", String(scoreVolume)); } catch { /* memory only */ } }, [scoreVolume]);
   // Sound is the intended default. Browsers still require a user gesture
   // before WebAudio can start; the first gesture activates this preference.
-  // Only an explicit mute opts out, and that choice survives reloads.
-  const [soundPreferred, setSoundPreferred] = useState(
-    () => localStorage.getItem(SOUND_KEY) !== "off",
-  );
+  // Only a mute made with the corner button opts out, and that choice
+  // survives reloads.
+  const [soundPreferred, setSoundPreferred] = useState(() => soundWanted(localStorage));
   const [waybackSoundPreview, setWaybackSoundPreview] = useState(false);
   const [passageLoadStatus, setPassageLoadStatus] = useState("idle");
   const [passageRetry, setPassageRetry] = useState(0);
@@ -912,18 +912,25 @@ export default function App() {
     setSoundOn(amb.enabled);
   }, [currentNode, seed, soundPreferred]);
 
-  // A returning player may bypass both onboarding buttons. Their first click
-  // or keypress in the app is the browser-approved activation gesture.
+  // A returning player may bypass both onboarding buttons. Their first click,
+  // tap or keypress in the app is the browser-approved activation gesture.
+  // A press alone does not unlock audio on a touch screen (the release
+  // does), so the app keeps listening until the audio clock is running.
+  const [audioRunning, setAudioRunning] = useState(false);
   useEffect(() => {
-    if (!soundPreferred || soundOn || !currentNode) return undefined;
-    const activate = () => enablePreferredSound();
-    document.addEventListener("pointerdown", activate, { capture: true, once: true });
-    document.addEventListener("keydown", activate, { capture: true, once: true });
-    return () => {
-      document.removeEventListener("pointerdown", activate, true);
-      document.removeEventListener("keydown", activate, true);
+    if (!soundPreferred || !currentNode || (soundOn && audioRunning)) return undefined;
+    const activate = () => {
+      enablePreferredSound();
+      const ctx = ambienceRef.current?.ctx;
+      if (!ctx) return;
+      const settle = () => setAudioRunning(ctx.state === "running");
+      if (ctx.state === "running") settle();
+      else ctx.resume().then(settle, () => {});
     };
-  }, [currentNode, enablePreferredSound, soundOn, soundPreferred]);
+    const gestures = ["pointerdown", "pointerup", "keydown", "click"];
+    for (const kind of gestures) document.addEventListener(kind, activate, true);
+    return () => { for (const kind of gestures) document.removeEventListener(kind, activate, true); };
+  }, [audioRunning, currentNode, enablePreferredSound, soundOn, soundPreferred]);
 
   // Wayback never owns a second audio engine. A deliberate "listen" gesture
   // enables (or retunes) the existing ambience with reconstructed state; when
@@ -956,12 +963,12 @@ export default function App() {
     const node = nodeStack[nodeStack.length - 1];
     if (amb.enabled) {
       amb.disable();
-      localStorage.setItem(SOUND_KEY, "off");
+      rememberSound(localStorage, false);
       setSoundPreferred(false);
       setSoundOn(false);
     } else {
       amb.enable(seed, node);
-      localStorage.setItem(SOUND_KEY, "on");
+      rememberSound(localStorage, true);
       setSoundPreferred(true);
       setSoundOn(amb.enabled);
     }
@@ -1011,6 +1018,11 @@ export default function App() {
   return (
     <main className="world-layout" style={globalThis.EnfoldedInterface.resolve(currentNode)}>
       <a className="skip-link" href="#interactions">Skip to interactions</a>
+      <AccountBar
+        playerName={playerName} participantId={participantId} seed={seed} node={currentNode}
+        soundOn={soundPreferred} onToggleSound={toggleSound}
+        scoreVolume={scoreVolume} onScoreVolume={setScoreVolume}
+      />
       <SceneView
         world={worldRootRef.current}
         outside={sealNotice?.room === currentNode.name && !sealNotice.opened}
@@ -1044,9 +1056,6 @@ export default function App() {
         onSolved={handleSolved}
         onNodeChanged={onComposerChanged}
         onEnsurePosition={ensurePosition}
-        soundOn={soundPreferred}
-        onToggleSound={toggleSound}
-        scoreVolume={scoreVolume} onScoreVolume={setScoreVolume}
         onWaybackListen={previewWaybackSound}
         sealed={sealNotice?.room === currentNode.name ? sealNotice : null}
         answered={answered.node === currentNode.name ? answered.count : 0}

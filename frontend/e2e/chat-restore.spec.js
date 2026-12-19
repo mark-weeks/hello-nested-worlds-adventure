@@ -49,7 +49,7 @@ async function enter(page, url, route, socket) {
   });
   await page.goto(url + route);
   await socket.welcomed;
-  await disclose(page, "History & journal");
+  await disclose(page, "History");
   await disclose(page, "Travelers & chat");
   return page.getByRole("textbox", { name: "Message to travelers" });
 }
@@ -176,7 +176,7 @@ test("/app gives a line back when its hold arrives during a deep traveler jump",
     releaseWorld();
 
     await expect(page.locator("#node-address")).toContainText(deep.address);
-    await disclose(page, "History & journal");
+    await disclose(page, "History");
     await disclose(page, "Travelers & chat");
     await expect(feed(page, "/app")).toContainText(`✕ ${HOLD}`);
     await expect(page.getByRole("textbox", { name: "Message to travelers" })).toHaveValue(HELD_LINE);

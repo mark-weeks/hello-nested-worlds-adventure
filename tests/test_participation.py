@@ -171,7 +171,7 @@ def test_every_gameplay_dispatch_is_fenced_before_world_writes_or_provider_calls
         assert status == 428 and body["participation_required"]
         assert headers["Cache-Control"] == "no-store"
     for path in ("/speak", "/agent/voice", "/image", "/puzzle/attempt", "/act", "/position",
-                 "/journal/note", "/profile/save", "/blocks", "/ideas/submit"):
+                 "/journal/note", "/profile/save", "/profile/avatar", "/blocks", "/ideas/submit"):
         assert http(path, body={"message": "hello", "node_name": "unknown"})[0] == 428
     assert persistence.get_mutations(382) == []
     assert not persistence.world_is_born(382)

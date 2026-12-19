@@ -1,4 +1,4 @@
-import { disclose } from "./disclosures.js";
+import { disclose, openAccount } from "./disclosures.js";
 // Both clients must actually render in a real browser, served by the real
 // Python server under the production CSP. Any pageerror or console.error is
 // a failure — the PixiJS-vs-CSP blank scene shipped precisely because
@@ -93,7 +93,7 @@ test("/app puzzle tab loads immediately and preserves a solved result", async ({
   });
 
   await page.goto("/app");
-  await page.getByRole("button", { name: "Puzzle" }).click();
+  await page.getByRole("button", { name: "Puzzle", exact: true }).click();
   await expect(page.getByText("The Remembered Door")).toBeVisible();
   await expect(page.getByText("Already resolved — solved by Ada.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Find puzzle here" })).toHaveCount(0);
@@ -132,32 +132,44 @@ test("/app refreshes canonical properties after an immediate node action", async
   await expect.poll(() => worldLoads).toBeGreaterThanOrEqual(2);
 });
 
-test("/app defaults sound on and remembers an explicit mute", async ({ page }) => {
+test("/app defaults sound on, drops a pause from the old control and remembers a mute", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("nw_seen_intro", "1");
     localStorage.setItem("nw_player_name", "SoundTester");
     if (!sessionStorage.getItem("sound-test-started")) {
-      localStorage.removeItem("nw_sound_preference");
+      // A pause saved by the folded "Sound & help" control, kept with no sign on screen.
+      localStorage.setItem("nw_sound_preference", "off");
+      localStorage.removeItem("nw_sound_muted");
       sessionStorage.setItem("sound-test-started", "1");
     }
   });
   await page.goto("/app");
 
-  const sound = page.locator("#btn-sound");
-  await expect(sound).toHaveText("Pause score");
-  await disclose(page,"Sound & help");
+  // The control is in the page corner with nothing to unfold.
+  const sound = page.getByRole("button", { name: "Mute sound", exact: true });
+  await expect(sound).toBeVisible();
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("slider", { name: "Score volume", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("nw_sound_preference"))).toBeNull();
+  await expect(page.getByText("Sound & help", { exact: true })).toHaveCount(0);
+
+  // The first gesture anywhere starts the score.
+  await page.locator("#node-name").click();
+  await expect.poll(() => page.evaluate(() => window._nwAmbience?.enabled && window._nwAmbience.ctx.state)).toBe("running");
+
   await sound.click();
-  await expect(sound).toHaveText("Listen to this world");
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("nw_sound_preference")))
-    .toBe("off");
+  await expect(sound).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => window._nwAmbience.enabled)).toBe(false);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("nw_sound_muted"))).toBe("1");
 
   await page.reload();
-  await expect(sound).toHaveText("Listen to this world");
-  await disclose(page,"Sound & help");
+  await expect(sound).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#node-name").click();
+  expect(await page.evaluate(() => !!window._nwAmbience?.enabled)).toBe(false);
   await sound.click();
-  await expect(sound).toHaveText("Pause score");
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("nw_sound_preference")))
-    .toBe("on");
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => page.evaluate(() => window._nwAmbience.enabled && window._nwAmbience.ctx.state)).toBe("running");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("nw_sound_muted"))).toBeNull();
 });
 
 test("/app opens a depth horizon automatically without losing the current node", async ({ page, request }) => {
@@ -180,10 +192,10 @@ test("/app opens a depth horizon automatically without losing the current node",
   await expect(page.getByText(horizonPhrase, { exact: true }).first()).toBeVisible();
   await expect(page.locator("enfolded-navigation .children")).toBeVisible();
   await expect(page.getByRole("button", { name: "Look within ↓" })).toHaveCount(0);
-  await disclose(page,"History & journal");
+  await disclose(page,"History");
   await expect(page.getByRole("button", { name: "View full chronicle" })).toBeVisible();
-  await disclose(page,"Sound & help");
-  await expect(page.getByRole("link", { name: "Player's Guide ↗" })).toBeVisible();
+  await openAccount(page);
+  await expect(page.getByRole('menuitem', { name: "Player's Guide ↗" })).toBeVisible();
 
   // Scene passages are real buttons, accessible even if the canvas fails.
   await page.locator("enfolded-navigation .children").getByRole("button").first().click();

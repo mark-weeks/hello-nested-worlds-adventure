@@ -173,6 +173,22 @@ def save_profile(participant: str, data: dict) -> dict:
     return profile(participant, owner=True)
 
 
+def set_avatar(participant: str, avatar) -> dict:
+    """Change the preset avatar alone, in one statement.
+
+    A whole-profile save sends back whatever bio, goals and visibility the
+    caller last read, so a save made elsewhere in between would be undone.
+    This touches no other column and carries no free text to screen.
+    """
+    if not isinstance(avatar, str) or avatar not in AVATARS:
+        raise ValueError("Choose an available avatar.")
+    with db.transaction() as conn:
+        conn.execute(f"""INSERT INTO participant_profiles(participant_id,avatar)
+            VALUES (?,?) ON CONFLICT(participant_id) DO UPDATE SET
+            avatar=excluded.avatar,updated_at={db._NOW}""", (participant, avatar))
+    return profile(participant, owner=True)
+
+
 def set_home(participant: str, seed: int, node: str | None):
     with db.transaction() as conn:
         conn.execute(f"""INSERT INTO participant_profiles(participant_id,home_seed,home_node)
