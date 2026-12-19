@@ -13,48 +13,40 @@ import re
 
 from multiverse.generator import DEFAULT_WORLD_SEED, LEVELS, generate_node_hierarchy
 from multiverse.node import SpatialNode
-from puzzles.data import LEVEL_POOLS
+from puzzles import riddles
 from puzzles.generators import build_puzzle
-from puzzles.types import Puzzle, PuzzleKind
+from puzzles.types import Puzzle
 
 
-DECODE_KINDS = {
-    PuzzleKind.ANAGRAM,
-    PuzzleKind.CIPHER,
-    PuzzleKind.PATTERN,
+# What a world must not be made of. A puzzle is a LOOKUP when its answer
+# is a label copied from somewhere else in the world; those families are
+# retired (owner direction, 2026-12-19) and the census fails if one is
+# ever served again. A puzzle is a DECODE when it undoes a transform on
+# one word: fair in small doses, dull as a staple.
+RETIRED_FAMILIES = {
+    "ancestral_compass", "bond", "enfold", "keeper_witness", "lineage",
+    "shift_cipher",
 }
 
-WORLD_READING_FAMILIES = {
-    "ancestral_compass",
-    "bond",
-    # The Augury reads this world's DYNAMICS — its lineage plus its sky's
-    # law made mechanical — the same epistemics as the structure families
-    # (ADR-010, gate class ratified by the owner 2026-08-29).
-    "causal_augury",
-    "enfold",
-    "keeper_witness",
-    "lineage",
-    "sealed_lock",
-}
+DECODE_FAMILIES = {"anagram", "carving"}
 
 MINIMUMS = {
-    "world_reading_family_ratio": 0.55,
-    "unique_prompt_ratio": 0.99,
+    # Authored riddles repeat across a world (never among the places one
+    # holder keeps); every generated question is its own.
+    "unique_prompt_ratio": 0.97,
     "unique_answer_ratio": 0.45,
-    "family_count": 10,
+    "family_count": 14,
     "kind_count": 8,
 }
 
 MAXIMUMS = {
-    "decode_family_ratio": 0.50,
-    "largest_family_ratio": 0.25,
+    "retired_family_ratio": 0.0,
+    "decode_family_ratio": 0.12,
+    "largest_family_ratio": 0.12,
 }
 
-_HANDWRITTEN_NAMES = frozenset(
-    puzzle.name
-    for pool in LEVEL_POOLS.values()
-    for puzzle in pool
-)
+_RIDDLE_NAMES = frozenset(row[0] for row in riddles.RIDDLES)
+_RHYME_NAMES = frozenset(row[0] for row in riddles.SCALE_RHYMES)
 _RENEWAL_SUFFIX = re.compile(r" · Renewal \d+$")
 
 
@@ -67,29 +59,47 @@ def puzzle_family(puzzle: Puzzle) -> str:
     this classifier so the launch gate cannot silently lose track of it.
     """
     name = _RENEWAL_SUFFIX.sub("", puzzle.name)
-    if name in _HANDWRITTEN_NAMES:
-        return "handwritten"
-    if name.startswith("The Causal Augury"):
-        return "causal_augury"
-    if name.startswith("The Keeper Witness"):
-        return "keeper_witness"
-    if name.startswith("The Ancestral Compass"):
-        return "ancestral_compass"
-    if name.startswith("The Sealed"):
-        return "sealed_lock"
-    if name.startswith("The Lineage Sigil"):
-        return "lineage"
-    if name.startswith("The Bond"):
-        return "bond"
-    if name.startswith(("The Enfolding Count", "The Depth Within", "The Fold Ordinal")):
-        return "enfold"
+    if name in _RIDDLE_NAMES:
+        return "riddle"
+    if name in _RHYME_NAMES:
+        return "scale_rhyme"
+    for prefix, family in _GENERATED_PREFIXES:
+        if name.startswith(prefix):
+            return family
     if "Jumbled" in name:
         return "anagram"
+    if name.endswith(" Carving"):
+        return "carving"
     if name.endswith(" Inscription"):
-        return "cipher"
+        return "shift_cipher"
     if name.endswith(" Progression"):
         return "numeric_pattern"
     raise ValueError(f"unclassified generated puzzle family: {puzzle.name!r}")
+
+
+_GENERATED_PREFIXES = (
+    ("The Causal Augury", "causal_augury"),
+    ("The Sealed", "sealed_lock"),
+    ("The Tumbler Code", "codebreaker"),
+    ("The Witnesses", "witnesses"),
+    ("The Arrivals", "arrivals"),
+    ("The Measures", "measures"),
+    ("The Last Stone", "last_stone"),
+    ("The Letter Sum", "letter_sum"),
+    ("The Resonant Word", "resonant_word"),
+    ("The Single Thread", "single_thread"),
+    ("The Waking", "waking"),
+    ("The Lamps", "lamps"),
+    ("The Sliding Frame", "sliding_frame"),
+    ("The Turning Channels", "turning_channels"),
+    ("The Keeper Witness", "keeper_witness"),
+    ("The Ancestral Compass", "ancestral_compass"),
+    ("The Lineage Sigil", "lineage"),
+    ("The Bond of the ", "bond"),
+    ("The Enfolding Count", "enfold"),
+    ("The Depth Within", "enfold"),
+    ("The Fold Ordinal", "enfold"),
+)
 
 
 def _walk(root: SpatialNode) -> list[SpatialNode]:
@@ -108,14 +118,12 @@ def summarize_puzzles(puzzles: list[Puzzle], *, seed: int, epoch: int = 0) -> di
     families = [puzzle_family(puzzle) for puzzle in puzzles]
     family_counts = Counter(families)
     kind_counts = Counter(puzzle.kind.name for puzzle in puzzles)
-    decode_count = sum(puzzle.kind in DECODE_KINDS for puzzle in puzzles)
-    world_reading_count = sum(
-        family in WORLD_READING_FAMILIES for family in families
-    )
+    decode_count = sum(family in DECODE_FAMILIES for family in families)
+    retired_count = sum(family in RETIRED_FAMILIES for family in families)
 
     metrics: dict[str, float | int] = {
         "decode_family_ratio": decode_count / total,
-        "world_reading_family_ratio": world_reading_count / total,
+        "retired_family_ratio": retired_count / total,
         "unique_prompt_ratio": len({puzzle.prompt for puzzle in puzzles}) / total,
         "unique_answer_ratio": len({puzzle.answer for puzzle in puzzles}) / total,
         "largest_family_ratio": max(family_counts.values()) / total,

@@ -1,10 +1,9 @@
-import re
-
 import pytest
 
 from multiverse.generator import DEFAULT_WORLD_SEED, generate_node_hierarchy
 from multiverse import store
-from puzzles.generators import _answer_leaks, _edge_marks, build_puzzle
+from puzzles import quality
+from puzzles.generators import _answer_leaks, build_puzzle
 from puzzles.quality import puzzle_family, summarize_puzzles
 from puzzles.types import Puzzle, PuzzleKind
 
@@ -30,108 +29,25 @@ def launch_puzzle_census():
     }
 
 
-class TestWorldReadingFamilies:
-    def _examples(self, launch_puzzle_census, prefix):
-        return [
-            (node, puzzle)
-            for node, puzzle in launch_puzzle_census["pairs"]
-            if puzzle.name.startswith(prefix)
-        ]
-
-    def test_keeper_witness_scales_from_landmark_to_composition(
-        self, launch_puzzle_census,
-    ):
-        examples = self._examples(
-            launch_puzzle_census, "The Keeper Witness",
-        )
-        assert examples
-        gentle = [(node, puzzle) for node, puzzle in examples
-                  if puzzle.difficulty <= 2]
-        hard = [(node, puzzle) for node, puzzle in examples
-                if puzzle.difficulty >= 3]
-        assert gentle and hard
-
-        for node, puzzle in gentle[::20]:
-            ancestors = []
-            holder = node.parent
-            while holder is not None:
-                ancestors.append(holder)
-                holder = holder.parent
-            readable_names = {
-                ancestor.name.rsplit("-", 1)[0].lower()
-                for ancestor in ancestors
-            }
-            assert puzzle.kind is PuzzleKind.NAVIGATION
-            assert puzzle.answer in readable_names
-            assert not _answer_leaks(puzzle, node)
-
-        for node, puzzle in hard[::20]:
-            ancestor_names = []
-            holder = node.parent
-            while holder is not None:
-                ancestor_names.append(holder.name.rsplit("-", 1)[0].lower())
-                holder = holder.parent
-            answer_words = puzzle.answer.split()
-            expected_words = 2 if puzzle.difficulty == 3 else 3
-            assert len(answer_words) == expected_words
-            assert puzzle.answer not in ancestor_names
-            assert all(
-                word in {part for name in ancestor_names for part in name.split()}
-                for word in answer_words
-            )
-            assert not _answer_leaks(puzzle, node)
-
-    def test_ancestral_compass_is_a_four_mark_composition(
-        self, launch_puzzle_census,
-    ):
-        examples = self._examples(
-            launch_puzzle_census, "The Ancestral Compass",
-        )
-        assert examples
-        for node, puzzle in examples[::40]:
-            assert puzzle.kind is PuzzleKind.LOGIC
-            assert len(puzzle.answer) == 4
-            assert puzzle.answer.isalnum()
-            match = re.search(
-                r"At the (.*?), read its (.*?);.*Then, at the (.*?), "
-                r"do the same with its (.*?)\.",
-                puzzle.prompt,
-            )
-            assert match, puzzle.prompt
-            outer_level, outer_label, inner_level, inner_label = match.groups()
-            ancestors = {}
-            holder = node.parent
-            while holder is not None:
-                ancestors[holder.level] = holder
-                holder = holder.parent
-            outer_value = ancestors[outer_level].properties[
-                outer_label.replace(" ", "_")
-            ]
-            inner_value = ancestors[inner_level].properties[
-                inner_label.replace(" ", "_")
-            ]
-            assert puzzle.answer == (
-                _edge_marks(outer_value) + _edge_marks(inner_value)
-            )
-            assert not _answer_leaks(puzzle, node)
-
-    def test_direct_resolution_preserves_world_reading_puzzles(
+class TestFamiliesStandAlone:
+    def test_direct_resolution_rebuilds_every_family(
         self, launch_puzzle_census,
     ):
         # Runtime node resolution reconstructs ancestors but not descendants;
-        # both families must therefore depend on the ancestor chain alone.
-        examples = self._examples(
-            launch_puzzle_census, "The Keeper Witness",
-        ) + self._examples(
-            launch_puzzle_census, "The Ancestral Compass",
-        )
-        assert examples
-        for node, puzzle in examples[::75]:
+        # every family must therefore grow the same question for a node
+        # resolved on its own as for the node in the full tree.
+        seen = set()
+        for node, puzzle in launch_puzzle_census["pairs"]:
+            family = puzzle_family(puzzle)
+            if family in seen:
+                continue
+            seen.add(family)
             twin = store.resolve_node_by_name(DEFAULT_WORLD_SEED, node.name)
             rebuilt = build_puzzle(twin)
             assert (rebuilt.name, rebuilt.prompt, rebuilt.answer) == (
                 puzzle.name, puzzle.prompt, puzzle.answer
-            )
+            ), family
+        assert len(seen) >= quality.MINIMUMS["family_count"]
 
     def test_multiword_answer_leaks_are_screened_mechanically(
         self, launch_puzzle_census,
@@ -157,7 +73,7 @@ class TestWorldReadingFamilies:
         self, launch_puzzle_census,
     ):
         for suffix, family in (
-            (" Inscription", "cipher"),
+            (" Carving", "carving"),
             (" Progression", "numeric_pattern"),
         ):
             example = next(
@@ -172,14 +88,13 @@ class TestWorldReadingFamilies:
             )
             assert puzzle_family(renewed) == family
 
-        # A static title that happens to share a generated-family prefix stays
-        # authored; explicit pool membership wins over naming convention.
+        # A retired family is still recognised, so the census can refuse it.
         assert puzzle_family(Puzzle(
-            name="The Bond Pattern",
-            kind=PuzzleKind.PATTERN,
-            prompt="Count the bonds.",
-            answer="16",
-        )) == "handwritten"
+            name="The Keeper Witness of the Room",
+            kind=PuzzleKind.NAVIGATION,
+            prompt="Climb one fold.",
+            answer="still rain",
+        )) == "keeper_witness"
         with pytest.raises(ValueError, match="unclassified generated"):
             puzzle_family(Puzzle(
                 name="The Unregistered Future Family",
@@ -195,8 +110,25 @@ class TestPuzzleEcologyGate:
         assert result["passed"], result["failures"]
         assert result["puzzle_count"] == 4208
 
-    def test_decode_families_do_not_dominate(self, launch_puzzle_census):
+    def test_no_lookup_family_is_served(self, launch_puzzle_census):
+        # Owner direction, 2026-12-19: no puzzle sends the player to copy
+        # a label from another place, and none is of the NAVIGATION kind.
+        result = launch_puzzle_census["audit"]
+        assert result["metrics"]["retired_family_ratio"] == 0
+        assert not set(result["family_counts"]) & quality.RETIRED_FAMILIES
+        assert "NAVIGATION" not in result["kind_counts"]
+
+    def test_no_family_is_a_staple(self, launch_puzzle_census):
         metrics = launch_puzzle_census["audit"]["metrics"]
-        assert metrics["decode_family_ratio"] <= 0.50
-        assert metrics["world_reading_family_ratio"] >= 0.55
-        assert metrics["largest_family_ratio"] <= 0.25
+        assert metrics["decode_family_ratio"] <= 0.12
+        assert metrics["largest_family_ratio"] <= 0.12
+
+    def test_a_served_retired_family_fails_the_gate(self):
+        puzzles = [
+            Puzzle(name=f"The Keeper Witness of the Room {i}",
+                   kind=PuzzleKind.NAVIGATION, prompt=str(i), answer=str(i))
+            for i in range(3)
+        ]
+        result = summarize_puzzles(puzzles, seed=0)
+        assert not result["passed"]
+        assert any("retired_family_ratio" in f for f in result["failures"])

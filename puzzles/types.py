@@ -13,8 +13,12 @@ class PuzzleKind(Enum):
     PATTERN = auto()      # Identify or complete a numeric/symbolic pattern
     LOGIC = auto()        # Deductive or lateral thinking puzzle
     ANAGRAM = auto()      # Unscramble letters to form a word or phrase
-    NAVIGATION = auto()   # Follow spatial instructions and determine a result
+    NAVIGATION = auto()   # Retired: no generator serves it. Kept so a
+                          # question pinned before its retirement still decodes.
     PREDICTION = auto()   # Forecast the deterministic engine's behavior
+    DEDUCTION = auto()    # Narrow a hidden answer from clues or feedback
+    STRATEGY = auto()     # Plan moves ahead: games, measures, routes
+    BOARD = auto()        # Work a small board to its goal state
 
 
 class PuzzleResult(Enum):
@@ -36,6 +40,15 @@ class Puzzle:
     # every scale rather than rising with depth. Surfaced to the client so a
     # player can choose their own challenge while exploring.
     difficulty: int = 2
+    # How a guess is judged (puzzles/judge.py). "" compares the guess with
+    # `answer`; "set" ignores word order and "sequence" keeps it; "among"
+    # marks an answer that is one of the things the question names;
+    # "resonance" also answers a miss with letter feedback; a board mode
+    # replays the guess on `board`.
+    mode: str = ""
+    # A board puzzle's public starting state, served to the client as it
+    # is. It never holds the solution.
+    board: Optional[dict] = None
     attempts: int = 0
     result: PuzzleResult = PuzzleResult.UNSOLVED
 
@@ -44,7 +57,8 @@ class Puzzle:
             return self.result
 
         self.attempts += 1
-        if guess.strip().lower() == self.answer.lower():
+        from puzzles.judge import is_correct
+        if is_correct(self, guess):
             self.result = PuzzleResult.SOLVED
         elif self.attempts >= self.max_attempts:
             self.result = PuzzleResult.FAILED
@@ -64,3 +78,7 @@ class Puzzle:
     @property
     def failed(self) -> bool:
         return self.result == PuzzleResult.FAILED
+
+
+# Attempts grow with difficulty so a harder puzzle is not also a stingier one.
+ATTEMPTS_BY_DIFFICULTY = {1: 3, 2: 4, 3: 4, 4: 5}

@@ -74,22 +74,64 @@ def _live_node(seed, node):
     return chain[0]
 
 
+# Families no generator serves any more: the lookups that sent a player to
+# read a label elsewhere, the forward-shift cipher that stated its shift,
+# and the seal that asked for a property of its region. A question of one
+# of these that somebody opened is pinned, and a pinned row is never
+# rewritten. A solved one stays as it was answered. An unsolved one is
+# succeeded: the place pins one fresh question beside it, under a key no
+# place name can equal, and serves that from then on.
+_RETIRED_NAMES = (
+    "The Keeper Witness", "The Ancestral Compass", "The Lineage Sigil",
+    "The Bond of the ", "The Enfolding Count", "The Depth Within",
+    "The Fold Ordinal",
+)
+_SUCCESSOR = "\x1fsuccessor"
+
+
+def retired(puzzle):
+    """Is this pinned question one of the retired families?"""
+    if puzzle.kind is PuzzleKind.NAVIGATION:
+        return True
+    if puzzle.name.startswith(_RETIRED_NAMES):
+        return True
+    if puzzle.kind is PuzzleKind.CIPHER and (
+            "turned forward" in puzzle.prompt or "Caesar" in puzzle.prompt):
+        return True
+    return (puzzle.kind is PuzzleKind.LOCK
+            and "The lock listens for a truth" in puzzle.prompt)
+
+
+def _pinned(seed, node, epoch):
+    """(puzzle or None, the key a fresh question would be pinned under)."""
+    row = puzzle_content.read(seed, node.name, epoch)
+    if not row:
+        return None, node.name
+    puzzle = _decode(row[0], row[1])
+    if not retired(puzzle) or persistence.get_puzzle_solve(
+            seed, node.name, puzzle.name):
+        return puzzle, node.name
+    key = node.name + _SUCCESSOR
+    row = puzzle_content.read(seed, key, epoch)
+    return (_decode(row[0], row[1]) if row else None), key
+
+
 def peek_puzzle(seed, node, epoch=0):
     """Resolve a name for progress checks without opening a future question."""
-    row = puzzle_content.read(seed, node.name, epoch)
-    return _decode(row[0], row[1]) if row else generators.build_puzzle(_live_node(seed, node), epoch)
+    puzzle, _key = _pinned(seed, node, epoch)
+    return puzzle or generators.build_puzzle(_live_node(seed, node), epoch)
 
 
 def get_puzzle(seed, node, epoch=0):
-    row = puzzle_content.read(seed, node.name, epoch)
-    if row:
-        return _decode(row[0], row[1])
+    puzzle, _key = _pinned(seed, node, epoch)
+    if puzzle:
+        return puzzle
     # Snapshot current properties and pin the definition in the same write
     # transaction, including every ancestor used as public question evidence.
     with persistence.transaction():
-        row = puzzle_content.read(seed, node.name, epoch)
-        if row:
-            return _decode(row[0], row[1])
+        puzzle, key = _pinned(seed, node, epoch)
+        if puzzle:
+            return puzzle
         live = _live_node(seed, node)
         candidate = generators.build_puzzle(live, epoch)
         data = asdict(candidate)
@@ -106,10 +148,11 @@ def get_puzzle(seed, node, epoch=0):
                                  'address': naming.node_address(ancestor),
                                  'properties': ancestor.properties})
             ancestor = ancestor.parent
-        row = puzzle_content.pin(seed, node.name, epoch, DEFINITION_VERSION, data, observations)
+        row = puzzle_content.pin(seed, key, epoch, DEFINITION_VERSION, data, observations)
         return _decode(row[0], row[1])
 
 
 def evidence(seed, node_name, epoch):
-    row = puzzle_content.read(seed, node_name, epoch)
+    row = (puzzle_content.read(seed, node_name + _SUCCESSOR, epoch)
+           or puzzle_content.read(seed, node_name, epoch))
     return json.loads(row[2]) if row else []

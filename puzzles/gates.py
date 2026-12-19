@@ -1,7 +1,7 @@
 """Sealed passages — the LOCK puzzle's fiction made mechanical.
 
-A locked Room's puzzle promises "speak its weather, and the way opens";
-this module is where the way is actually shut. Entry into a locked Room
+A locked Room's puzzle is a tumbler seal with a code to deduce; this
+module is where the way is actually shut. Entry into a locked Room
 (or anything enfolded beneath it) requires the room's CURRENT puzzle to be
 solved. The rules, chosen deliberately:
 
@@ -102,8 +102,9 @@ def seal_check(seed: int, target: SpatialNode,
     Returns None when the way is open: no locked room encloses the target,
     the mover is already inside the sealed subtree, or the sealing room's
     current puzzle is solved. Otherwise a payload naming the seal — the
-    room, its keeper (the parent, where the key is readable), and the
-    puzzle that opens it.
+    room and the puzzle that opens it. `keeper` once named the place where
+    the key could be read; the seal's code is now deduced at the seal
+    itself, so it is always None and stays only for the wire's shape.
     """
     room = sealing_room(target)
     if room is None:
@@ -117,7 +118,7 @@ def seal_check(seed: int, target: SpatialNode,
         return None
     return {
         "sealed_by": room.name,
-        "keeper": room.parent.name if room.parent is not None else None,
+        "keeper": None,
         "puzzle": puzzle.name,
         "prompt": puzzle.prompt,
     }
