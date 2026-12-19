@@ -835,12 +835,17 @@ export default function App() {
     travel(path);
   }, [loadWorld, pushEvent, travel, worldDepth]);
 
+  const speakRequests = useRef(0);
   const speakWith = useCallback((name, traveler) => {
     speakExchange.current = null;
     // A traveler who has walked on is addressed from where the player stands.
     if (!traveler.node) traveler = { ...traveler, node: currentNodeName };
     const here = traveler.node === currentNodeName;
-    setSpeakTo(prior => ({ name, node: traveler.node, from: currentNodeName, arrived: here, request: (prior?.request || 0) + 1 }));
+    // Each shortcut has its own number for the life of the page: Speak keeps
+    // a recipient chosen by hand under the shortcut it followed, and a number
+    // used again after `speakTo` was cleared would pass for that shortcut.
+    const request = ++speakRequests.current;
+    setSpeakTo({ name, node: traveler.node, from: currentNodeName, arrived: here, request });
     if (!here) jumpTo(traveler.node, traveler.address);
   }, [currentNodeName, jumpTo]);
 
