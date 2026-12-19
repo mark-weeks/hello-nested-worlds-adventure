@@ -259,7 +259,8 @@ def test_the_prompt_sent_shows_the_places_born_inside_the_one_pictured(http, tmp
     ("11421", "Planet", {"sky": "milk white", "inhabited": False},
      ("luminous milk white atmosphere", "uninhabited"), ("no lights", "city lights", "sunlit")),
     ("114212", "Region", {"terrain": "petrified", "has_settlement": False},
-     ("no settlement", "2 isolated openings", "an opening, dimly lit; an opening, almost dark"),
+     ("no settlement", "2 isolated openings", "an opening, dimly lit; an opening, almost dark",
+      "Never show buildings, towns,"),
      ("built places", "distant structures")),
 ])
 def test_round_four_scenes_follow_served_conditions(http, tmp_path, monkeypatch, provider,

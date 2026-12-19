@@ -342,6 +342,11 @@ def _show_planet(p: dict) -> list[str]:
     return out
 
 
+# Only these terrains can retain structures without a settlement. Keep the
+# pictured traits and the scale exclusions in agreement.
+_REMNANT_TERRAINS = ("ruins", "urban")
+
+
 def _show_region(p: dict) -> list[str]:
     out = []
     terrain = _text(p, "terrain")
@@ -360,8 +365,7 @@ def _show_region(p: dict) -> list[str]:
     if p.get("has_settlement") is True:
         out.append("a small settlement in the middle distance")
     elif p.get("has_settlement") is False:
-        # Ruins and abandoned streets can still have standing structures.
-        if terrain in ("ruins", "urban"):
+        if terrain in _REMNANT_TERRAINS:
             out.append("no settlement or inhabited buildings")
         else:
             out.append("no settlement or standing buildings")
@@ -663,8 +667,10 @@ def assemble_prompt(level: str, name: str, properties: dict,
     without_settlement = level == "Region" and properties.get("has_settlement") is False
     if without_settlement:
         # Allow underground and drowned terrain, as well as open landscapes.
-        subject = "a wide landscape in one region of a planet"
-        rules = ("terrain and local atmospheric conditions", "inhabited buildings, towns, " + rules[1])
+        subject = "a wide view of one region of a planet"
+        remnants = _text(properties, "terrain") in _REMNANT_TERRAINS
+        exclude = "inhabited buildings" if remnants else "buildings"
+        rules = ("terrain and local atmospheric conditions", f"{exclude}, towns, {rules[1]}")
 
     # The born name is left out on purpose. Its words (Anchor, Bell, Lantern)
     # are drawn literally by an image model, at every scale.

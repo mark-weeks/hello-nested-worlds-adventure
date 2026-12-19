@@ -153,7 +153,10 @@ class TestAssemblePrompt:
             assert "sunlit" not in out and "night side" not in out
         assert style_signature("Planet", bright, []) != style_signature("Planet", dark, [])
 
-    @pytest.mark.parametrize("terrain", ["ruins", "urban", "underground", "drowned"])
+    @pytest.mark.parametrize("terrain", [
+        "ruins", "urban", "underground", "drowned", "wilderness", "floating",
+        "terraced", "petrified", "shifting dunes", "crystal fields", "overgrown", "cliffbound",
+    ])
     def test_unsettled_terrain_does_not_require_empty_open_land(self, terrain):
         props = {"terrain": terrain, "has_settlement": False}
         out = assemble_prompt("Region", "X", props, [])
@@ -161,10 +164,13 @@ class TestAssemblePrompt:
         assert "empty land" not in out and "distant structures" not in out
         if terrain in ("ruins", "urban"):
             assert "no settlement or inhabited buildings" in out
+            assert "Never show inhabited buildings, towns," in out
             assert "standing buildings" not in out and "Never show buildings" not in out
         else:
             assert "no settlement or standing buildings" in out
+            assert "Never show buildings, towns," in out
             assert "planet's surface" not in out and "sky" not in out
+        assert out.startswith("A picture of a wide view of one region of a planet.")
 
     def test_unsettled_land_still_shows_its_room_entrances(self):
         rooms = [_child("Room", "X Library", lighting="dim"),
