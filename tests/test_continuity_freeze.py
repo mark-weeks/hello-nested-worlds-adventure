@@ -115,7 +115,7 @@ _REF_FULL_WORLD_DIGEST = (
     "b728e2f2f9b2af262d12397e729ef2f1a836f1e706e312c1c60ea56943f00281"
 )
 _REF_FULL_PUZZLES_DIGEST = (
-    "643532f2cde003283be27d2ff8e760cd7a09934c2c99a70811c367bd12f01562"
+    "3275687bb162b578f92e51024aea20f72ce4b17dcbbce7b246d4a132dcdbcebd"
 )
 
 
@@ -251,7 +251,7 @@ class TestPuzzleLayerIsFrozen:
             for n in nodes)
         digest = hashlib.sha256(blob.encode()).hexdigest()
         assert digest == (
-            "8a4585ef84b22a084e2b5344a07b828779fa3856246d0a0b2bd15303735cec31"
+            "afbac66bc6e8bb9ec28f19316de7d7f1837ff9502a88c16f961d199c6e5e4c74"
         ), (
             "Epoch-0 puzzle generation changed for the reference world. "
             "Post-launch this resets every solved puzzle. Revert, or "
@@ -264,21 +264,27 @@ class TestIdentityKeysAreFrozen:
     identity hashes its key, f"{name}-{address digits}", which is byte for
     byte the name generator v2 stored. So the same digests computed over
     the key instead of the name must equal the values pinned under v2 —
-    the names, world and puzzle pins above moved only because each pinned
-    line begins with the name."""
+    the names and world pins above moved only because each pinned line
+    begins with the name.
+
+    The puzzle rows here were re-pinned on 2026-12-19 with the owner's
+    approval, together with the puzzle pins above: the lookup families and
+    the forward-shift cipher were retired and replaced, so what a place
+    asks changed on purpose. They still hash the key, and still pin that
+    one place serves one puzzle under either naming generation."""
 
     _V2_PINS = {
         6: {
             "names": "f4599db11c7d63eee140752131ce773c042caa906fa5991f82be83b23cc429d9",
             "world": "8dcbf080140908d064950b5db32eceed0a91a93da0844db7479ab0ca74789680",
-            0: "aa8ef1c06ace7b264aa85eac83b4cc4da16b9973ba101aad9b01f98c2ebfb26a",
-            1: "890ff714ff90a354af0022b62e1ac7c4c033afabbac7e8e3643529bb3d52ff17",
-            2: "3ce3781aea90ff1617b5f08a863e59a4880c6cb931fb0cca502c9ebd432f9e80",
+            0: "46c81ab2263164f252aad9b58989d06959360af4112b49a9bc0bfc00b1e0badf",
+            1: "43feaa1c9dc213cdc42ac4a229bd7558ace1bba1bcbffd9182b9ef233dea733c",
+            2: "c1411beb752ee1c539904ba40059b97c132033ab378ed8b31b249cea2cadbfc6",
         },
         _REF_FULL_DEPTH: {
             "names": "8df05af32f51a62679419e193e771258298e166af31e6b684ab3f02b593347a8",
             "world": "d22fd32b6cab71fc8e597ffb0bc1774dc4a6cef61e254725d529ccd46518fcb1",
-            0: "4b0f49cb44cf6ef994e6582928e05c6b61d13aeb39b494a73f9623052c5cc17b",
+            0: "41d4cfd570e16d003e835ea5afad6b733e1312e97b5d6890e63fd83e4ab4df46",
         },
     }
 
@@ -343,8 +349,8 @@ class TestRenewalEpochPuzzlesArePinned:
         from puzzles.engine import build_puzzle
         nodes = _walk(generate_node_hierarchy(seed=_REF_SEED, max_depth=6), [])
         pinned = {
-            1: "2cad8a9635736a7151cb20596376c984604e7c29f3e4e4f72db212e0564743ff",
-            2: "6871b577a9f81cad1bf73548486d49b41656fed6e0a9812a25de29c1aaf7efa3",
+            1: "9624a1379c77477bef2fae8dfb1e9fab689c677fe2bac5013b251fac21bc8415",
+            2: "49fa59eb13cf8f94e000b7a048c3ff348620f1ae21b7d72db6ad3982c9a38ed6",
         }
         for epoch, expected in pinned.items():
             blob = "\n".join(

@@ -228,8 +228,8 @@ def make_witnesses(node: SpatialNode, rng: random.Random,
         if kind == "out":
             return f"The key is not in the {places[about]}."
         if kind == "liar":
-            return f"{keepers[about]} speaks falsely."
-        return f"{keepers[about]} speaks truly."
+            return f"{keepers[about]} is lying."
+        return f"{keepers[about]} tells the truth."
 
     lines = " ".join(f"{keepers[k]}: \"{voiced(said[k])}\""
                      for k in range(count))
@@ -238,7 +238,7 @@ def make_witnesses(node: SpatialNode, rng: random.Random,
         name=f"The Witnesses of the {node.level}",
         kind=PuzzleKind.DEDUCTION,
         prompt=(f"{spell(count).capitalize()} keepers guard a key at "
-                f"{node.name}. Exactly one of them speaks truly; every "
+                f"{node.name}. Exactly one of them tells the truth; every "
                 f"other says only what is false. The key lies in one of "
                 f"these: the {listed(places)}. {lines} Name the honest "
                 "keeper and where the key lies."),

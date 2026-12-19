@@ -1,9 +1,8 @@
 """Composed puzzles: the world's own relationships as puzzle structure.
 
-Constellations (nested — a container completes over its children),
-lineage sigils (enfolded — the answer is distributed across the ancestor
-chain), and bonds (an atom answers one scale up). The middle of the
-world stops being mechanically flat.
+Constellations: a container completes over its children. The lineage
+sigils and bonds that once sat beside them were lookups of an enclosing
+place's label and are retired (owner direction, 2026-12-19).
 """
 from __future__ import annotations
 
@@ -14,7 +13,6 @@ import urllib.request
 import pytest
 
 import persistence
-from multiverse import store
 from multiverse.generator import generate_node_hierarchy
 from puzzles.engine import build_puzzle
 from server.handlers import (
@@ -47,69 +45,6 @@ def _human_solve(seed, node, epoch=None):
         {"puzzle": pz.name, "contributors": ["Ada"]},
         actor_identity="ada-id")
     return pz
-
-
-class TestLineageSigils:
-    def _lineages(self, seed=42):
-        root = generate_node_hierarchy(seed=seed)
-        return [(n, build_puzzle(n)) for n in _walk(root, [])
-                if build_puzzle(n).name.startswith("The Lineage Sigil")]
-
-    def test_served_at_deep_scales_only(self):
-        pairs = self._lineages()
-        assert pairs, "the deep world must serve lineage sigils"
-        assert {n.level for n, _ in pairs} <= {"Object", "Molecule"}
-
-    def test_answer_is_the_ancestral_acrostic(self):
-        for n, p in self._lineages()[:40]:
-            anc = {}
-            up = n.parent
-            while up is not None:
-                anc[up.level] = up
-                up = up.parent
-            expected = (anc["Region"].properties["weather"].strip()[0]
-                        + anc["Planet"].properties["biome"].strip()[0]
-                        + anc["Galaxy"].properties["shape"].strip()[0]).lower()
-            assert p.answer == expected, n.name
-
-    def test_pure_function_of_identity(self):
-        # The resolver builds the full ancestor chain, so a childless twin
-        # must yield the identical puzzle.
-        for n, p in self._lineages()[::25]:
-            twin = store.resolve_node_by_name(42, n.name)
-            q = build_puzzle(twin)
-            assert (q.name, q.answer) == (p.name, p.answer), n.name
-
-    def test_never_leaks(self):
-        from puzzles.generators import _answer_leaks
-        for n, p in self._lineages()[::10]:
-            assert not _answer_leaks(p, n), n.name
-
-
-class TestBondPuzzles:
-    def _bonds(self, seed=42):
-        root = generate_node_hierarchy(seed=seed)
-        return [(n, build_puzzle(n)) for n in _walk(root, [])
-                if build_puzzle(n).name.startswith("The Bond of the ")]
-
-    def test_served_at_atoms_only(self):
-        pairs = self._bonds()
-        assert pairs, "atoms must serve bond puzzles"
-        assert {n.level for n, _ in pairs} == {"Atom"}
-
-    def test_answer_reads_the_binding_molecule(self):
-        for n, p in self._bonds()[:40]:
-            mol = n.parent
-            assert p.answer in {
-                str(mol.properties.get("geometry", "")).strip().lower(),
-                str(mol.properties.get("compound_type", "")).strip().lower(),
-            }, n.name
-
-    def test_pure_function_of_identity(self):
-        for n, p in self._bonds()[::40]:
-            twin = store.resolve_node_by_name(42, n.name)
-            q = build_puzzle(twin)
-            assert (q.name, q.answer) == (p.name, p.answer), n.name
 
 
 class TestConstellations:

@@ -13,6 +13,7 @@ from causality.wiring import wire_world_handlers
 from multiverse.generator import generate_node_hierarchy
 from multiverse.node import SpatialNode
 from puzzles.engine import PuzzleEngine, build_puzzle
+from puzzles.types import PuzzleKind
 from server import heartbeat
 from server.rooms import clear_rooms
 
@@ -46,9 +47,13 @@ class TestPuzzleVocabulary:
     def test_word_answers_rarely_repeat(self):
         # Numeric sequence answers may repeat (same number, different rule,
         # 99%-distinct prompts); WORD answers are the memorization exploit.
+        # A word that is one of the options its question names (the waking)
+        # or that is reasoned out of this world's own names (the augury)
+        # cannot be memorised into a win, so those are not counted.
         nodes = _walk(generate_node_hierarchy(seed=42, max_depth=8), [])
-        words = [a for a in (build_puzzle(n).answer for n in nodes)
-                 if not a.isdigit()]
+        words = [p.answer for p in (build_puzzle(n) for n in nodes)
+                 if not p.answer.isdigit() and p.mode != "among"
+                 and p.kind is not PuzzleKind.PREDICTION]
         from collections import Counter
         worst = Counter(words).most_common(1)[0][1]
         assert worst <= max(3, len(words) // 30), (
@@ -71,9 +76,10 @@ class TestPuzzleVocabulary:
 
 
 class TestLockPuzzles:
-    """The travel-key mechanic: `locked` finally does something. A locked
-    node's puzzle sends the player one scale UP to read a truth about the
-    place that holds it — knowledge-of-the-world, not word-decoding."""
+    """The seal: `locked` does something. A locked node's puzzle is a
+    tumbler code deduced from scored tries. It once asked for a property
+    of the place that holds it, which two sealed rooms in one region
+    could share."""
 
     def _locked(self, root):
         return [n for n in _walk(root, [])
@@ -87,25 +93,26 @@ class TestLockPuzzles:
                      if build_puzzle(n).kind is PuzzleKind.LOCK)
         assert served == len(locked)
 
-    def test_answer_is_readable_in_the_keeper_one_scale_up(self):
-        from puzzles.generators import _LOCK_KEY_CANDIDATES, _answer_leaks
-        from puzzles.types import PuzzleKind
+    def test_the_code_is_the_only_one_that_fits_the_tries(self):
+        from tests.test_puzzle_families import codes_that_fit
+        from puzzles.generators import _answer_leaks
         checked = 0
         for n in self._locked(generate_node_hierarchy(seed=42, max_depth=8)):
             p = build_puzzle(n)
-            if p.kind is not PuzzleKind.LOCK:
-                continue
-            checked += 1
-            keeper_values = {str(n.parent.properties[k]).strip().lower()
-                             for k in _LOCK_KEY_CANDIDATES
-                             if isinstance(n.parent.properties.get(k), str)}
-            assert p.answer in keeper_values, n.name
-            # Not answerable from where you stand: the key never appears
-            # among the locked node's own property values or its prompt.
-            own = {str(v).strip().lower() for v in n.properties.values()}
-            assert p.answer not in own, n.name
+            assert codes_that_fit(p.prompt) == [p.answer], n.name
             assert not _answer_leaks(p, n), n.name
+            checked += 1
         assert checked > 0
+
+    def test_sealed_rooms_of_one_region_ask_different_questions(self):
+        by_region = {}
+        for n in self._locked(generate_node_hierarchy(seed=42, max_depth=8)):
+            by_region.setdefault(n.parent.name, []).append(build_puzzle(n))
+        shared = [ps for ps in by_region.values() if len(ps) > 1]
+        assert shared, "the reference world must hold a region with two seals"
+        for puzzles in shared:
+            assert len({p.prompt for p in puzzles}) == len(puzzles)
+            assert len({p.answer for p in puzzles}) == len(puzzles)
 
     def test_unlocked_nodes_never_serve_a_lock(self):
         from puzzles.types import PuzzleKind
@@ -113,14 +120,20 @@ class TestLockPuzzles:
             if not n.properties.get("locked"):
                 assert build_puzzle(n).kind is not PuzzleKind.LOCK, n.name
 
-    def test_lock_keys_are_overlay_immutable(self):
-        # The decay/verb overlay mutates danger_level, condition, stability,
-        # stabilized, inscriptions… — a lock keyed on those would change its
-        # answer under the players mid-session. Pin the contract: locks only
-        # listen for generated Region categoricals the overlay never touches.
-        from puzzles.generators import _LOCK_KEY_CANDIDATES
-        assert set(_LOCK_KEY_CANDIDATES) == {
-            "weather", "terrain", "faction_control"}
+    def test_the_seal_does_not_change_when_the_world_does(self):
+        # The decay/verb overlay mutates danger_level, condition, weather…
+        # A seal keyed on those would change its answer under the players
+        # mid-session. The code comes from the sealed place's identity.
+        import copy
+        for n in self._locked(generate_node_hierarchy(seed=42, max_depth=8))[:20]:
+            before = build_puzzle(n)
+            twin = copy.copy(n)
+            twin.parent = copy.copy(n.parent)
+            twin.parent.properties = {
+                **n.parent.properties, "weather": "ashfall",
+                "terrain": "glass", "danger_level": 10}
+            after = build_puzzle(twin)
+            assert (after.answer, after.name) == (before.answer, before.name)
 
 
 class TestPuzzleRenewal:
