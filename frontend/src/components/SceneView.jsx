@@ -12,19 +12,22 @@ export default function SceneView({world, node, outside, transients = [], parent
   }));
   useEffect(() => {
     navigation.current.context = {
-      node, parent, seed, jump: onJump, status: passageLoadStatus, retry: onPassageRetry,
+      node, parent, seed, outside, jump: onJump, status: passageLoadStatus, retry: onPassageRetry,
       wrap: wrapPassage, cross: onWrapCross, view: view.map ? "Living scene" : "World map",
       switchView() {
         // Each history entry remembers the player's choice across reloads.
         history.replaceState({ ...history.state, worldMap: !view.map }, "");
-        setView({ map: !view.map, lastScene: view.map ? null : { node, seed } });
+        setView({ map: !view.map, lastScene: view.map ? null : { node: outside && parent ? parent : node, seed } });
       },
     };
-  }, [node, parent, seed, onJump, passageLoadStatus, onPassageRetry, wrapPassage, onWrapCross, view.map]);
+  }, [node, parent, seed, outside, onJump, passageLoadStatus, onPassageRetry, wrapPassage, onWrapCross, view.map]);
 
   // Retain the last plate while browsing. Switching views at one place must
   // not request a second generated image, or generate plates for map travel.
-  const scene = view.map ? view.lastScene : { node, seed };
+  // At a sealed threshold the player stands in the place before the room, so
+  // that place is drawn: the room's own picture shows what the seal withholds.
+  const stoodIn = outside && parent ? parent : node;
+  const scene = view.map ? view.lastScene : { node: stoodIn, seed };
   return <section className="scene-view cinematic-scene" aria-label={view.map ? "World map" : "Living scene"}>
     {scene && <SceneArt key={scene.node.name} node={scene.node} seed={scene.seed} visible={!view.map} transients={transients} />}
     {view.map && <WorldMap world={world} currentNode={node} outside={outside} onJump={onJump} navigation={navigation}

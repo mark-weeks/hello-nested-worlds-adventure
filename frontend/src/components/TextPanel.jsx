@@ -1,9 +1,12 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Chronicle from "./Chronicle.jsx";
 import Interact from "./Interact.jsx";
 import Wayback from "./Wayback.jsx";
 import { causalFeedLine, displayName, nodeAddress } from "../names.js";
 import { restoreChatInput } from "../chatDraft.js";
+import { inviteMark } from "../auth.js";
+import { keepDraft, savedDraft } from "../drafts.js";
+import { foldRipples } from "../feed.js";
 import { conditionRows, TERMS, uniqueTravelers } from "../panelRows.js";
 
 // A chat message can still be reported by its evidence reference when
@@ -26,13 +29,22 @@ function TravelerMore({ viewer, name, participant, message = false, evidenceRef,
 }
 
 export default function TextPanel({ node, players, blocks = [], participantId, onBlock, blockBusy, blockStatus, onReport, community, agents = {}, connected, events, seed, depth, playerName, onChat, chatRestore, onJump, onSolved, onNodeChanged, onEnsurePosition, onWaybackListen, sealed = null, answered = 0, speakDraft, speakTo = null, onSpeakWith, met = [], chatLines: recentChat = [] }) {
-  const [chatInput, setChatInput] = useState("");
+  // Unsent chat text returns after a reload of this tab (drafts.js).
+  const invite = useRef(null);
+  if (invite.current === null) invite.current = inviteMark();
+  const [chatInput, setChatInput] = useState(() => savedDraft(sessionStorage, "chat", invite.current));
+  useEffect(() => { keepDraft(sessionStorage, "chat", chatInput, invite.current, inviteMark()); }, [chatInput]);
   const [chronicleOpen, setChronicleOpen] = useState(false);
+  const [firstStepHidden, setFirstStepHidden] = useState(() => { try { return !!localStorage.getItem("nw_first_step_hidden"); } catch { return false; } });
   const [waybackOpen, setWaybackOpen] = useState(false);
   const agentsHere = Object.entries(agents).filter(([, a]) => a.node === node.name).map(([name, a]) => ({ name, persona: a.persona }));
   const chatLines = [...recentChat].reverse();
   // One row per traveler: a second tab or a reconnect is the same person.
-  const travelers = uniqueTravelers(players);
+  // The viewer is not listed among the travelers. A row under their own name
+  // was an earlier connection of theirs (a reconnect, another tab) still held
+  // at the place it last reported, which read as the wrong place for them
+  // (round 5 playtest).
+  const travelers = uniqueTravelers(players).filter(p => !participantId || p.participant_id !== participantId);
   const travelerActions = { viewer: participantId, onBlock, blockBusy, onReport };
   // Refused at a seal, the player is looking at the room from outside it.
   const outside = !!sealed && !sealed.opened;
@@ -52,12 +64,23 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
       <div id="node-address" title="Position: path from the root of the multiverse">{nodeAddress(node) ? `⌖ ${nodeAddress(node)}` : ""}</div>
       <p id="node-description">{outside ? "You stand at its threshold. What is inside stays out of reach until the seal opens." : node.senses?.description || node.properties?.aspect}</p>
     </section>
+    {/* The introduction gives a first step once. A returning player lands here without it (round 5 playtest), so it stays offered until dismissed. */}
+    {!firstStepHidden && !outside && <p id="first-step" className="quiet">
+      A first step, if you want one: open <b>Puzzle</b> below and answer this place's question, or follow a passage to another place. Nothing has to be done in order.{" "}
+      <button onClick={() => { try { localStorage.setItem("nw_first_step_hidden", "1"); } catch { /* this visit only */ } setFirstStepHidden(true); }}>Hide this</button>
+    </p>}
     <Interact speakDraft={speakDraft} met={met} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} onNodeChanged={onNodeChanged} onJump={onJump} onEnsurePosition={onEnsurePosition} sealed={sealed} answered={answered} speakTo={speakTo} agentsHere={agentsHere} />
     <details className="secondary">
       <summary>Conditions here</summary>
-      <p className="quiet">{globalThis.EnfoldedInterface.cue(node)}</p>
-      {conditionRows(node).map(([label,value])=><div className="prop" key={label}><span>{label}</span><span>{value}</span></div>)}
-      {node.ripple_score>0 && <div className="prop"><span>Causal pressure</span><span>{node.ripple_score.toFixed(2)}</span></div>}
+      {/* From outside a sealed room its readings are part of what the seal withholds. */}
+      {outside ? <>
+        <div className="prop"><span>seal</span><span>sealed</span></div>
+        <p id="sealed-conditions" className="quiet">Its other readings can be taken from inside, once the seal opens.</p>
+      </> : <>
+        {globalThis.EnfoldedInterface.cue(node) && <p className="quiet">{globalThis.EnfoldedInterface.cue(node)}</p>}
+        {conditionRows(node).map(([label,value])=><div className="prop" key={label}><span>{label}</span><span>{value}</span></div>)}
+        {node.ripple_score>0 && <div className="prop"><span>Causal pressure</span><span>{node.ripple_score.toFixed(2)}</span></div>}
+      </>}
       {/* Folded inside a folded panel: there for the player who asks, out of the way otherwise. */}
       <details id="terms" className="terms"><summary>What these words mean</summary>
         <dl>{TERMS.map(([term, meaning]) => <div key={term}><dt>{term}</dt><dd>{meaning}</dd></div>)}</dl>
@@ -70,7 +93,7 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
         <button onClick={()=>setChronicleOpen(true)}>View full chronicle</button>
       </div>
       <div className="feed" aria-label="Recent events">
-        {events.length ? events.map(ev => ev.type === "chat" ? (
+        {events.length ? foldRipples(events).map(ev => ev.type === "chat" ? (
           <div className="traveler-controls quiet" key={ev.id}>
             <span>{ev.name}: {ev.text}</span>
             <TravelerMore {...travelerActions} message name={ev.name} participant={ev.liveParticipant} evidenceRef={ev.evidenceRef} />

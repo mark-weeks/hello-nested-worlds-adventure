@@ -558,7 +558,7 @@ def test_delayed_commit_and_settlement_take_accepted_and_outcome_phases(owner, m
     assert committed['narration']['phase'] == 'accepted' and result['flavor'] in committed['narration']['text']
     settled = next(r for r in rows if r['type'] == 'INTERVENTION_ARRIVED' and r['data']['hop'] == 0)
     assert settled['narration']['phase'] == 'outcome'
-    assert 'The delayed action settles' in settled['narration']['text']
+    assert 'The delayed action takes hold' in settled['narration']['text']
     assert settled['narration']['text'].endswith(f"Source action #{result['event_id']}.")
     later = [r for r in rows if r['type'] == 'INTERVENTION_ARRIVED' and r['data']['hop'] > 0]
     assert later and all(r['narration']['phase'] == 'arrival' for r in later)

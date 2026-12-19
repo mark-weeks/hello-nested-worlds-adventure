@@ -12,7 +12,7 @@
   class Navigation extends HTMLElement {
     constructor(){super();this.attachShadow({mode:'open'});this.trail=[];}
     set context(ctx){
-      const signature=JSON.stringify([ctx.seed,ctx.node.name,ctx.parent?.name,ctx.node.children?.map(n=>[n.name,n.level,n.properties?.locked,n.sealed,conditions(n)]),ctx.wrap,ctx.status,!!ctx.deepen,ctx.view,ctx.href]);
+      const signature=JSON.stringify([ctx.seed,ctx.node.name,ctx.parent?.name,ctx.node.children?.map(n=>[n.name,n.level,n.properties?.locked,n.sealed,conditions(n)]),ctx.wrap,ctx.status,!!ctx.deepen,ctx.view,ctx.href,!!ctx.outside]);
       // Roster notices and refreshed callbacks must not replace a button between
       // pointerdown and click, or take focus from a player reading its label.
       if(signature===this.signature){this.ctx=ctx;return;}
@@ -46,8 +46,11 @@
       }
       if(status==='loading') {const p=el('p','Opening the passages within…');p.setAttribute('role','status');nav.append(p);}
       if(status==='error')nav.append(button('Retry passages','retry',retry));
-      if(deepen){const b=button('Look within ↓','deepen',deepen);b.id='btn-deepen';nav.append(b);}
-      if(node.children?.length){
+      // From outside a sealed room, what stands inside is not named or offered.
+      const outside=!!this.ctx.outside;
+      if(outside){const p=el('p','What is within stays out of reach until the seal opens.');p.id='sealed-within';nav.append(p);}
+      if(deepen && !outside){const b=button('Look within ↓','deepen',deepen);b.id='btn-deepen';nav.append(b);}
+      if(node.children?.length && !outside){
         nav.append(el('p','Within this place'));
         const children=el('div');children.className='children';nav.append(children);
         for(const child of node.children){

@@ -200,7 +200,7 @@ for(const route of ['/app']) {
       await page.getByText('Conditions here',{exact:true}).click();await expect(page.getByText(String(expected),{exact:true}).first()).toBeVisible();
         await page.getByRole('button',{name:'View full chronicle'}).click();
         await expect(page.getByText(/Ada attempts Kindle/).first()).toBeVisible();
-        await expect(page.getByText(/The attempted action settles/).first()).toBeVisible();
+        await expect(page.getByText(/The attempted action takes hold/).first()).toBeVisible();
     }finally {await page.goto('about:blank').catch(()=>{});await kill(server);await rm(directory,{recursive:true,force:true});}
   });
 }

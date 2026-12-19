@@ -3,7 +3,7 @@ import "../../../static/intents.js";
 import "../../../static/clientlogic.js";
 import { betaKey, withKey } from "../auth.js";
 import Interventions from "./Interventions.jsx";
-import { conditionRows } from "../panelRows.js";
+import { changeLine, conditionRows } from "../panelRows.js";
 import { displayName } from "../names.js";
 import { speakGroups, speakTargets } from "../speakTargets.js";
 
@@ -31,12 +31,18 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
 
   // Reset the sub-panels whenever the player moves to a different node.
   const nodeKey = node?.name;
+  // Whom the player chose to speak to at this place, kept while they look at
+  // another tab here (round 5 playtest: it returned to "this place" after a
+  // visit to Puzzle). Another place starts from the place itself.
+  // A different viewer in the tab starts a new session and inherits nothing.
+  const chosen = useRef({ node: null, session: null, target: "node" });
+  const keepTarget = useCallback(target => { chosen.current = { node: nodeKey, session: speakDraft.session, target }; }, [nodeKey, speakDraft.session]);
   const verb = node?.verb; // the scale-native act, from /world
 
   return (
     <section id="interactions" aria-label="Interact here" tabIndex={-1} style={s.wrap}>
       {sealed && <p id="seal-notice" role="status" style={s.seal}>
-        {sealed.opened ? "The seal has opened. You are inside." : <>{displayName(sealed.room)} is sealed. Type its key in the answer box below to enter.{sealed.keeper ? ` The key is written in ${displayName(sealed.keeper)}.` : ""}{sealed.beyond ? ` ${displayName(sealed.beyond)} lies beyond the seal.` : ""}</>}
+        {sealed.opened ? "The seal has opened. You are inside." : <>{displayName(sealed.room)} is sealed. {tab === "puzzle" ? "Type its key in the answer box below to enter." : "Choose Puzzle to type its key and enter. Anything typed under Speak is spoken, not tried as the key."}{sealed.keeper ? ` The key is written in ${displayName(sealed.keeper)}.` : ""}{sealed.beyond ? ` ${displayName(sealed.beyond)} lies beyond the seal.` : ""}</>}
       </p>}
       <div className="interface-tabs" role="group" aria-label="Interaction mode">
         <button
@@ -55,7 +61,7 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
         )}
       </div>
       {tab === "speak" &&
-        <Speak draft={speakDraft} key={`sp-${speakDraft.session}-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} met={met} initialTarget={speakTo?.name} />}
+        <Speak draft={speakDraft} key={`sp-${speakDraft.session}-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} met={met} initialTarget={speakTo?.name ?? (chosen.current.node === nodeKey && chosen.current.session === speakDraft.session ? chosen.current.target : undefined)} onTarget={keepTarget} />}
       {tab === "puzzle" &&
         <Puzzle key={`pz-${nodeKey}`} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} answered={answered} />}
       {tab === "act" && verb &&
@@ -100,7 +106,7 @@ function Evidence({ seed, node, epoch }) {
 
 // ── Speak to a place or a traveler (POST /speak, /agent/voice) ─────────────────────────────────────────────
 
-function Speak({ draft, node, seed, playerName, agentsHere = [], met = [], initialTarget }) {
+function Speak({ draft, node, seed, playerName, agentsHere = [], met = [], initialTarget, onTarget }) {
   const {message, setMessage, exchange} = draft;
   const [response, setResponse] = useState(null);
   const [said, setSaid] = useState("");
@@ -108,6 +114,9 @@ function Speak({ draft, node, seed, playerName, agentsHere = [], met = [], initi
   // Who can be addressed here: the place itself, plus any agents whose
   // traces are in this node's history — the presences you found evidence of.
   const [target, setTarget] = useState(initialTarget || "node");
+  // The panel is rebuilt when the player looks at Puzzle or Act and comes
+  // back; the addressee they chose is reported so it can be offered again.
+  useEffect(() => { onTarget?.(target); }, [target, onTarget]);
   const [traces, setTraces] = useState([]);
   // The list of addressees stays folded until asked for, so the panel keeps
   // one height however many travelers are in reach.
@@ -395,7 +404,7 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0 }) {
           {result.solver ? ` — solved by ${result.solver}` : ""}.
           <div style={s.reward}>
             {result.changed && Object.keys(result.changed).length
-              ? `Reward: ${Object.entries(result.changed).map(([k, v]) => `${k.replace(/_/g, " ")} → ${v}`).join(" · ")}`
+              ? changeLine(result.changed)
               : "Its change remains part of this world."}
           </div>
         </div>

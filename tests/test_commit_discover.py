@@ -100,7 +100,7 @@ def test_direct_attempts_accept_current_state_and_noops_have_observed_history(ht
     # agreeing with what recent() says about the same attempt.
     assert first['phase'] == 'pending' and first['pending_steps'] == 1 and first['flavor'].endswith(' Its wider consequences are still travelling.')
     # One message never says both that the action settles and that it is pending.
-    assert 'The attempted action settles.' in first['flavor'] and 'pending' not in first['flavor']
+    assert 'The attempted action takes hold.' in first['flavor'] and 'pending' not in first['flavor']
     assert second['phase'] == 'observed' and 'pending' not in second['flavor'] and 'travelling' not in second['flavor']
     # Each viewer's own attempt is listed before the other traveler's.
     def mine(key):
