@@ -61,11 +61,10 @@ def _maybe_rearm(seed: int, node_name: str, kind: EventKind,
     permanent world never runs out of puzzles."""
     if kind not in (EventKind.DANGER_ALERT, EventKind.STRUCTURAL_CHANGE):
         return
-    # Solves made here only: the ripple of a neighbour's solve is chronicled
-    # here under the same type and must not renew a puzzle nobody solved.
-    solves = persistence.count_node_solves(seed, node_name)
-    rearms = persistence.count_node_mutations(seed, node_name, "PUZZLE_REARM")
-    if solves > rearms:
+    # A solve made here since the last renewal: the ripple of a neighbour's
+    # solve is chronicled here under the same type and must not renew a
+    # puzzle nobody solved, and an earlier renewal must not use up this one.
+    if persistence.solved_here_since_rearm(seed, node_name):
         persistence.record_mutation(
             seed, node_name, "PUZZLE_REARM", None,
             {"trigger": kind.name, "agent": payload.get("agent")})

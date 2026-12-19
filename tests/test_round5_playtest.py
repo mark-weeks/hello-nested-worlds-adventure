@@ -4,9 +4,10 @@ from __future__ import annotations
 import pytest
 
 import persistence
-from causality import EventKind
+from causality import CausalityBus, EventKind
 from causality.delivery import accept_event
 from causality.staging import drain_due_hops
+from causality.wiring import wire_world_handlers
 from multiverse import store
 from puzzles.gates import seal_check
 from puzzles.generators import build_puzzle
@@ -83,9 +84,7 @@ class TestSealLabelFollowsTheGate:
                      {"puzzle": build_puzzle(region, 0).name},
                      player_name="Ada", actor_identity="ada-id")
         _drain(seed)
-        accept_event(seed, room, EventKind.DANGER_ALERT, {},
-                     player_name="Ada", actor_identity="ada-id")
-        _drain(seed)
+        self._alert(seed, room)
         assert persistence.count_node_mutations(seed, room.name, "PUZZLE_REARM") == 0
 
     def test_a_real_solve_still_opens_both_and_survives_later_ripples(self):
@@ -104,6 +103,57 @@ class TestSealLabelFollowsTheGate:
                          player_name="Ada", actor_identity="ada-id")
             _drain(seed)
         assert seal_check(seed, room) is None and _served(seed, room) is False
+
+
+    def _solve(self, seed, room, epoch=0):
+        accept_event(seed, room, EventKind.PUZZLE_SOLVED,
+                     {"puzzle": build_puzzle(room, epoch).name,
+                      "contributors": ["Ada"]},
+                     player_name="Ada", actor_identity="ada-id")
+        _drain(seed)
+
+    def _alert(self, seed, room, kind=EventKind.DANGER_ALERT):
+        # The world's own disturbance (heartbeat or an arriving hop): the
+        # recording handler is the path that renews.
+        wire_world_handlers(CausalityBus(), seed).emit(room, kind, {})
+        _drain(seed)
+
+    def _rearms(self, seed, room):
+        return persistence.count_node_mutations(seed, room.name, "PUZZLE_REARM")
+
+    def test_a_renewal_an_earlier_rule_wrote_does_not_use_up_a_real_solve(self):
+        # Codex's review: a world already holds renewals written for a
+        # neighbour's ripple. Counting lifetime solves against them left a
+        # genuinely solved room open through the next material disturbance.
+        seed = 5105
+        _, room = _region_with_locked_room(seed)
+        persistence.record_mutation(seed, room.name, "PUZZLE_REARM", None,
+                                    {"trigger": "DANGER_ALERT", "agent": None})
+        self._solve(seed, room, epoch=1)
+        assert seal_check(seed, room) is None
+        self._alert(seed, room)
+        assert self._rearms(seed, room) == 2
+        assert _served(seed, room) is True
+
+    def test_one_renewal_follows_one_solved_epoch(self):
+        seed = 5106
+        _, room = _region_with_locked_room(seed)
+        self._solve(seed, room)
+        self._solve(seed, room)
+        self._alert(seed, room)
+        assert self._rearms(seed, room) == 1
+        # A second material change, with no solve of the renewed puzzle.
+        self._alert(seed, room, EventKind.STRUCTURAL_CHANGE)
+        assert self._rearms(seed, room) == 1
+
+    def test_a_fresh_room_renews_once_after_its_solve(self):
+        seed = 5107
+        _, room = _region_with_locked_room(seed)
+        self._alert(seed, room)
+        assert self._rearms(seed, room) == 0
+        self._solve(seed, room)
+        self._alert(seed, room)
+        assert self._rearms(seed, room) == 1
 
 
 class TestAPlaceRemembersWhatWasAsked:

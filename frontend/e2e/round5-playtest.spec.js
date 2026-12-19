@@ -37,6 +37,18 @@ test('a sealed room seen from outside shows neither its picture, its contents no
     // The notice sends an answer to Puzzle, also when the player is looking at Speak.
     const notice = page.locator('#seal-notice');
     await expect(notice).toContainText('Type its key in the answer box below to enter.');
+    // The question's kept conditions name the places that hold the key, not the room's own readings.
+    const evidence = page.locator('#question-evidence');
+    await evidence.locator('summary').first().click();
+    await expect(evidence.locator('#evidence-sealed')).toBeVisible();
+    await expect(evidence.locator('strong').first()).toHaveText('Emberlit Orchard Terraces');
+    await expect(evidence.locator('strong', {hasText: 'Mossbound Orchard Alcove'})).toHaveCount(0);
+    await expect(evidence).not.toContainText(/lighting|ceiling height|exits/);
+    // Replay History would draw the room and list its readings; it waits for entry.
+    const history = page.locator('summary').filter({hasText: /^History$/});
+    if (!await history.evaluate(el => el.parentElement.open)) await history.click();
+    await expect(page.getByRole('button', {name: 'View full chronicle'})).toBeVisible();
+    await expect(page.getByRole('button', {name: 'Replay History'})).toHaveCount(0);
     await page.getByRole('button', {name: 'Speak', exact: true}).click();
     await expect(notice).toContainText('Choose Puzzle to type its key and enter. Anything typed under Speak is spoken, not tried as the key.');
     await expect(notice).not.toContainText('answer box below');
@@ -47,6 +59,7 @@ test('a sealed room seen from outside shows neither its picture, its contents no
     await expect(page.locator('#node-name')).toHaveText('Emberlit Orchard Terraces');
     await expect(nav.getByText('Within this place')).toBeVisible();
     await expect(conditions.locator('#sealed-conditions')).toHaveCount(0);
+    await expect(page.getByRole('button', {name: 'Replay History'})).toBeVisible();
   } finally { await server.close(); }
 });
 

@@ -41,7 +41,7 @@ describe("conditions a place shows", () => {
   it("gives bare numbers a unit or a scale and groups long whole numbers", () => {
     const planet = room({ gravity: 0.77, population: 572084853, moons: 2, planet_count: 12, star_density: 183 });
     expect(conditionRows(planet)).toEqual([["gravity", "0.77 g"], ["population", "572,084,853"], ["moons", "2"],
-      ["worlds in orbit", "12"], ["stellar density", "183 on a scale of 50 to 500"]]);
+      ["worlds in orbit", "12"], ["stellar density", "183 (galaxies begin between 50 and 500)"]]);
   });
   it("says what an answer changed in the words Conditions uses", () => {
     expect(changeLine({ stabilized: true, danger_level: 6 }))
@@ -78,5 +78,10 @@ describe("the words a place shows", () => {
     expect(marks(0.3)).toEqual(["\u2248 pressure"]);
     expect(marks(0.29)).toEqual([]);
     expect(TERMS[0][1]).toContain("0.3 or more");
+  });
+
+  it("gives stellar density its starting range, also for a value an act moved past it", () => {
+    expect(conditionRows({ properties: { star_density: 525 } }))
+      .toContainEqual(["stellar density", "525 (galaxies begin between 50 and 500)"]);
   });
 });

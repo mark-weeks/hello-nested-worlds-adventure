@@ -43,10 +43,23 @@ describe("recent events", () => {
   it("shows the arrival at the reader's own place when the ripple reached it", () => {
     const feed = [row(5, arrival("Mire")), row(3, arrival("Tarn")), row(2, arrival("Holt"))];
     const shown = foldRipples(feed, "Tarn");
-    expect(shown.map(e => e.id)).toEqual([3]);
+    expect(shown).toHaveLength(1); // one row, keeping its place in the feed
     expect(shown[0].text).toBe("An effect from a passage at Fen reached Tarn. Source action #78167. It has reached 2 other places too.");
     // Folding again, here or elsewhere, keeps the same line and count.
     expect(foldRipples(shown, "Tarn")).toEqual(shown);
     expect(foldRipples(feed, "Nowhere").map(e => e.id)).toEqual([5]);
+  });
+
+  it("still shows the arrival here after a fold that did not know where here is", () => {
+    // Codex's review: history is folded at backfill, before the panel knows the place.
+    const feed = [row(5, arrival("Mire")), row(3, arrival("Tarn"))];
+    const backfilled = foldRipples(feed);
+    expect(backfilled[0].text).toContain("reached Mire.");
+    const shown = foldRipples(backfilled, "Tarn");
+    expect(shown).toHaveLength(1);
+    expect(shown[0].text).toBe("An effect from a passage at Fen reached Tarn. Source action #78167. It has reached 1 other place too.");
+    expect(foldRipples(shown, "Tarn")).toEqual(shown);
+    // Moving on, the same rows read from the next place.
+    expect(foldRipples(shown, "Mire")[0].text).toContain("reached Mire. Source action #78167. It has reached 1 other place too.");
   });
 });

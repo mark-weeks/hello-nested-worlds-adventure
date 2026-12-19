@@ -623,6 +623,12 @@ test('/app: the travelers panel says how to meet travelers and opens Speak to on
     await expect(addressee).toHaveText('this place');
     await expect(interact.getByRole('button', {name: 'Speak to this place', exact: true})).toBeVisible();
     await expect(draft).toHaveValue('A line begun before they left.');
+    // The choice made by hand outlasts a visit to Puzzle: the kept line must
+    // not go back to the traveler the shortcut named (review of #225).
+    await interact.getByRole('button', {name: 'Puzzle', exact: true}).click();
+    await interact.getByRole('button', {name: 'Speak', exact: true}).click();
+    await expect(addressee).toHaveText('this place');
+    await expect(draft).toHaveValue('A line begun before they left.');
     await panel.getByRole('button', {name: 'Speak to Tessera', exact: true}).click();
     await expect(interact.getByRole('button', {name: 'Speak to Tessera', exact: true})).toBeVisible();
     await expect(page.locator('#node-name')).toHaveAttribute('title', here);

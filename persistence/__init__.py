@@ -697,13 +697,22 @@ _SOLVED_HERE = ("mutation_type = 'PUZZLE_SOLVED'"
 
 
 @_with_db
-def count_node_solves(world_seed: int, node_name: str) -> int:
-    """Solves made at this node, by anyone; a neighbour's ripple is not one."""
+def solved_here_since_rearm(world_seed: int, node_name: str) -> bool:
+    """Whether anyone solved this node's puzzle since its last renewal.
+
+    Compared by row order, not by lifetime counts: a world may hold renewals
+    that an earlier rule wrote for a neighbour's ripple, and those must not
+    stand in for, or cancel, a solve of the current puzzle. One renewal at
+    most follows each solved epoch."""
     with _connection() as conn:
-        return conn.execute(
-            f"""SELECT COUNT(*) FROM world_mutations
-                WHERE world_seed = ? AND node_name = ? AND {_SOLVED_HERE}""",
-            (world_seed, node_name)).fetchone()[0]
+        rearm, solved = conn.execute(
+            f"""SELECT MAX(CASE WHEN mutation_type = 'PUZZLE_REARM' THEN id END),
+                       MAX(CASE WHEN {_SOLVED_HERE} THEN id END)
+                FROM world_mutations
+                WHERE world_seed = ? AND node_name = ?
+                  AND mutation_type IN ('PUZZLE_REARM', 'PUZZLE_SOLVED')""",
+            (world_seed, node_name)).fetchone()
+    return solved is not None and solved > (rearm or 0)
 
 
 @_with_db

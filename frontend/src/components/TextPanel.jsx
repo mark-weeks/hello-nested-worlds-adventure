@@ -89,7 +89,8 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
     <details className="secondary">
       <summary>History</summary>
       <div className="control-row">
-        <button onClick={()=>setWaybackOpen(true)}>Replay History</button>
+        {/* Replay draws the place and its readings, which a seal withholds from outside. */}
+        {!outside && <button onClick={()=>setWaybackOpen(true)}>Replay History</button>}
         <button onClick={()=>setChronicleOpen(true)}>View full chronicle</button>
       </div>
       <div className="feed" aria-label="Recent events">
@@ -138,6 +139,6 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
     </details>
     <p className="quiet" role="status">{connected ? "● Connected to the shared world" : "○ Reconnecting to the shared world"}</p>
     {chronicleOpen && <Chronicle seed={seed} onClose={()=>setChronicleOpen(false)} />}
-    {waybackOpen && <Wayback seed={seed} node={node} onListen={onWaybackListen} onClose={()=>setWaybackOpen(false)} />}
+    {waybackOpen && !outside && <Wayback seed={seed} node={node} onListen={onWaybackListen} onClose={()=>setWaybackOpen(false)} />}
   </div>;
 }

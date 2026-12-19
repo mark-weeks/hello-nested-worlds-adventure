@@ -127,7 +127,7 @@ for (const [route, maturationScale] of [["/app", "0.02"], ["/app", "0.001"], ["/
       const phrase = galaxy.name.replace(/-\d+$/, "");
       await expect(page.getByText(phrase, { exact: true }).first()).toBeVisible();
       await page.getByText("Conditions here",{exact:true}).click();
-      await expect(page.getByText(`${expectedDensity} on a scale of 50 to 500`, { exact: true }).first()).toBeVisible();
+      await expect(page.getByText(`${expectedDensity} (galaxies begin between 50 and 500)`, { exact: true }).first()).toBeVisible();
       expect(errors).toEqual([]);
     } finally {
       await page.goto("about:blank").catch(() => {});
@@ -197,7 +197,7 @@ for(const route of ['/app']) {
       await page.goto(server.url+route);
       await disclose(page,'History');
       // The settled work reads as fiction in both chronicles, never as a bare row label.
-      await page.getByText('Conditions here',{exact:true}).click();await expect(page.getByText(`${expected} on a scale of 50 to 500`,{exact:true}).first()).toBeVisible();
+      await page.getByText('Conditions here',{exact:true}).click();await expect(page.getByText(`${expected} (galaxies begin between 50 and 500)`,{exact:true}).first()).toBeVisible();
         await page.getByRole('button',{name:'View full chronicle'}).click();
         await expect(page.getByText(/Ada attempts Kindle/).first()).toBeVisible();
         await expect(page.getByText(/The attempted action takes hold/).first()).toBeVisible();
@@ -305,7 +305,7 @@ for(const route of ['/app']) {
       await expect(a.getByRole('status')).toHaveText(shown(own.flavor));await expect(b.getByRole('status')).toHaveText(shown(other.flavor));
       await expect.poll(async()=> (await(await request.get(server.url+'/node?node_name='+encodeURIComponent(galaxy.name))).json()).node.properties.star_density,{timeout:25000}).toBe(459);
       for(const page of pages) {
-        await page.getByText('Conditions here',{exact:true}).click();await expect(page.getByText('459 on a scale of 50 to 500',{exact:true}).first()).toBeVisible();
+        await page.getByText('Conditions here',{exact:true}).click();await expect(page.getByText('459 (galaxies begin between 50 and 500)',{exact:true}).first()).toBeVisible();
       }
       await expect(a.getByRole('status')).toHaveText(shown(own.flavor));await expect(b.getByRole('status')).toHaveText(shown(other.flavor));
       expect(reads.every(r=>r.world===0 && r.node>=2 && r.node<8),JSON.stringify(reads)).toBe(true);

@@ -15,37 +15,42 @@ export function rippleOf(narration) {
   return { key: source, receiver: narration.receiver || "" };
 }
 
-// Folding twice gives the same rows: a folded row keeps its own words and
-// the places already counted, so rows folded at backfill fold again with the
-// live arrivals that come after them. Where one of a source's arrivals is at
-// the place the reader stands in (`here`), that one is the line shown.
+// Folding twice gives the same rows: a folded row keeps its own words and,
+// for each other place already counted, that place's own line. So rows folded
+// at backfill fold again with the live arrivals that come after them, and a
+// later fold that knows where the reader stands (`here`) can still show the
+// arrival at that place, whichever arrival the earlier fold had shown.
 export function foldRipples(events, here = null) {
   const first = new Map();
   const out = [];
+  const count = (shown, receiver, text) => { if (receiver && !shown.others.has(receiver)) shown.others.set(receiver, text); };
   for (const event of events) {
     const ripple = event.ripple;
     if (!ripple) { out.push(event); continue; }
     let shown = first.get(ripple.key);
     if (!shown) {
-      shown = { event, base: ripple.base ?? event.text, others: new Set() };
+      shown = { event, base: ripple.base ?? event.text, others: new Map() };
       first.set(ripple.key, shown);
       out.push(shown);
-    } else if (here && ripple.receiver === here && shown.event.ripple.receiver !== here) {
-      if (shown.event.ripple.receiver) shown.others.add(shown.event.ripple.receiver);
-      shown.event = event;
-      shown.base = ripple.base ?? event.text;
-    } else if (ripple.receiver) {
-      shown.others.add(ripple.receiver);
+    } else {
+      count(shown, ripple.receiver, ripple.base ?? event.text);
     }
-    for (const place of ripple.also || []) shown.others.add(place);
+    for (const [place, text] of ripple.also || []) count(shown, place, text);
   }
   return out.map(row => {
     if (!row.others) return row;
-    const { event, base, others } = row;
-    others.delete(event.ripple.receiver);
+    const { event, others } = row;
+    let { base } = row;
+    let receiver = event.ripple.receiver;
+    if (here && receiver !== here && others.has(here)) {
+      if (receiver) others.set(receiver, base);
+      base = others.get(here);
+      receiver = here;
+    }
+    others.delete(receiver);
     const n = others.size;
     return { ...event,
       text: n ? `${base} It has reached ${n} other place${n === 1 ? "" : "s"} too.` : base,
-      ripple: { ...event.ripple, base, also: [...others] } };
+      ripple: { ...event.ripple, receiver, base, also: [...others] } };
   });
 }

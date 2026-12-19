@@ -35,8 +35,13 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
   // another tab here (round 5 playtest: it returned to "this place" after a
   // visit to Puzzle). Another place starts from the place itself.
   // A different viewer in the tab starts a new session and inherits nothing.
-  const chosen = useRef({ node: null, session: null, target: "node" });
-  const keepTarget = useCallback(target => { chosen.current = { node: nodeKey, session: speakDraft.session, target }; }, [nodeKey, speakDraft.session]);
+  // A traveler's Speak shortcut sets the recipient once, for that request; a
+  // choice made by hand after it stands until the next shortcut.
+  const chosen = useRef({ node: null, session: null, request: null, target: "node" });
+  const speakRequest = speakTo?.request ?? null;
+  const keepTarget = useCallback(target => { chosen.current = { node: nodeKey, session: speakDraft.session, request: speakRequest, target }; }, [nodeKey, speakDraft.session, speakRequest]);
+  const keptTarget = chosen.current.node === nodeKey && chosen.current.session === speakDraft.session ? chosen.current.target : undefined;
+  const speakTarget = speakTo && chosen.current.request !== speakTo.request ? speakTo.name : (keptTarget ?? speakTo?.name);
   const verb = node?.verb; // the scale-native act, from /world
 
   return (
@@ -61,9 +66,9 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
         )}
       </div>
       {tab === "speak" &&
-        <Speak draft={speakDraft} key={`sp-${speakDraft.session}-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} met={met} initialTarget={speakTo?.name ?? (chosen.current.node === nodeKey && chosen.current.session === speakDraft.session ? chosen.current.target : undefined)} onTarget={keepTarget} />}
+        <Speak draft={speakDraft} key={`sp-${speakDraft.session}-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} met={met} initialTarget={speakTarget} onTarget={keepTarget} />}
       {tab === "puzzle" &&
-        <Puzzle key={`pz-${nodeKey}`} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} answered={answered} />}
+        <Puzzle key={`pz-${nodeKey}`} outside={!!sealed && !sealed.opened} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} answered={answered} />}
       {tab === "act" && verb &&
         <Interventions key={`act-${nodeKey}`} node={node} seed={seed} onJump={onJump} onNodeChanged={notice => onNodeChanged?.(node.name, notice)} onEnsurePosition={onEnsurePosition} />}
     </section>
@@ -73,7 +78,7 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
 // The conditions a question was asked about, shown beside it. A question
 // keeps the conditions it opened with, so what the place shows now can
 // differ; the answer is read from these.
-function Evidence({ seed, node, epoch }) {
+function Evidence({ seed, node, epoch, outside = false }) {
   const [state, setState] = useState(null);   // null | "loading" | "failed" | rows
   const read = useCallback(async (event) => {
     if (!event.currentTarget.open || Array.isArray(state) || state === "loading") return;
@@ -91,6 +96,9 @@ function Evidence({ seed, node, epoch }) {
         <div className="prop" key={label}><span>{label}</span><span>{value}</span></div>)}
     </div>
   );
+  // From outside a sealed room, its own readings are part of what the seal
+  // withholds; the places that hold it, where the key is written, stay shown.
+  const rows = Array.isArray(state) ? state.filter(row => !(outside && row.node === node.name)) : null;
   return (
     <details id="question-evidence" onToggle={read} style={{fontSize: ".875rem"}}>
       <summary>Conditions when this question opened</summary>
@@ -98,8 +106,9 @@ function Evidence({ seed, node, epoch }) {
       {state === "loading" && <p className="quiet" role="status">Reading…</p>}
       {state === "failed" && <p className="quiet" role="status">These conditions could not be read. Close and open this again to retry.</p>}
       {/* This place and the one that holds it come first; the wider lineage folds away. */}
-      {Array.isArray(state) && state.slice(0, 2).map(place)}
-      {Array.isArray(state) && state.length > 2 && <details><summary>Farther out ({state.length - 2} places)</summary>{state.slice(2).map(place)}</details>}
+      {rows && outside && <p id="evidence-sealed" className="quiet">The room's own conditions stay out of reach until the seal opens.</p>}
+      {rows && rows.slice(0, 2).map(place)}
+      {rows && rows.length > 2 && <details><summary>Farther out ({rows.length - 2} places)</summary>{rows.slice(2).map(place)}</details>}
     </details>
   );
 }
@@ -264,7 +273,7 @@ function Speak({ draft, node, seed, playerName, agentsHere = [], met = [], initi
 
 // ── Puzzle (GET /puzzle, POST /puzzle/attempt) ──────────────────────────────
 
-function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0 }) {
+function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside = false }) {
   const nodeName = node?.name;
   const [puzzle, setPuzzle] = useState(null);
   const [status, setStatus] = useState("");
@@ -381,7 +390,7 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0 }) {
       {/* A solved question is shown as what was asked, not as a standing claim. */}
       {solved && <div id="puzzle-solved-line" style={s.correct}>{node.sealed === false ? "This seal is open. " : ""}This question is answered. It asked:</div>}
       <div style={solved ? s.pAsked : s.pPrompt}>{puzzle.prompt}</div>
-      <Evidence key={`${node.name}-${puzzle.epoch}`} seed={seed} node={node} epoch={puzzle.epoch} />
+      <Evidence key={`${node.name}-${puzzle.epoch}`} seed={seed} node={node} epoch={puzzle.epoch} outside={outside} />
       {status && <div role="status">{status} <button onClick={find}>Reopen question</button></div>}
       {/* An answered question offers no box to type in. */}
       <input

@@ -19,7 +19,9 @@ const readings = new Map([
   // Readings the round 5 playtest could not place: a bare number with no
   // unit or scale, and a count of worlds beside a shorter list of passages.
   ["gravity", ["gravity", "g"]],
-  ["star_density", ["stellar density", "on a scale of 50 to 500"]],
+  // Density is born between 50 and 500 and acts move it past either end,
+  // so the range is given as where galaxies begin, not as a fixed scale.
+  ["star_density", ["stellar density", "(galaxies begin between 50 and 500)"]],
   ["planet_count", ["worlds in orbit"]],
   ["contains_npc", ["resident character"]],
   ["has_settlement", ["settlement"]],

@@ -63,7 +63,7 @@ Section: Fixed
   gone and weaker events read "felt at N% strength". Replay History's readings
   are no longer cut to a 21 px strip, and nested values read as words, not
   JSON. Readings carry units and grouped digits (gravity in g, stellar density
-  on its 50 to 500 scale, "worlds in orbit"), the "Reward:" line reads as a
+  with the range galaxies begin in, "worlds in orbit"), the "Reward:" line reads as a
   sentence, the cosmic-scale cue line drops "mineral" and "still atmosphere"
   where a place has neither, the drawn galaxy follows eight non-spiral shapes
   (the spiral path and its pinned digest are unchanged), a finished action
@@ -74,6 +74,21 @@ Section: Fixed
   unclickable map dot, and a blank scene after leaving the map. Not changed:
   "inhabitant" in the participation notice (policy text) and regions that
   share a condition phrase (born content).
+  Codex's executing review of the first ready head found five things, all
+  reproduced and fixed here. Renewal compared lifetime counts of solves and
+  renewals, so on a world that already holds a renewal written for a ripple, a
+  really solved room stayed open through the next material disturbance, and
+  two solves in one epoch renewed an unsolved one; it now asks whether a solve
+  made here is later than the last renewal (`solved_here_since_rearm`), and
+  two new tests fail on the earlier head. This batch's own first renewal test
+  sent its alert down a path that never renews and so proved nothing; it now
+  uses the recording handler. A feed folded at backfill kept only the newest
+  arrival's words, so after a reload the arrival at the reader's place could
+  read as "1 other place"; each counted place keeps its line. The sealed
+  room's row is left out of "Conditions when this question opened" and Replay
+  History waits for entry. A recipient chosen by hand after a traveler's Speak
+  shortcut is kept across tabs. Stellar density had read "on a scale of 50 to
+  500" for 525.
   **Verified:** `./scripts/check.sh` with `ENFOLDED_E2E=1` on the merge of main
   at `b1bfba0`: Ruff clean, 4,796 Python passed and 4 skipped, 428 Vitest,
   bundle fresh, installed-wheel smoke passed, Playwright 198 passed and 9
@@ -82,10 +97,13 @@ Section: Fixed
   density figure, an unfolded arrival line, an empty Speak box after reload);
   after the tests and the fold preference were corrected, those eight and the
   four new round 5 tests passed (17 of 17 in `delivery`, `history`,
-  `reporting:570` and `round5-playtest`), with 429 Vitest. The full suite was
-  not repeated after that correction.
+  `reporting:570` and `round5-playtest`), with 429 Vitest. After the review
+  fixes: Ruff clean, 308 Python in the eleven affected suites, 431 Vitest,
+  bundle rebuilt, and 48 of 48 Playwright in `delivery`, `history`,
+  `reporting`, `round4-playtest`, `round5-playtest`, `map-seal` and `wayback`.
+  The full suite was not repeated after either correction.
   **Irreversibility check:** none — no migration, no golden re-pin, no generator
   or era-bank change, no new `world_mutations` write path (three reads narrowed,
-  one count added). `compute_event_effects` adds `disturbed: False` to the delta
+  one read added). `compute_event_effects` adds `disturbed: False` to the delta
   an existing solve row already carries; history is reconstructed from stored
   deltas, so earlier rows read as before.
