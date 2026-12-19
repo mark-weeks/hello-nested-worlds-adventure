@@ -327,7 +327,7 @@ def _show_planet(p: dict) -> list[str]:
     out = []
     sky = _text(p, "sky")
     if sky == "milk white":
-        out.append("sunlit face veiled in a luminous milk white atmosphere with a bright white rim")
+        out.append("a luminous milk white atmosphere with a bright white rim")
     elif sky:
         out.append(f"{_a(sky)} atmosphere visible around the rim of the globe")
     if _text(p, "biome"):
@@ -336,7 +336,7 @@ def _show_planet(p: dict) -> list[str]:
     if moons is not None:
         out.append("no moons" if moons < 1 else _count(moons, "moon", "moons") + " nearby")
     if p.get("inhabited") is True:
-        out.append("clusters of city lights on the night side")
+        out.append("clusters of city lights")
     elif p.get("inhabited") is False:
         out.append("an uninhabited surface without artificial lights")
     return out
@@ -360,7 +360,11 @@ def _show_region(p: dict) -> list[str]:
     if p.get("has_settlement") is True:
         out.append("a small settlement in the middle distance")
     elif p.get("has_settlement") is False:
-        out.append("empty land with no settlement or standing buildings")
+        # Ruins and abandoned streets can still have standing structures.
+        if terrain in ("ruins", "urban"):
+            out.append("no settlement or inhabited buildings")
+        else:
+            out.append("no settlement or standing buildings")
     return out
 
 
@@ -593,7 +597,8 @@ def _children_line(level: str, children: Iterable, *, without_settlement: bool =
         props = getattr(child, "properties", {})
         if without_settlement and getattr(child, "level", "") == "Room":
             lighting = _text(props, "lighting") if isinstance(props, dict) else ""
-            phrase = _LIGHTING.get(lighting, "a narrow entrance")
+            light = _LIGHTING.get(lighting)
+            phrase = f"an opening, {light}" if light else "a narrow entrance"
         else:
             phrase = _child_phrase(getattr(child, "level", ""), getattr(child, "name", ""), props)
         if phrase:
@@ -657,7 +662,9 @@ def assemble_prompt(level: str, name: str, properties: dict,
     rules     = _SCALE_RULES.get(level)
     without_settlement = level == "Region" and properties.get("has_settlement") is False
     if without_settlement:
-        rules = ("terrain, sky, weather and vegetation", "buildings, towns, " + rules[1])
+        # Allow underground and drowned terrain, as well as open landscapes.
+        subject = "a wide landscape in one region of a planet"
+        rules = ("terrain and local atmospheric conditions", "inhabited buildings, towns, " + rules[1])
 
     # The born name is left out on purpose. Its words (Anchor, Bell, Lantern)
     # are drawn literally by an image model, at every scale.

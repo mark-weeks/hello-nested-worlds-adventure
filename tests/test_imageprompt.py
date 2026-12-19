@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from multiverse.generator import LEVELS, generate_node_hierarchy
 from server.imageprompt import (
     HIERARCHY_STYLES, MAX_CHILDREN, MAX_PROMPT_BYTES,
@@ -142,14 +144,27 @@ class TestAssemblePrompt:
             else:
                 assert "spiral" not in out and "dust lanes" not in out
 
-    def test_daylight_and_city_lights_are_independent(self):
+    def test_atmosphere_and_city_lights_do_not_select_a_time_of_day(self):
         bright = {"sky": "milk white", "inhabited": True}
         dark = {**bright, "sky": "ink dark"}
         for props in (bright, dark):
-            assert "city lights" in assemble_prompt("Planet", "X", props, [])
-        assert "ink dark atmosphere" in assemble_prompt("Planet", "X", dark, [])
-        assert "sunlit" not in assemble_prompt("Planet", "X", dark, [])
+            out = assemble_prompt("Planet", "X", props, [])
+            assert "city lights" in out and f"{props['sky']} atmosphere" in out
+            assert "sunlit" not in out and "night side" not in out
         assert style_signature("Planet", bright, []) != style_signature("Planet", dark, [])
+
+    @pytest.mark.parametrize("terrain", ["ruins", "urban", "underground", "drowned"])
+    def test_unsettled_terrain_does_not_require_empty_open_land(self, terrain):
+        props = {"terrain": terrain, "has_settlement": False}
+        out = assemble_prompt("Region", "X", props, [])
+        assert terrain in out and "no settlement" in out
+        assert "empty land" not in out and "distant structures" not in out
+        if terrain in ("ruins", "urban"):
+            assert "no settlement or inhabited buildings" in out
+            assert "standing buildings" not in out and "Never show buildings" not in out
+        else:
+            assert "no settlement or standing buildings" in out
+            assert "planet's surface" not in out and "sky" not in out
 
     def test_unsettled_land_still_shows_its_room_entrances(self):
         rooms = [_child("Room", "X Library", lighting="dim"),
@@ -158,9 +173,11 @@ class TestAssemblePrompt:
         settled = {**empty, "has_settlement": True}
         out = assemble_prompt("Region", "X", empty, [], children=rooms)
         assert "abandoned street grid" in out and "2 isolated openings" in out
-        assert "dimly lit" in out and "brightly and evenly lit" in out
+        assert "an opening, dimly lit; an opening, brightly and evenly lit" in out
         assert "library" not in out and "chapel" not in out
         assert "opening" not in assemble_prompt("Region", "X", empty, [])
+        unlit = [_child("Room", "Z Gallery")]
+        assert "a narrow entrance" in assemble_prompt("Region", "X", empty, [], children=unlit)
         out = assemble_prompt("Region", "X", settled, [], children=rooms)
         assert "small settlement" in out and "2 built places" in out
         assert "a library" in out and "a chapel" in out

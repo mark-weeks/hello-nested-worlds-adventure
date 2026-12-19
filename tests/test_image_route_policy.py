@@ -253,19 +253,25 @@ def test_the_prompt_sent_shows_the_places_born_inside_the_one_pictured(http, tmp
     assert store.children_of(382, store.resolve_node_by_name(382, leaf.name)) == []
 
 
-@pytest.mark.parametrize("path, expected, excluded", [
-    ("114", ("smooth elliptical cloud", "3 star systems"), ("spiral", "dust lanes")),
-    ("11421", ("luminous milk white atmosphere", "uninhabited"), ("no lights", "city lights")),
-    ("114212", ("no settlement", "2 isolated openings"), ("built places", "distant structures")),
+@pytest.mark.parametrize("path, level, traits, expected, excluded", [
+    ("114", "Galaxy", {"shape": "elliptical"},
+     ("smooth elliptical cloud", "3 star systems"), ("spiral", "dust lanes")),
+    ("11421", "Planet", {"sky": "milk white", "inhabited": False},
+     ("luminous milk white atmosphere", "uninhabited"), ("no lights", "city lights", "sunlit")),
+    ("114212", "Region", {"terrain": "petrified", "has_settlement": False},
+     ("no settlement", "2 isolated openings", "an opening, dimly lit; an opening, almost dark"),
+     ("built places", "distant structures")),
 ])
 def test_round_four_scenes_follow_served_conditions(http, tmp_path, monkeypatch, provider,
-                                                   path, expected, excluded):
+                                                   path, level, traits, expected, excluded):
     """Exercise the three reported scenes with their real children and a fake image provider."""
     from multiverse import store
     _activate(tmp_path, monkeypatch)
     node = store.world_tree(382, len(path) + 1)
     for digit in path[1:]:
         node = node.children[int(digit) - 1]
+    assert node.level == level
+    assert {key: node.properties.get(key) for key in traits} == traits
     url = http("/image", body={"node_name": node.name})[1]["url"]
     prompt = json.loads(provider.sent[0][0].body)["prompt"]
     assert all(term in prompt for term in expected), prompt
