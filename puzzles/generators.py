@@ -1102,7 +1102,9 @@ def _finish(puzzle: Puzzle, node: SpatialNode, rng: random.Random,
     re-screened for answer leaks (a numeric answer could collide with a
     danger figure) and dropped, not the puzzle, on collision.
     """
-    dressing = _dress(node, rng)
+    # A seal is read from its threshold, where the place's own conditions are
+    # withheld, so its question is not dressed in one of them.
+    dressing = "" if puzzle.kind is PuzzleKind.LOCK else _dress(node, rng)
     if dressing:
         dressed = copy.copy(puzzle)
         dressed.prompt = f"{dressing} {puzzle.prompt}"
