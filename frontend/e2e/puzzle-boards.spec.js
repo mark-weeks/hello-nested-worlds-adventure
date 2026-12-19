@@ -72,6 +72,63 @@ test('a sliding frame moves only tiles beside the gap and is solved in reading o
   } finally { await server.close(); }
 });
 
+test('sliding tiles from the keyboard keeps focus on the board', async ({page}) => {
+  const server = await serveUX();
+  try {
+    const interact = await open(page, server, 'Lucent Orchard Reliquary');
+    const board = interact.getByRole('group', {name: 'Sliding frame board, 3 by 3'});
+    // Each slide replaces the pressed button with the gap. Focus follows the
+    // tile, so consecutive slides need no pointer and Tab stays in the board.
+    await board.getByRole('button', {name: /^Tile 3\b/}).focus();
+    await page.keyboard.press('Enter');
+    await expect(board.getByRole('button', {name: /^Tile 3\b/})).toBeFocused();
+    await board.getByRole('button', {name: /^Tile 6\b/}).focus();
+    await page.keyboard.press('Enter');
+    await expect(board.getByRole('button', {name: /^Tile 6\b/})).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(board.getByRole('button', {name: /^Tile 6\b/})).toBeFocused();
+    await expect(page.locator('#board-status')).toHaveText('3 moves made.');
+    // Undo back to nothing switches Undo off; focus returns to a tile.
+    const undo = interact.getByRole('button', {name: 'Undo', exact: true});
+    await undo.focus();
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter');
+    await expect(page.locator('#board-status')).toHaveText('No moves yet.');
+    await expect(board.getByRole('button', {name: /beside the gap$/}).first()).toBeFocused();
+  } finally { await server.close(); }
+});
+
+test('a board takes no more moves than the server reads, and a list at that limit is still judged', async ({page}) => {
+  const server = await serveUX();
+  try {
+    // The served limit is 400; four keeps the test short.
+    let served;
+    await page.route(url => url.pathname === '/puzzle', async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      served = body.max_moves;
+      await route.fulfill({response, json: {...body, max_moves: 4}});
+    });
+    const interact = await open(page, server, 'Verdant Lantern Chapel');
+    const board = interact.getByRole('group', {name: 'Lamps board, 3 by 3'});
+    await expect(board.getByRole('button')).toHaveCount(9);
+    expect(served).toBe(400);
+    const press = name => board.getByRole('button', {name: new RegExp(`^Lamp ${name},`)}).click();
+    for (let i = 0; i < 4; i++) await press('B2');
+    await expect(page.locator('#board-status')).toHaveText('4 moves made. That is the most moves a board takes (4). Undo some, or start over.');
+    // A fifth press is not taken, and the lamps stay as they were.
+    await press('A2');
+    await expect(page.locator('#board-moves')).toHaveText('Your moves: B2 B2 B2 B2');
+    await expect(board.getByRole('button', {name: 'Lamp A2, dark', exact: true})).toBeVisible();
+    // Undo stays available, and a list of exactly the limit is accepted.
+    const undo = interact.getByRole('button', {name: 'Undo', exact: true});
+    await undo.click(); await undo.click();
+    await press('A2'); await press('C3');
+    await expect(page.locator('#board-status')).toHaveText('4 moves made. Every lamp is lit. Submit to answer.');
+    await interact.getByRole('button', {name: 'Submit these moves', exact: true}).click();
+    await solved(page);
+  } finally { await page.unrouteAll({behavior: 'wait'}).catch(() => {}); await server.close(); }
+});
+
 test('turning channels shows where the water reaches and is solved by turning tiles', async ({page}) => {
   const server = await serveUX();
   try {

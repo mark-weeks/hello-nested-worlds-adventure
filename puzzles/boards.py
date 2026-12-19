@@ -22,7 +22,7 @@ import re
 
 MODES = ("lamps", "slide", "paths")
 
-_MAX_MOVES = 400
+MAX_MOVES = 400
 _N, _E, _S, _W = 1, 2, 4, 8
 _STEPS = ((_N, -1, 0, _S), (_E, 0, 1, _W), (_S, 1, 0, _N), (_W, 0, -1, _E))
 
@@ -36,7 +36,7 @@ def _cells(guess: str, size: int) -> list[tuple[int, int]] | None:
     tokens = re.findall(r"[a-z]\s*[0-9]+", str(guess).lower())
     leftover = re.sub(r"[a-z]\s*[0-9]+|[\s,;.>\-]+|and|then", "",
                       str(guess).lower())
-    if leftover or not tokens or len(tokens) > _MAX_MOVES:
+    if leftover or not tokens or len(tokens) > MAX_MOVES:
         return None
     out = []
     for token in tokens:
@@ -135,7 +135,7 @@ def _slide_solved(board: dict, guess: str) -> bool:
     if re.sub(r"[0-9]+|[\s,;.>\-]+|and|then", "", text):
         return False
     moves = [int(t) for t in re.findall(r"[0-9]+", text)]
-    if not moves or len(moves) > _MAX_MOVES:
+    if not moves or len(moves) > MAX_MOVES:
         return False
     tiles = [int(t) for t in board.get("tiles", [])]
     for tile in moves:

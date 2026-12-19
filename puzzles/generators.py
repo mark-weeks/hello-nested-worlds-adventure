@@ -601,9 +601,10 @@ def _make_sequence(node: SpatialNode, rng: random.Random, difficulty: int) -> Pu
             seq = [start]
             for i in range(5):
                 seq.append(seq[-1] + (a if i % 2 == 0 else b))
-            nxt = seq[-1] + a
+            # Five gaps are shown (a, b, a, b, a), so the sixth is b.
+            nxt = seq[-1] + b
             rule_hint = "Two different gaps take turns."
-            last_hint = f"The gap that comes next is {spell(a)}."
+            last_hint = f"The gap that comes next is {spell(b)}."
         else:
             base = rng.randint(2, 6)
             seq = [(base + i) ** 2 for i in range(4)]

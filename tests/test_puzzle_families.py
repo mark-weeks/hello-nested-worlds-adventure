@@ -409,6 +409,18 @@ class TestOriginals:
 # ── Boards ───────────────────────────────────────────────────────────────────
 
 class TestBoards:
+    def test_a_move_list_is_read_up_to_the_served_limit_and_not_past_it(self, census):
+        """The app stops a player at this limit, so a list of exactly that
+        length must still be judged and one pair of moves more must not be."""
+        puzzle = next(p for _node, p in _each(census, "lamps", 40)
+                      if len(p.answer.split()) % 2 == 0)
+        solution = puzzle.answer.split()
+        # Pressing one lamp twice changes nothing.
+        idle = ["a1", "a1"] * ((boards.MAX_MOVES - len(solution)) // 2)
+        assert len(idle + solution) == boards.MAX_MOVES
+        assert is_correct(puzzle, " ".join(idle + solution))
+        assert not is_correct(puzzle, " ".join(["a1", "a1"] + idle + solution))
+
     @pytest.mark.parametrize("family, mode", [
         ("lamps", "lamps"), ("sliding_frame", "slide"),
         ("turning_channels", "paths")])
@@ -591,6 +603,50 @@ class TestOpenedLookupsAreSucceeded:
         assert codes_that_fit(served.prompt) == [served.answer]
         assert "is sealed" not in served.prompt
 
+    def _legacy_seal(self, room):
+        return _pin_legacy(
+            self.SEED, room, name="The Sealed Room", kind=PuzzleKind.LOCK,
+            prompt=(f"{room.name} is sealed. The lock listens for a truth "
+                    "about the region that holds it: name its weather, and "
+                    "the way opens."),
+            answer="rain")
+
+    def test_a_replaced_seal_keeps_nothing_recorded_against_the_old_one(self):
+        """Attempts, solves and the stale-question check go by question
+        name, and a seal is "The Sealed Room" before and after."""
+        room = self._room(locked=True)
+        old = self._legacy_seal(room)
+        served = instances.get_puzzle(self.SEED, room)
+        assert served.name != old["name"]
+        assert served.name.startswith("The Sealed Room")
+        assert instances.peek_puzzle(self.SEED, room).name == served.name
+        # Solving the replacement is not read as a solve of the retired
+        # question, which would bring the retired question back.
+        persistence.record_mutation(
+            self.SEED, room.name, "PUZZLE_SOLVED", "Ada",
+            {"puzzle": served.name, "contributors": ["Ada"]},
+            actor_identity="ada-id")
+        assert persistence.get_puzzle_solve(self.SEED, room.name, served.name)
+        assert not persistence.get_puzzle_solve(self.SEED, room.name, old["name"])
+        for read in (instances.get_puzzle, instances.peek_puzzle):
+            again = read(self.SEED, room)
+            assert (again.name, again.prompt) == (served.name, served.prompt)
+
+    def test_a_seal_solved_before_the_change_stays_solved(self):
+        room = self._room(locked=True)
+        old = self._legacy_seal(room)
+        persistence.record_mutation(
+            self.SEED, room.name, "PUZZLE_SOLVED", "Ada",
+            {"puzzle": old["name"], "contributors": ["Ada"]},
+            actor_identity="ada-id")
+        for read in (instances.get_puzzle, instances.peek_puzzle):
+            assert read(self.SEED, room).prompt == old["prompt"]
+
+    def test_a_seal_never_opened_before_keeps_its_plain_name(self):
+        room = self._room(locked=True)
+        assert instances.peek_puzzle(self.SEED, room).name == "The Sealed Room"
+        assert instances.get_puzzle(self.SEED, room).name == "The Sealed Room"
+
     @pytest.mark.parametrize("changes, gone", [
         (dict(name="The Ancestral Compass of the Room", kind=PuzzleKind.LOGIC), True),
         (dict(name="The Lineage Sigil of the Object", kind=PuzzleKind.LOCK), True),
@@ -605,6 +661,103 @@ class TestOpenedLookupsAreSucceeded:
     def test_which_pinned_families_are_retired(self, changes, gone):
         node = SpatialNode(name="Quiet Hall", level="Room")
         assert instances.retired(Puzzle(**_legacy(node, **changes))) is gone
+
+
+# ── Number patterns: the next term inferred from the shown terms alone ───────
+
+def _say(term):
+    out, i = "", 0
+    while i < len(term):
+        j = i
+        while j < len(term) and term[j] == term[i]:
+            j += 1
+        out += f"{j - i}{term[i]}"
+        i = j
+    return out
+
+
+def _is_prime(n):
+    return n > 1 and all(n % d for d in range(2, int(n ** 0.5) + 1))
+
+
+def _next_prime(n):
+    n += 1
+    while not _is_prime(n):
+        n += 1
+    return n
+
+
+def _over_primes(t):
+    for k in range(2, 5):
+        for offset in range(4):
+            under = [(x - offset) / k for x in t]
+            if all(u == int(u) and _is_prime(int(u)) for u in under) and all(
+                    _next_prime(int(a)) == int(b) for a, b in zip(under, under[1:])):
+                return _next_prime(int(under[-1])) * k + offset
+    raise AssertionError(t)
+
+
+def _cube_less(t):
+    n = next(n for n in range(1, 10) if n ** 3 - n == t[0])
+    assert t == [(n + i) ** 3 - (n + i) for i in range(len(t))]
+    return (n + len(t)) ** 3 - (n + len(t))
+
+
+# The first hint names the kind of rule; the continuation is worked from the
+# printed terms only, never from the stored answer or the last hint.
+_CONTINUE = {
+    "Two different gaps take turns.":
+        lambda t: t[-1] + (t[-2] - t[-3]),
+    "Each term is a whole number multiplied by itself.":
+        lambda t: (round(t[-1] ** 0.5) + 1) ** 2,
+    "Two separate runs are dealt in turn, one rising and one falling.":
+        lambda t: t[-2] + (t[-2] - t[-4]),
+    "The gaps themselves form a simple run.":
+        lambda t: t[-1] + (t[-1] - t[-2]) + ((t[-1] - t[-2]) - (t[-2] - t[-3])),
+    "Each term is made from the one before by the same two steps.":
+        lambda t: 2 * t[-1] + (t[1] - 2 * t[0]),
+    "Beneath the terms lies a run of numbers that nothing divides but one and themselves.":
+        _over_primes,
+    "Each term is built from the two that came before it.":
+        lambda t: t[-1] + t[-2],
+    "Do not calculate. Read each term aloud, digit by digit.":
+        lambda t: int(_say(str(t[-1]))),
+    "Each term is a little less than a perfect cube.":
+        _cube_less,
+}
+
+
+@pytest.fixture(scope="module")
+def patterns():
+    found = []
+    for seed in (382, 42):
+        for node in _walk(generate_node_hierarchy(seed=seed), []):
+            puzzle = build_puzzle(node)
+            if puzzle.name.endswith("Progression"):
+                found.append(puzzle)
+    return found
+
+
+class TestNumberPatterns:
+    def test_the_stored_answer_is_what_the_printed_terms_continue_to(self, patterns):
+        seen = set()
+        for puzzle in patterns:
+            terms = [int(x) for x in re.search(
+                r": ([\d, ]+), \?", puzzle.prompt).group(1).split(", ")]
+            rule = puzzle.hints[0]
+            seen.add(rule)
+            assert is_correct(puzzle, str(_CONTINUE[rule](terms))), puzzle.prompt
+        assert seen == set(_CONTINUE)
+
+    def test_the_last_hint_of_alternating_gaps_names_the_gap_that_follows(self, patterns):
+        from puzzles.classics import spell
+        turns = [p for p in patterns if p.hints[0] == "Two different gaps take turns."]
+        assert len(turns) >= 20
+        for puzzle in turns:
+            terms = [int(x) for x in re.search(
+                r": ([\d, ]+), \?", puzzle.prompt).group(1).split(", ")]
+            assert puzzle.hints[-1] == (
+                f"The gap that comes next is {spell(terms[-2] - terms[-3])}.")
 
 
 # ── Over HTTP ────────────────────────────────────────────────────────────────
@@ -645,6 +798,7 @@ class TestOverHttp:
         shown = get(node)
         assert shown["mode"] == "lamps" and shown["kind"] == "BOARD"
         assert shown["board"] == puzzle.board
+        assert shown["max_moves"] == boards.MAX_MOVES
         assert "answer" not in shown
         assert puzzle.answer not in json.dumps(shown)
         missed = attempt(node, "a1")
@@ -657,6 +811,7 @@ class TestOverHttp:
         node, _puzzle = self._first(census, "codebreaker")
         shown = get(node)
         assert shown["board"] is None and shown["mode"] == ""
+        assert shown["max_moves"] is None
 
     def test_a_resonant_miss_hears_its_letters_back(self, census, served):
         get, attempt = served

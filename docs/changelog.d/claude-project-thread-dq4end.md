@@ -1,5 +1,5 @@
 Section: Changed
-Status: README puzzle-engine row and `docs/pitch/beta-brief.md` step 3: the seed-382 figures (decode 33.75%, world-reading 65.59%, largest family 19.94%, prompts 99.90%, answers 54.06%) are now decode 6.82%, no world-reading measure, largest family 9.41% (Causal Augury, 396), prompts 99.38%, answers 53.30%, 19 families
+Status: README puzzle-engine row and `docs/pitch/beta-brief.md` step 3: the seed-382 figures (decode 33.75%, world-reading 65.59%, largest family 19.94%, prompts 99.90%, answers 54.06%) are now decode 6.84%, no world-reading measure, largest family 9.41% (Causal Augury, 396), prompts 99.38%, answers 53.33%, 19 families
 Status: checklist D2: the gate no longer has a world-reading floor of 55%; it now requires no retired family, decode families at most 12%, no family above 25%, at least 14 families and at least 8 kinds, and seed 382 passes it
 Status: checklist "On puzzles" note: "world-reading" no longer describes the puzzle mix
 
@@ -26,7 +26,7 @@ Status: checklist "On puzzles" note: "world-reading" no longer describes the puz
   is unchanged. One module, `puzzles/judge.py`, now decides every answer for HTTP, co-op and the terminal.
   `/puzzle` gains two public fields, `mode` and `board`; the prompt also prints the board, so a text client
   can play it. Seed 382 after: 4,208 puzzles, 19 families, 10 kinds, largest family 9.41%,
-  decode 6.82%, prompts 99.38% unique, answers 53.30% unique, no retired family, every answer accepted by the
+  decode 6.84%, prompts 99.38% unique, answers 53.33% unique, no retired family, every answer accepted by the
   judge and none leaking into its prompt or hints. Difficulty stays a per-node draw.
   A sealed room now asks a tumbler code of its own instead of its region's weather, which fixes two round 5
   findings handed over by the fixes thread: two sealed rooms in one region asked the same question, and the
@@ -56,11 +56,25 @@ Status: checklist "On puzzles" note: "world-reading" no longer describes the puz
   the region's weather, and it now deduces the code from the listed tries (`frontend/e2e/tumbler.js`).
   Not done: the boards' rules are still spelled out in the question text beside the drawn board, and what the
   Resonant Word answered is not kept across a reload. No human has played the new puzzles.
+  Codex's executing review of `c57d234` found four defects, all reproduced and fixed. (1) The gentlest number
+  pattern showed five alternating gaps and stored the wrong sixth, so the correct continuation was refused at
+  every such place (31 in seed 382, 29 in seed 42); no test had inferred a continuation from the printed
+  terms, and `TestNumberPatterns` now does for all nine rules. This moved the eight puzzle digests again,
+  within the same approved re-pin. (2) A replaced seal shared the name "The Sealed Room" with the retired
+  one, and attempts, solves and the stale-question check go by name: the replacement inherited misses, and
+  once solved the retired question came back. A successor that would repeat the retired name is pinned as
+  "… · Recast". (3) The board took moves without limit while the judge reads 400; `/puzzle` now serves
+  `max_moves` and the board stops there, with Undo and Start over left on. (4) Sliding a tile from the
+  keyboard dropped focus to the page; focus now follows the tile, and returns to the board when Undo
+  switches itself off.
   **Verified:** on the merged branch (main `ef934ac`): Ruff clean; 4,819 Python passed and 4 skipped, run in
   three parts because one run outlives this container; 438 Vitest passed (6 new in `board.test.js`); bundle
   rebuilt, committed and fresh; installed-wheel smoke passed; Playwright 212 passed and 1 failed, the failure
   being `core-loop-keyboard.spec.js:148`, which fails in this container on unchanged main and passes in CI.
   Five new browser tests in `puzzle-boards.spec.js` solve each board and the Resonant Word in the app.
+  After the review fixes the affected checks were rerun, not the whole suite: Ruff clean, 328 Python in the
+  puzzle, seal, pin, contract and fragment files, 438 Vitest, bundle rebuilt and fresh, and the 17 tests of
+  `puzzle-boards.spec.js` and `map-seal.spec.js` (two of them new: keyboard focus and the move limit).
   **Irreversibility check:** golden re-pin, intentional and owner-approved for this change on 2026-12-19 (the
   proposal card stated that picking a build option approves it): the eight puzzle digests in
   `tests/test_continuity_freeze.py` change because new places are born with different questions; world, name,

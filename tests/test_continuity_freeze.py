@@ -115,7 +115,7 @@ _REF_FULL_WORLD_DIGEST = (
     "b728e2f2f9b2af262d12397e729ef2f1a836f1e706e312c1c60ea56943f00281"
 )
 _REF_FULL_PUZZLES_DIGEST = (
-    "3275687bb162b578f92e51024aea20f72ce4b17dcbbce7b246d4a132dcdbcebd"
+    "85c7c91f8c2939afd2c6c4d0caab2ddd6c35060342e52fef1bea9983d68fc9f1"
 )
 
 
@@ -251,7 +251,7 @@ class TestPuzzleLayerIsFrozen:
             for n in nodes)
         digest = hashlib.sha256(blob.encode()).hexdigest()
         assert digest == (
-            "afbac66bc6e8bb9ec28f19316de7d7f1837ff9502a88c16f961d199c6e5e4c74"
+            "4a3874472bef4c42e935a5955ead61e7e95d3a9ea66602728f4bbb696072dbe0"
         ), (
             "Epoch-0 puzzle generation changed for the reference world. "
             "Post-launch this resets every solved puzzle. Revert, or "
@@ -277,14 +277,14 @@ class TestIdentityKeysAreFrozen:
         6: {
             "names": "f4599db11c7d63eee140752131ce773c042caa906fa5991f82be83b23cc429d9",
             "world": "8dcbf080140908d064950b5db32eceed0a91a93da0844db7479ab0ca74789680",
-            0: "46c81ab2263164f252aad9b58989d06959360af4112b49a9bc0bfc00b1e0badf",
-            1: "43feaa1c9dc213cdc42ac4a229bd7558ace1bba1bcbffd9182b9ef233dea733c",
-            2: "c1411beb752ee1c539904ba40059b97c132033ab378ed8b31b249cea2cadbfc6",
+            0: "211ec9552d8694d33822aa98dda8cc9886ef76a8dd478fc6a854ce8528bc9c16",
+            1: "0e4c6ef281a0346e70b6ee6bcff3cd1d2129297548577b474a38f44c09baf7f0",
+            2: "f38ddca0429088b9873f8b7217b0ace79d71bcc942d4aff3cbe7c370d0eb54d1",
         },
         _REF_FULL_DEPTH: {
             "names": "8df05af32f51a62679419e193e771258298e166af31e6b684ab3f02b593347a8",
             "world": "d22fd32b6cab71fc8e597ffb0bc1774dc4a6cef61e254725d529ccd46518fcb1",
-            0: "41d4cfd570e16d003e835ea5afad6b733e1312e97b5d6890e63fd83e4ab4df46",
+            0: "5a490aa9bc7dc1ca80e4a8bc65a2cd2e60d37add40c7bcf31b5445acd7d72f06",
         },
     }
 
@@ -349,8 +349,8 @@ class TestRenewalEpochPuzzlesArePinned:
         from puzzles.engine import build_puzzle
         nodes = _walk(generate_node_hierarchy(seed=_REF_SEED, max_depth=6), [])
         pinned = {
-            1: "9624a1379c77477bef2fae8dfb1e9fab689c677fe2bac5013b251fac21bc8415",
-            2: "49fa59eb13cf8f94e000b7a048c3ff348620f1ae21b7d72db6ad3982c9a38ed6",
+            1: "860b2656ea93e4dfdce50780cf68ec6f1518f82d5a6c0b2d5e6f4db24fac495e",
+            2: "f1a54833c2d4dda9c3b72a76d68ab7231e98cce1d18fe0ce80d86b2d7d2af5ef",
         }
         for epoch, expected in pinned.items():
             blob = "\n".join(

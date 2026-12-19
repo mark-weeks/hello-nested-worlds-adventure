@@ -402,7 +402,7 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside
       {puzzle.kind === "PREDICTION" && <Evidence key={`${node.name}-${puzzle.epoch}`} seed={seed} node={node} epoch={puzzle.epoch} outside={outside} />}
       {status && <div role="status">{status} <button onClick={find}>Reopen question</button></div>}
       {/* A board is worked by its cells; the moves made are the answer. */}
-      {board && !solved && <PuzzleBoard key={`board-${node.name}-${puzzle.epoch}`} board={puzzle.board} disabled={!!done || busy} onMoves={setAnswer} />}
+      {board && !solved && <PuzzleBoard key={`board-${node.name}-${puzzle.epoch}`} board={puzzle.board} limit={puzzle.max_moves || 400} disabled={!!done || busy} onMoves={setAnswer} />}
       {echoes.length > 0 && !solved && <ol id="puzzle-echoes" aria-label="What the word answered" style={s.echoes}>
         {echoes.map((heard, i) => <li key={i}>{heard.echo}</li>)}
       </ol>}

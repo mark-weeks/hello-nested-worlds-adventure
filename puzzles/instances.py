@@ -87,6 +87,11 @@ _RETIRED_NAMES = (
     "The Fold Ordinal",
 )
 _SUCCESSOR = "\x1fsuccessor"
+# Attempts, solves and the stale-question check are all kept by question
+# name. A successor that would carry the retired question's own name (a seal
+# is "The Sealed Room" before and after) is pinned under this marked name,
+# so nothing recorded against the retired question is read as its own.
+_RECAST = " · Recast"
 
 
 def retired(puzzle):
@@ -118,8 +123,18 @@ def _pinned(seed, node, epoch):
 
 def peek_puzzle(seed, node, epoch=0):
     """Resolve a name for progress checks without opening a future question."""
-    puzzle, _key = _pinned(seed, node, epoch)
-    return puzzle or generators.build_puzzle(_live_node(seed, node), epoch)
+    puzzle, key = _pinned(seed, node, epoch)
+    return puzzle or _fresh(seed, node, epoch, key)
+
+
+def _fresh(seed, node, epoch, key):
+    """The question this place would pin now, under the name it would carry."""
+    candidate = generators.build_puzzle(_live_node(seed, node), epoch)
+    if key != node.name:
+        row = puzzle_content.read(seed, node.name, epoch)
+        if row and _decode(row[0], row[1]).name == candidate.name:
+            candidate.name += _RECAST
+    return candidate
 
 
 def get_puzzle(seed, node, epoch=0):
@@ -133,7 +148,7 @@ def get_puzzle(seed, node, epoch=0):
         if puzzle:
             return puzzle
         live = _live_node(seed, node)
-        candidate = generators.build_puzzle(live, epoch)
+        candidate = _fresh(seed, node, epoch, key)
         data = asdict(candidate)
         data['kind'] = candidate.kind.name
         data.pop('result')

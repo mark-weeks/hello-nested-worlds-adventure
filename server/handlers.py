@@ -34,6 +34,7 @@ from multiverse.utils import (
 from multiverse.verbs import (
     verb_for_level,
 )
+from puzzles import boards as puzzle_boards
 from puzzles import gates
 from puzzles.engine import PuzzleEngine
 from puzzles.judge import feedback as puzzle_feedback, is_correct
@@ -2188,6 +2189,9 @@ class Handler(BaseHTTPRequestHandler):
             # work it. Neither carries the solution.
             "mode":         p.mode,
             "board":        p.board,
+            # The longest move list the judge reads, so a client can stop
+            # a player before a longer one is refused and costs an attempt.
+            "max_moves":    puzzle_boards.MAX_MOVES if p.mode in puzzle_boards.MODES else None,
             # Solves and pooled attempts are permanent world state, not a
             # client-session detail. Returning them here keeps revisiting a
             # puzzle from presenting a fresh input for something the world
