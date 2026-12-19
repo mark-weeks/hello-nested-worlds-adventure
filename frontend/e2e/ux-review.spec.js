@@ -59,7 +59,7 @@ for(const route of ['/app']){
 
 test('Wayback play and listen labels have readable rendered contrast',async({page})=>{
  const server=await start(page,'/app');try{
-  await disclose(page,'History & journal');await page.getByRole('button',{name:'Replay History',exact:true}).click();
+  await disclose(page,'History');await page.getByRole('button',{name:'Replay History',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:/Replay History/});
   const play=dialog.getByRole('button',{name:'play evolution',exact:true}),listen=dialog.getByRole('button',{name:'listen to this moment',exact:true});
   await expect(play).toBeVisible();await capture(page,'wayback');

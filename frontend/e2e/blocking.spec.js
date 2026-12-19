@@ -250,7 +250,7 @@ for(const route of ['/app'])test(`${route}: the same block controls hide an inha
     const page=await owner.newPage(),sibling=await owner.newPage();
     await enter(page,server,route);
     await enter(sibling,server,'/app');
-    await disclose(page,'History & journal');
+    await disclose(page,'History');
     const feed=page.getByLabel('Recent events');
     await more(page, 'Tessera');
     await expect(page.getByRole('button',{name:'Block Tessera',exact:true})).toBeVisible();
@@ -298,7 +298,7 @@ test("/app: a feed row's Block and Report controls stay that traveler's when new
   try {
     const page=await owner.newPage();
     await enter(page,server,'/app');
-    await disclose(page,'History & journal');
+    await disclose(page,'History');
     const feed=page.getByLabel('Recent events');
     await server.command('1');
     await expect(feed).toContainText('A live Tessera line 1');

@@ -148,9 +148,9 @@ test('recorded score loads, stays on one transport and changes its harmony',asyn
   try {
     await enter(page,server,'/app',names.instrument);
     await expect(page.locator('#node-name')).toHaveText(phrase(names.instrument));
-    // Opening the disclosure is a gesture; the score starts on it by default.
-    await disclose(page,'Sound & help');
-    await expect(page.locator('#btn-sound')).toHaveText('Pause score');
+    // The first gesture starts the score by default.
+    await page.locator('#node-name').click();
+    await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed','false');
     // Only the scale being heard is decoded: an Object plays pizzicato, glockenspiel and
     // marimba, nine recordings. The bytes of all twenty-six are held for travel.
     await expect.poll(()=>page.evaluate(()=>Object.keys(window._nwAmbience?.buffers || {}).length)).toBe(9);
@@ -163,7 +163,6 @@ test('recorded score loads, stays on one transport and changes its harmony',asyn
     });
     expect(evidence.sameContext).toBe(true);expect(evidence.stepUnchanged).toBe(true);expect(evidence.third).toBe(3);
     expect(evidence.durations.every(d=>d>.5)).toBe(true); // the shortest, a high pizzicato, rings for 0.64 s
-    await disclose(page,'Sound & help');
     await page.click('#btn-sound');
     expect(await page.evaluate(()=>window._nwAmbience.enabled)).toBe(false);
   }finally{await server.close();}

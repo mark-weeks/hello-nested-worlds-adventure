@@ -68,7 +68,7 @@ test('a map jump under a seal opens the room’s puzzle and a late refusal leave
     await expect(roomMarker).toHaveAttribute('aria-current', 'location');
     await expect(roomMarker).toHaveAccessibleName(/Seal threshold · You are outside/);
     await expect(childMarker).toHaveAccessibleName(/Beyond a seal/);
-    await disclose(page, 'History & journal');
+    await disclose(page, 'History');
     const feed = page.getByLabel('Recent events');
     // The room's own prompt now reads its name as the feed shows it, so the
     // notice is told apart by the line the client writes around that name.

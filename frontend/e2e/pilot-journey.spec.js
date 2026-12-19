@@ -4,7 +4,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {promisify} from 'node:util';
-import {disclose} from './disclosures.js';
+import { disclose, openAccount } from './disclosures.js';
 import {serveBrowser} from './server.js';
 
 const execute = promisify(execFile);
@@ -117,8 +117,8 @@ async function arrived(page, sockets, previous = 0) {
 }
 
 async function openJournal(page) {
-  await disclose(page, 'History & journal');
-  await page.getByRole('link', {name: 'Journal', exact: true}).click();
+  await openAccount(page);
+  await page.getByRole('menuitem', {name: 'Journal', exact: true}).click();
   await expect(page).toHaveURL(url => url.pathname === '/journal');
   await expect(page.getByRole('status')).toHaveText('Your journal is private.');
 }
@@ -143,8 +143,8 @@ test('self-service entry and auxiliary-page returns keep the registered pilot id
     const first = await identity(page, 'Clara', key);
     const place = await page.locator('#node-name').getAttribute('title');
 
-    await disclose(page, 'Sound & help');
-    await page.getByRole('link', {name: "Player's Guide ↗", exact: true}).click();
+    await openAccount(page);
+    await page.getByRole('menuitem', {name: "Player's Guide ↗", exact: true}).click();
     await expect(page.getByRole('navigation', {name: 'World navigation'}).getByRole('link', {name: 'World map'})).toHaveAttribute('href', '/');
     await page.getByRole('link', {name: /back to (the )?world/i}).click();
     await expect(page.locator('#node-name')).toHaveAttribute('title', place);
@@ -156,8 +156,8 @@ test('self-service entry and auxiliary-page returns keep the registered pilot id
     await page.getByRole('link', {name: 'Back to world', exact: true}).click();
     await expect(page.locator('#node-name')).toHaveAttribute('title', place);
     await arrived(page, sockets);
-    await disclose(page, 'Sound & help');
-    await page.getByRole('link', {name: 'Ideas', exact: true}).click();
+    await openAccount(page);
+    await page.getByRole('menuitem', {name: 'Ideas', exact: true}).click();
     await expect(page).toHaveURL(url => url.pathname === '/ideas');
     await expect(page.getByRole('link', {name: 'World map'})).toHaveAttribute('href', '/');
     await page.getByRole('link', {name: 'Enfolded — back to world', exact: true}).click();
@@ -236,8 +236,8 @@ test('an invited traveler explores, acts and returns through a private journal t
         await openJournal(page);
         await page.getByRole('link', {name: 'Back to world', exact: true}).click();
       } else {
-        await disclose(page, 'Sound & help');
-        await page.getByRole('link', {name: 'Ideas', exact: true}).click();
+        await openAccount(page);
+        await page.getByRole('menuitem', {name: 'Ideas', exact: true}).click();
         await expect(page).toHaveURL(url => url.pathname === '/ideas');
         await page.getByRole('link', {name: 'Enfolded — back to world', exact: true}).click();
       }
@@ -304,8 +304,8 @@ test('the guide’s World map link opens a fresh map at the traveler’s place a
     expect((await position.json()).saved).toBe(true);
     await expect(page.locator('#node-name')).toHaveAttribute('title', gallery);
 
-    await disclose(page, 'Sound & help');
-    await page.getByRole('link', {name: "Player's Guide ↗", exact: true}).click();
+    await openAccount(page);
+    await page.getByRole('menuitem', {name: "Player's Guide ↗", exact: true}).click();
     await page.getByLabel('World navigation').getByRole('link', {name: 'World map', exact: true}).click();
     await expect(page).toHaveURL(server.url + '/');
     const map = page.getByRole('group', {name: 'World map'});

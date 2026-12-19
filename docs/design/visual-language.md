@@ -209,8 +209,9 @@ The name, scale, position and description remain in the single identity block.
 Resizing keeps the current pan and zoom unless the selected marker would fall
 outside the map.
 
-Conditions, History & journal, Travelers & chat, and Sound & help are disclosed
-when needed. The map keeps its existing Observe capability inside Travelers.
+Conditions, History and Travelers & chat are disclosed when needed. Mute,
+volume and the account menu (avatar, identity, Journal, Player's Guide, Ideas)
+sit in the page corner on both views. The map keeps its existing Observe capability inside Travelers.
 Player presence uses a diamond and solid ring; inhabitants use a star and dashed
 ring. Presence below the visible horizon uses sparser patterns. Names and personas
 remain available; color supplements these cues. Observation meters keep both their
