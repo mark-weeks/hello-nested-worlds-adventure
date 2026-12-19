@@ -465,10 +465,13 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
   const k = 2 ** (detail / 4);
   const labels = useMemo(() => {
     const at = { k, q: mapSqueeze(k, fit.current) };
+    // `k` is a rounded step. Room for a name is judged at the furthest-out zoom
+    // that rounds to it, where the rows are closest.
+    const low = k / 2 ** 0.125, tight = { k: low, q: mapSqueeze(low, fit.current) };
     return layout.nodes.map((node, index) => {
       const { name } = node.data;
       const current = name === here;
-      if (!current && name !== cursor && !mapLabelled(node, at, layout.trail)) return null;
+      if (!current && name !== cursor && !mapLabelled(node, tight, layout.trail)) return null;
       const radius = mapRadius(node, at.q), gap = 6 / k;
       // A leaf is named beside its dot; the root, at the frame's edge, from its dot rightwards.
       const beside = !node.children, edge = !node.parent;

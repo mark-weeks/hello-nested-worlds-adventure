@@ -381,5 +381,20 @@ test('after the window is widened, zooming out never zooms in and the names do n
     await expect.poll(() => page.evaluate(() => document.querySelector('.map-world').getBoundingClientRect().width)).toBeGreaterThan(1300);
     await page.waitForTimeout(400);
     expect(await overlapping()).toBe(0);
+    // Narrowing with the zoom between two steps: room is judged at the zoom drawn, not the step.
+    await page.setViewportSize({width: 1800, height: 900});
+    await tools.getByRole('button', {name: 'Whole world', exact: true}).click();
+    await expect.poll(() => outside(page)).toBe(0);
+    await tools.getByRole('button', {name: 'Zoom in', exact: true}).click();
+    await page.waitForTimeout(400);
+    const frame = await map.getByRole('group', {name: 'The whole world', exact: true}).boundingBox();
+    await page.mouse.move(frame.x + frame.width / 2 + 250, frame.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(frame.x + frame.width / 2 - 250, frame.y + 40, {steps: 8});
+    await page.mouse.up();
+    await expect.poll(overlapping).toBe(0);
+    await page.setViewportSize({width: 1600, height: 900});
+    await page.waitForTimeout(600);
+    expect(await overlapping()).toBe(0);
   } finally { await server.close(); }
 });
