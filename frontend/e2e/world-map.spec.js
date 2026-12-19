@@ -229,7 +229,7 @@ async function enterFresh(page, server, route) {
   await acknowledgeCurrentStudy(server.url, key);
   await page.addInitScript(key => {
     localStorage.setItem('nw_beta_key', key); localStorage.setItem('nw_seen_intro', '1');
-    localStorage.setItem('nw_player_name', 'UX traveler'); localStorage.setItem('nw_sound_preference', 'off');
+    localStorage.setItem('nw_player_name', 'UX traveler'); localStorage.setItem('nw_sound_muted','1');
   }, key);
   await page.goto(server.url + route);
 }

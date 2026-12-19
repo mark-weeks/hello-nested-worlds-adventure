@@ -3,6 +3,8 @@ import "../../static/interface.js";
 import "../../static/interface.css";
 import SceneView from "./components/SceneView.jsx";
 import TextPanel from "./components/TextPanel.jsx";
+import AccountBar from "./components/AccountBar.jsx";
+import { rememberSound, soundWanted } from "./account.js";
 import useWorldSocket from "./ws.js";
 import { withKey, urlName, betaKey, inviteMark } from "./auth.js";
 import { addressDepth, addressPath, entryPath, findNodeByName, findPath, findNodeAddress, destinationAddress, placeUnreachedLine, rememberAddress, resumeDepth, savedAddress } from "./entry.js";
@@ -11,6 +13,8 @@ import { firstWrapCrossing, wrapAffordance } from "./wrap.js";
 import { displayName, nodeAddress } from "./names.js";
 import { createNodeRefresher } from "./nodeRefresh.js";
 import { createChatDraft, createChatRestore } from "./chatDraft.js";
+import { keepDraft, savedDraft } from "./drafts.js";
+import { foldRipples, rippleOf } from "./feed.js";
 import { rememberTravelers } from "./speakTargets.js";
 import { arrivalScreen, openWorld, WORLD_UNREACHED_LINE } from "./arrival.js";
 import { readChatLog, restoredFor, writeChatLog } from "./chatLog.js";
@@ -31,7 +35,6 @@ const NAME_KEY      = "nw_player_name";
 const LAST_NODE_KEY = "nw_last_node";   // resume: the node the player last stood on
 const LAST_DEPTH_KEY = "nw_view_depth"; // resume: enough of the prefix to contain it
 const INTRO_SEEN    = "nw_seen_intro";  // also read by the no-build pages
-const SOUND_KEY     = "nw_sound_preference";
 
 // The world's recent past is rendered into the event feed on load (via the
 // shared mutations.js) so a new arrival sees a world already in motion —
@@ -128,7 +131,7 @@ export default function App() {
   // A journey can replace the entire panel while a deeper place loads.
   // Keep the viewer's draft and the one send that may refill it across
   // travel and tab switches. The reply itself stays in its original panel.
-  const [speakLine, setSpeakLine] = useState("");
+  const [speakLine, setSpeakLine] = useState(() => savedDraft(sessionStorage, "speak", inviteMark()));
   const speakExchange = useRef(null);
   const [speakSession, setSpeakSession] = useState(0);
   // Travelers seen walking stay addressable after their walk ends.
@@ -165,10 +168,9 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem("nw_score_volume", String(scoreVolume)); } catch { /* memory only */ } }, [scoreVolume]);
   // Sound is the intended default. Browsers still require a user gesture
   // before WebAudio can start; the first gesture activates this preference.
-  // Only an explicit mute opts out, and that choice survives reloads.
-  const [soundPreferred, setSoundPreferred] = useState(
-    () => localStorage.getItem(SOUND_KEY) !== "off",
-  );
+  // Only a mute made with the corner button opts out, and that choice
+  // survives reloads.
+  const [soundPreferred, setSoundPreferred] = useState(() => soundWanted(localStorage));
   const [waybackSoundPreview, setWaybackSoundPreview] = useState(false);
   const [passageLoadStatus, setPassageLoadStatus] = useState("idle");
   const [passageRetry, setPassageRetry] = useState(0);
@@ -353,8 +355,11 @@ export default function App() {
         const historyResponse = await fetch(withKey(`/history?seed=${data.seed}`));
         if (historyResponse.ok) {
           const history = await historyResponse.json();
-          const past = (history.mutations || []).slice(0, MAX_HISTORY)
-            .map(m => ({ type: "history", text: describeMutation(m), id: ++eventIds.current }));
+          // Folded before the cut, so one action's ripple does not use up
+          // the whole backfill.
+          const past = foldRipples((history.mutations || [])
+            .map(m => ({ type: "history", text: describeMutation(m), ripple: rippleOf(m.narration) })))
+            .slice(0, MAX_HISTORY).map(row => ({ ...row, id: ++eventIds.current }));
           if (past.length) setEvents(ev => [...ev, ...past].slice(0, MAX_EVENTS));
         }
       }
@@ -525,6 +530,10 @@ export default function App() {
         pushEvent({ type: "system",
                     text: `▦ ${displayName(room)} is sealed — its key is written in ${displayName(msg.keeper) || "the scale above"}` });
         if (msg.prompt) pushEvent({ type: "system", text: msg.prompt });
+        // The tree in hand may still call this room open (a seal renewed
+        // since it was served): read the room again so its passage and its
+        // seal reading say what the refusal just said.
+        refreshCurrentNode(room);
       } else {
         pushEvent({ type: "system", text: `✕ no way to ${displayName(msg.node)} — ${msg.reason}` });
       }
@@ -557,7 +566,7 @@ export default function App() {
     },
     onCausalEvent:  (msg) => {
       const text = causalNoticeLine(msg);
-      if (text) pushEvent({ type: "causal", text, kind: msg.kind, node: msg.node, strength: msg.strength });
+      if (text) pushEvent({ type: "causal", text, kind: msg.kind, node: msg.node, strength: msg.strength, ripple: rippleOf(msg.narration) });
       if (msg.node === currentNodeName) {
         pushTransient({ kind: "ripple", strength: msg.strength ?? 1.0,
                         eventKind: msg.kind, duration: 1500 });
@@ -751,6 +760,8 @@ export default function App() {
     if (places.current.here !== currentNodeName) places.current = { here: currentNodeName, before: places.current.here };
     rememberThreshold(sessionStorage, sealNotice?.room === currentNodeName ? sealNotice : null, currentAddress, places.current.before, startedUnder.current, inviteMark());
   }, [sealNotice, currentNodeName, currentAddress]);
+  // Unsent Speak text returns after a reload of this tab (drafts.js).
+  useEffect(() => { keepDraft(sessionStorage, "speak", speakLine, startedUnder.current, inviteMark()); }, [speakLine]);
   // The seal line belongs to the refused room; walking away retires it, and
   // a later refusal there raises it again.
   useEffect(() => { setSealNotice(notice => notice && notice.room !== currentNodeName ? null : notice); }, [currentNodeName]);
@@ -824,12 +835,17 @@ export default function App() {
     travel(path);
   }, [loadWorld, pushEvent, travel, worldDepth]);
 
+  const speakRequests = useRef(0);
   const speakWith = useCallback((name, traveler) => {
     speakExchange.current = null;
     // A traveler who has walked on is addressed from where the player stands.
     if (!traveler.node) traveler = { ...traveler, node: currentNodeName };
     const here = traveler.node === currentNodeName;
-    setSpeakTo(prior => ({ name, node: traveler.node, from: currentNodeName, arrived: here, request: (prior?.request || 0) + 1 }));
+    // Each shortcut has its own number for the life of the page: Speak keeps
+    // a recipient chosen by hand under the shortcut it followed, and a number
+    // used again after `speakTo` was cleared would pass for that shortcut.
+    const request = ++speakRequests.current;
+    setSpeakTo({ name, node: traveler.node, from: currentNodeName, arrived: here, request });
     if (!here) jumpTo(traveler.node, traveler.address);
   }, [currentNodeName, jumpTo]);
 
@@ -912,18 +928,25 @@ export default function App() {
     setSoundOn(amb.enabled);
   }, [currentNode, seed, soundPreferred]);
 
-  // A returning player may bypass both onboarding buttons. Their first click
-  // or keypress in the app is the browser-approved activation gesture.
+  // A returning player may bypass both onboarding buttons. Their first click,
+  // tap or keypress in the app is the browser-approved activation gesture.
+  // A press alone does not unlock audio on a touch screen (the release
+  // does), so the app keeps listening until the audio clock is running.
+  const [audioRunning, setAudioRunning] = useState(false);
   useEffect(() => {
-    if (!soundPreferred || soundOn || !currentNode) return undefined;
-    const activate = () => enablePreferredSound();
-    document.addEventListener("pointerdown", activate, { capture: true, once: true });
-    document.addEventListener("keydown", activate, { capture: true, once: true });
-    return () => {
-      document.removeEventListener("pointerdown", activate, true);
-      document.removeEventListener("keydown", activate, true);
+    if (!soundPreferred || !currentNode || (soundOn && audioRunning)) return undefined;
+    const activate = () => {
+      enablePreferredSound();
+      const ctx = ambienceRef.current?.ctx;
+      if (!ctx) return;
+      const settle = () => setAudioRunning(ctx.state === "running");
+      if (ctx.state === "running") settle();
+      else ctx.resume().then(settle, () => {});
     };
-  }, [currentNode, enablePreferredSound, soundOn, soundPreferred]);
+    const gestures = ["pointerdown", "pointerup", "keydown", "click"];
+    for (const kind of gestures) document.addEventListener(kind, activate, true);
+    return () => { for (const kind of gestures) document.removeEventListener(kind, activate, true); };
+  }, [audioRunning, currentNode, enablePreferredSound, soundOn, soundPreferred]);
 
   // Wayback never owns a second audio engine. A deliberate "listen" gesture
   // enables (or retunes) the existing ambience with reconstructed state; when
@@ -956,12 +979,12 @@ export default function App() {
     const node = nodeStack[nodeStack.length - 1];
     if (amb.enabled) {
       amb.disable();
-      localStorage.setItem(SOUND_KEY, "off");
+      rememberSound(localStorage, false);
       setSoundPreferred(false);
       setSoundOn(false);
     } else {
       amb.enable(seed, node);
-      localStorage.setItem(SOUND_KEY, "on");
+      rememberSound(localStorage, true);
       setSoundPreferred(true);
       setSoundOn(amb.enabled);
     }
@@ -1011,6 +1034,11 @@ export default function App() {
   return (
     <main className="world-layout" style={globalThis.EnfoldedInterface.resolve(currentNode)}>
       <a className="skip-link" href="#interactions">Skip to interactions</a>
+      <AccountBar
+        playerName={playerName} participantId={participantId} seed={seed} node={currentNode}
+        soundOn={soundPreferred} onToggleSound={toggleSound}
+        scoreVolume={scoreVolume} onScoreVolume={setScoreVolume}
+      />
       <SceneView
         world={worldRootRef.current}
         outside={sealNotice?.room === currentNode.name && !sealNotice.opened}
@@ -1044,9 +1072,6 @@ export default function App() {
         onSolved={handleSolved}
         onNodeChanged={onComposerChanged}
         onEnsurePosition={ensurePosition}
-        soundOn={soundPreferred}
-        onToggleSound={toggleSound}
-        scoreVolume={scoreVolume} onScoreVolume={setScoreVolume}
         onWaybackListen={previewWaybackSound}
         sealed={sealNotice?.room === currentNode.name ? sealNotice : null}
         answered={answered.node === currentNode.name ? answered.count : 0}

@@ -58,7 +58,15 @@
   function apply(element,node,tokens) { Object.entries(tokens || globalThis.EnfoldedInterface.resolve(node)).forEach(([k,v])=>element.style.setProperty(k,v)); }
   function cue(node={}) {
     const s=node.senses || {}, p=node.properties || {};
-    return [s.material, `${atmosphere(node)} atmosphere`, p.surface,
+    // Only what the place has: the senses block falls back to "mineral" and a
+    // still atmosphere for a place born without a material or any air, which
+    // read as facts about a galaxy (round 5 playtest).
+    // A planet carries its air as `sky`, and the senses also read a material
+    // or an atmosphere out of geometry, biome and aspect: anything they found
+    // is not the fallback and is shown.
+    const air=p.weather || p.air || p.sky || atmosphere(node)!=='still';
+    const matter=p.material || (s.material && s.material!=='mineral');
+    return [matter ? s.material : null, air ? `${atmosphere(node)} atmosphere` : null, p.surface,
       p.fractured?'open fracture':null,s.woven?'woven resonance':null,s.memory?'retained trace':null].filter(Boolean).join(' · ');
   }
   globalThis.EnfoldedInterface={resolve,apply,cue,contrast,atmosphere};

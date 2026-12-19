@@ -8,7 +8,8 @@ change survives the per-request world rebuild and every participant sees it.
 
 Effects are deliberately small, legible, and bounded:
 
-  PUZZLE_SOLVED      — the place settles: `stabilized: True`; if the node
+  PUZZLE_SOLVED      — the place settles: `stabilized: True`, and
+                       `disturbed: False` where it was disturbed; if the node
                        carries a `danger_level`, it drops by 1 (floor 1).
                        A solved room puzzle therefore calms its region via
                        the first upward hop of the cascade.
@@ -69,6 +70,10 @@ def compute_event_effects(props: dict[str, Any], kind: "EventKind",
     if kind == EventKind.PUZZLE_SOLVED:
         if not props.get("stabilized"):
             changed["stabilized"] = True
+        # Settling ends earlier unrest, as fresh unrest ends stabilized below:
+        # a place never reads as both at once.
+        if props.get("disturbed"):
+            changed["disturbed"] = False
         if isinstance(props.get("danger_level"), int) and props["danger_level"] > MIN_DANGER:
             changed["danger_level"] = props["danger_level"] - 1
 

@@ -27,7 +27,7 @@ for (const route of ['/app']) {
       const traveler = page.locator('.traveler,.traveler-row').filter({hasText:'New traveler'});
       await expect(traveler).toBeEnabled();
       await expect(traveler).toContainText(route === '/app' ? 'Here' : 'Emberlit Orchard Terraces');
-      await disclose(page, 'History & journal');
+      await disclose(page, 'History');
       const feed = page.getByLabel('Recent events');
       send({type:'chat', participant_id:'old-target', name:'New traveler', text:'An earlier live sentence'});
       send({type:'agent_encounter', agent1:'Earlier traveler', agent2:'Another traveler',

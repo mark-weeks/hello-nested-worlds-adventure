@@ -132,6 +132,83 @@ function hsl(h, s, l, a = 1) {
   return `hsla(${h}, ${s}%, ${l}%, ${a})`;
 }
 
+// Where a galaxy's stars lie, by its born shape, as [x, y, big] offsets from
+// the centre. Only spiral and barred spiral galaxies have arms: every other
+// shape used to be drawn with two or three (an elliptical with one), so the
+// drawing contradicted the shape Conditions names (round 5 playtest).
+// `R` is the shorter side of the frame. Draws from `rng` in a fixed order.
+export function galaxyStars(p, rng, R) {
+  const stars = [];
+  const TAU = Math.PI * 2;
+  // Two uniform draws folded toward the middle: denser at the centre.
+  const central = () => (rng() + rng()) / 2;
+  const blob = (ox, oy, rx, ry) => {
+    const a = rng() * TAU, r = Math.abs(central() * 2 - 1);
+    return [ox + Math.cos(a) * r * rx, oy + Math.sin(a) * r * ry];
+  };
+  const shape = p.shape;
+  const tilt = ((p.prng % 60) - 30) * Math.PI / 180;
+  for (let i = 0; i < p.count; i++) {
+    let x, y;
+    if (shape === "spiral" || shape === "barred spiral" || !shape) {
+      const arms = shape === "barred spiral" ? 2 : 2 + (p.prng % 2);
+      const t = rng() * 5.2, arm = Math.floor(rng() * arms);
+      if (shape === "barred spiral" && t < 1.3) {
+        // The bar: a straight run of stars through the centre.
+        const along = (rng() - 0.5) * R * 0.24;
+        x = along; y = (rng() - 0.5) * R * 0.02;
+      } else {
+        const start = shape === "barred spiral" ? R * 0.12 : 0;
+        const ang = t + (arm * TAU) / arms, r = start + (t / 5.2) * (R * 0.44 - start);
+        x = Math.cos(ang) * r; y = Math.sin(ang) * r * 0.62;
+      }
+    } else if (shape === "ring") {
+      const a = rng() * TAU, r = R * (0.3 + (rng() - 0.5) * 0.05);
+      x = Math.cos(a) * r; y = Math.sin(a) * r * 0.62;
+    } else if (shape === "irregular") {
+      const clump = Math.floor(rng() * 5);
+      const ca = clump * 2.4 + (p.prng % 7), cr = R * (0.08 + 0.06 * clump);
+      [x, y] = blob(Math.cos(ca) * cr, Math.sin(ca) * cr * 0.7, R * 0.09, R * 0.07);
+    } else if (shape === "lenticular") {
+      // Edge-on: a thin spindle with a bulge.
+      [x, y] = blob(0, 0, R * 0.42, R * 0.035);
+      if (i % 4 === 0) [x, y] = blob(0, 0, R * 0.1, R * 0.08);
+    } else if (shape === "shell") {
+      if (i % 2 === 0) [x, y] = blob(0, 0, R * 0.16, R * 0.13);
+      else {
+        // Nested arcs, each a part of a circle, on alternating sides.
+        const ring = 1 + Math.floor(rng() * 3), side = ring % 2 ? 0 : Math.PI;
+        const a = side + (rng() - 0.5) * 2.2, r = R * (0.16 + ring * 0.085);
+        x = Math.cos(a) * r; y = Math.sin(a) * r * 0.8;
+      }
+    } else if (shape === "tidal plume") {
+      if (i % 3) [x, y] = blob(-R * 0.1, 0, R * 0.14, R * 0.11);
+      else {
+        // One long tail to one side, thinning and curving as it goes.
+        const t = rng();
+        x = -R * 0.1 + t * R * 0.52; y = -t * t * R * 0.16 + (rng() - 0.5) * R * 0.03 * (1 - t * 0.6);
+      }
+    } else if (shape === "double core") {
+      const half = i % 2 ? 1 : -1;
+      [x, y] = i % 5 === 0 ? blob(0, 0, R * 0.34, R * 0.2) : blob(half * R * 0.12, 0, R * 0.08, R * 0.07);
+    } else if (shape === "threadwork") {
+      // Thin strands crossing the frame, each a straight run of stars.
+      const strand = Math.floor(rng() * 6), a = strand * 1.05 + (p.prng % 5) * 0.2;
+      const along = (rng() - 0.5) * R * 0.8, off = (strand - 2.5) * R * 0.045;
+      x = Math.cos(a) * along - Math.sin(a) * off; y = (Math.sin(a) * along + Math.cos(a) * off) * 0.7;
+    } else {
+      // Elliptical, and any shape not known here: a smooth oval, no structure.
+      [x, y] = blob(0, 0, R * 0.36, R * 0.24);
+    }
+    if (shape !== "spiral" && shape !== "barred spiral" && shape) {
+      const c = Math.cos(tilt), s = Math.sin(tilt);
+      [x, y] = [x * c - y * s, x * s + y * c];
+    }
+    stars.push([x, y, rng() >= 0.9]);
+  }
+  return stars;
+}
+
 // The scale-native form alone: each level's own composition, shaped by the
 // node's identity and structural properties. `tone(hue, saturation,
 // lightness, alpha)` decides the colour, so one geometry serves two callers:
@@ -181,28 +258,34 @@ export function drawScaleForm(ctx, W, H, p, rng, tone) {
         ctx.fill();
       }
     },
-    spiral() { // Galaxy: arms of stars
-      const arms = p.shape === "ring" ? 0 : p.shape === "elliptical" ? 1 :
-                   p.shape === "irregular" ? 5 : 2 + (p.prng % 2);
-      for (let i = 0; i < p.count; i++) {
-        const t = rng() * 5.2;
-        const arm = Math.floor(rng() * Math.max(1, arms));
-        const ang = arms === 0 ? rng() * Math.PI * 2
-          : t + (arm * Math.PI * 2) / Math.max(1, arms) + jitter() / 22;
-        const r = arms === 0 ? R * 0.3 + jitter() * 2.5
-          : (t / 5.2) * R * 0.44;
-        const x = cx + Math.cos(ang) * r;
-        const y = cy + Math.sin(ang) * r * 0.62;
+    spiral() { // Galaxy: the stars in the shape the galaxy was born with
+      if (p.shape === "spiral" || !p.shape) {
+        // Arms of stars, drawn as they always were.
+        const arms = 2 + (p.prng % 2);
+        for (let i = 0; i < p.count; i++) {
+          const t = rng() * 5.2;
+          const arm = Math.floor(rng() * arms);
+          const ang = t + (arm * Math.PI * 2) / arms + jitter() / 22;
+          const r = (t / 5.2) * R * 0.44;
+          ctx.beginPath();
+          ctx.arc(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r * 0.62, rng() < 0.9 ? 0.9 : 2.1, 0, Math.PI * 2);
+          ctx.fillStyle = tone((p.hue + rng() * 40) % 360, p.saturation, 55 + rng() * 30, 0.85);
+          ctx.fill();
+        }
+      } else for (const [x, y, big] of galaxyStars(p, rng, R)) {
         ctx.beginPath();
-        ctx.arc(x, y, rng() < 0.9 ? 0.9 : 2.1, 0, Math.PI * 2);
+        ctx.arc(cx + x + jitter() / 22, cy + y, big ? 2.1 : 0.9, 0, Math.PI * 2);
         ctx.fillStyle = tone((p.hue + rng() * 40) % 360, p.saturation, 55 + rng() * 30, 0.85);
         ctx.fill();
       }
-      const core = ctx.createRadialGradient(cx, cy, 1, cx, cy, R * 0.13);
-      core.addColorStop(0, tone(p.hue, 30, 88, 0.9));
-      core.addColorStop(1, tone(p.hue, 40, 40, 0));
-      ctx.fillStyle = core;
-      ctx.fillRect(0, 0, W, H);
+      // A ring's middle is dark; a double core has its two lights already.
+      if (p.shape !== "ring" && p.shape !== "double core" && p.shape !== "irregular" && p.shape !== "threadwork") {
+        const core = ctx.createRadialGradient(cx, cy, 1, cx, cy, R * 0.13);
+        core.addColorStop(0, tone(p.hue, 30, 88, 0.9));
+        core.addColorStop(1, tone(p.hue, 40, 40, 0));
+        ctx.fillStyle = core;
+        ctx.fillRect(0, 0, W, H);
+      }
     },
     orbits() { // Planetary System: nested ellipses, bodies on them
       const n = Math.max(1, Math.min(12, p.count));

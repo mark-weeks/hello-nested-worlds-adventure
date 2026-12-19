@@ -30,7 +30,7 @@ async function failMetadata(route, failure) {
 async function returning(page) {
   await page.addInitScript(() => {
     localStorage.setItem('nw_seen_intro', '1');
-    localStorage.setItem('nw_sound_preference', 'off');
+    localStorage.setItem('nw_sound_muted','1');
   });
 }
 
@@ -432,7 +432,7 @@ for (const method of ['click', 'keyboard']) test(`an open native Chronicle survi
     await accept(page);
     await expect(page.locator('#node-name')).toBeVisible();
     await expect.poll(() => counts().sockets).toBe(1);
-    await page.getByText('History & journal', { exact: true }).click();
+    await page.getByText('History', { exact: true }).click();
     await page.getByRole('button', { name: 'View full chronicle', exact: true }).click();
     const chronicle = page.getByRole('dialog', { name: 'World Chronicle', exact: true });
     await expect(chronicle).toBeVisible();

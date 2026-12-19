@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { withKey } from "../auth.js";
-import { mutationLine } from "../mutations.js";
+import { localWhen, mutationLine } from "../mutations.js";
 
 // The world chronicle: the permanent record of everything every player and
 // agent has done in this world, paginated backward in time and grouped into
@@ -58,7 +58,7 @@ export default function Chronicle({ seed, onClose }) {
     }
     rows.push(
       <div key={e.id} style={c.row}>
-        <span style={c.when}>{(e.at || "").slice(5, 16)}</span> {mutationLine(e)}
+        <span style={c.when} title="Your local time">{localWhen(e.at)}</span> {mutationLine(e)}
       </div>
     );
   }

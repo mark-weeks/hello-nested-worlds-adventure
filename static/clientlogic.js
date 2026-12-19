@@ -387,7 +387,11 @@
 
   function causalFeedLine(kind, node, strength) {
     const kindFmt = eventLabel(kind);
-    const shown = Number.isFinite(strength) ? ` ×${strength.toFixed(2)}` : "";
+    // An event where it happened has full strength and needs no figure. One
+    // that travelled here says how much of it arrived, in words: the bare
+    // "×1.00" explained nothing (round 5 playtest).
+    const shown = Number.isFinite(strength) && strength < 0.995
+      ? ` · felt at ${Math.round(strength * 100)}% strength` : "";
     return `↯ ${kindFmt} · ${displayName(node)}${shown}`;
   }
 

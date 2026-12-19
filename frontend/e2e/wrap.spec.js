@@ -55,7 +55,7 @@ test("/app crosses the wrap in both directions", async ({ page, request }) => {
   await descend.click();
   await expect(page.getByText(rootPhrase, { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Multiverse", { exact: true })).toBeVisible();
-  await disclose(page,"History & journal");
+  await disclose(page,"History");
   await expect(page.getByText(/the particle does not end/)).toBeVisible();
 
   // Ascend beyond the root: land back at the hinge — the same monument.

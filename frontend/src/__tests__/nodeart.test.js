@@ -3,7 +3,7 @@
 // canvas; the full renderer is exercised against a stub 2D context.
 import { describe, expect, it } from "vitest";
 import {
-  drawNodeArt, hashString, mulberry32, nodeArtParams,
+  drawNodeArt, galaxyStars, hashString, mulberry32, nodeArtParams,
 } from "../../../static/nodeart.js";
 
 const node = (name, level, properties = {}, ripple = 0, activity = 0) =>
@@ -136,5 +136,56 @@ describe("drawNodeArt", () => {
       node(name, level, { star_density: 120, exits: 3, atomic_number: 26, shape: "spiral" }, 0.2, 4));
     expect(calls.length).toBeGreaterThan(20);
     expect(hashString(JSON.stringify(calls))).toBe(pinned);
+  });
+});
+
+describe("a galaxy is drawn in its born shape", () => {
+  const stars = shape => {
+    const p = { ...nodeArtParams(42, node("G-12", "Galaxy", { star_density: 500, shape })), jitter: 0 };
+    return galaxyStars(p, mulberry32(p.prng), 400);
+  };
+  // Angle swept as radius grows: stars on arms wind, stars in a blob do not.
+  const winding = pts => {
+    const far = pts.map(([x, y]) => [Math.hypot(x, y / 0.62), Math.atan2(y / 0.62, x)]).filter(([r]) => r > 40);
+    const inner = far.filter(([r]) => r < 90).map(([, a]) => a), outer = far.filter(([r]) => r > 130).map(([, a]) => a);
+    return { inner: inner.length, outer: outer.length };
+  };
+
+  it("keeps every star of a ring away from its middle", () => {
+    const radii = stars("ring").map(([x, y]) => Math.hypot(x, y / 0.62));
+    expect(Math.min(...radii)).toBeGreaterThan(400 * 0.25);
+  });
+
+  it("draws an elliptical galaxy as a centred oval that thins outward", () => {
+    const pts = stars("elliptical");
+    const radii = pts.map(([x, y]) => Math.hypot(x / 0.36, y / 0.24) / 400);
+    expect(Math.max(...radii)).toBeLessThanOrEqual(1.5);
+    const near = radii.filter(r => r < 0.5).length, far = radii.filter(r => r >= 0.5).length;
+    expect(near).toBeGreaterThan(far);
+    // No side is favoured: the four quadrants hold similar numbers.
+    const quads = [0, 0, 0, 0];
+    for (const [x, y] of pts) quads[(x > 0 ? 1 : 0) + (y > 0 ? 2 : 0)] += 1;
+    expect(Math.min(...quads) / Math.max(...quads)).toBeGreaterThan(0.6);
+  });
+
+  it("gives a double core two centres and a tidal plume one long side", () => {
+    const xs = stars("double core").filter((_, i) => i % 5).map(([x]) => x);
+    // Before the tilt the two cores sit 96 px apart; tilted, still apart.
+    const left = xs.filter(x => x < 0).length, right = xs.filter(x => x > 0).length;
+    expect(Math.min(left, right) / Math.max(left, right)).toBeGreaterThan(0.6);
+    const plume = stars("tidal plume").map(([x, y]) => Math.hypot(x, y));
+    expect(Math.max(...plume)).toBeGreaterThan(400 * 0.3);
+  });
+
+  it("draws a different picture for each of the ten shapes", () => {
+    const shapes = ["spiral", "barred spiral", "elliptical", "irregular", "ring", "lenticular",
+      "shell", "tidal plume", "double core", "threadwork"];
+    const prints = shapes.map(shape => stars(shape).slice(0, 40).map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(";"));
+    expect(new Set(prints).size).toBe(10);
+    expect(winding(stars("spiral")).outer).toBeGreaterThan(0);
+  });
+
+  it("is the same picture each time", () => {
+    expect(stars("shell")).toEqual(stars("shell"));
   });
 });

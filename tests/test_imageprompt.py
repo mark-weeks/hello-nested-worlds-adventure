@@ -136,13 +136,26 @@ class TestAssemblePrompt:
             assert baseline in out
 
     def test_only_spiral_shapes_ask_for_spiral_arms(self):
+        # Round 5 playtest: an elliptical and a shell galaxy were painted with
+        # arms from prompts that only described their own form. Every other
+        # shape now names itself first and rules the arms out.
         for shape in ("spiral", "barred spiral", "elliptical", "irregular", "ring",
-                      "lenticular", "shell", "tidal plume", "double core", "threadwork", ""):
+                      "lenticular", "shell", "tidal plume", "double core", "threadwork"):
             out = assemble_prompt("Galaxy", "X", {"shape": shape, "dust": "sulfur"}, [])
+            assert out.startswith(f"A picture of a{'n' if shape[0] in 'aeiou' else ''} {shape} galaxy")
+            shown, never = out.split("Never show ")
             if shape in ("spiral", "barred spiral"):
-                assert "spiral arms" in out and "sulfur dust lanes" in out
+                assert "spiral arms" in shown and "sulfur dust lanes" in shown
+                assert "spiral" not in never
             else:
-                assert "spiral" not in out and "dust lanes" not in out
+                assert "spiral" not in shown.split("galaxy", 1)[1] and "dust lanes" not in shown
+                assert never.startswith("spiral arms, a pinwheel")
+        plain = assemble_prompt("Galaxy", "X", {"dust": "sulfur"}, [])
+        assert "spiral" not in plain
+
+    def test_a_changed_wording_is_not_served_an_earlier_picture(self):
+        from server import imageprompt
+        assert imageprompt.PROMPT_REVISION == "sensory-v3"
 
     def test_atmosphere_and_city_lights_do_not_select_a_time_of_day(self):
         bright = {"sky": "milk white", "inhabited": True}

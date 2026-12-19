@@ -236,9 +236,16 @@ class TestVoiceSelfKnowledge:
         # The voice mirrors what the clients present: the served senses block
         # (static/sensory.js) and the scale's musical form (static/score.js).
         from consciousness import _presentation_line
-        calm = SpatialNode("V-11", "Room", properties={})
+        calm = SpatialNode("V-11", "Object", properties={"material": "stone", "air": "dry"})
         line = _presentation_line(calm)
-        assert "stratified bands of mineral in still air" in line
+        assert "stratified bands of stone in still air" in line
+        # A place born without a material or air is not told the defaults the
+        # renderer falls back to (round 5: a galaxy called itself mineral).
+        galaxy = _presentation_line(SpatialNode("G", "Galaxy", properties={"shape": "shell"}))
+        assert "stratified bands of light and shadow;" in galaxy
+        assert "mineral" not in galaxy and "air" not in galaxy
+        calm = SpatialNode("V-11", "Room", properties={"air": "dry"})
+        line = _presentation_line(calm)
         assert "resonant enclosure on harp, in a bright key" in line
         hot = SpatialNode("V-12", "Region", properties={"danger_level": 9, "weather": "rain"})
         line = _presentation_line(hot)

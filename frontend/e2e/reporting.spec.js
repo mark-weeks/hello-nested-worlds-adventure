@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {promisify} from 'node:util';
 import {serveBrowser} from './server.js';
-import {disclose} from './disclosures.js';
+import { disclose, openAccount } from './disclosures.js';
 
 const execute = promisify(execFile);
 const repo = path.resolve(import.meta.dirname, '../..');
@@ -71,7 +71,7 @@ async function enter(page, server, route, key = adaKey, name = 'Ada') {
   });
   await page.addInitScript(({key, name}) => {
     localStorage.setItem('nw_beta_key', key); localStorage.setItem('nw_player_name', name);
-    localStorage.setItem('nw_seen_intro', '1'); localStorage.setItem('nw_sound_preference', 'off');
+    localStorage.setItem('nw_seen_intro', '1'); localStorage.setItem('nw_sound_muted','1');
   }, {key, name});
   await page.goto(server.url + route);
   await ready;
@@ -144,7 +144,7 @@ for (const route of ['/app']) {
       await expect(bea.getByLabel('Message to travelers')).toBeEnabled();
       await bea.getByLabel('Message to travelers').fill('A fixture line to cite.');
       await bea.getByRole('button', {name: 'Send', exact: true}).click();
-      await disclose(page, 'History & journal');
+      await disclose(page, 'History');
       const feed = page.getByLabel('Recent events');
       await expect(feed).toContainText('A fixture line to cite.');
       const cite = feed.getByRole('button', {name: 'Report Bea', exact: true});
@@ -216,7 +216,7 @@ for (const route of ['/app']) {
       relay.send({type: 'chat', name: 'Ada', text: 'My own line.', participant_id: relay.welcomes.at(-1).participant_id, evidence_ref: 'own-evidence'});
       relay.send({type: 'chat', name: 'No reference', text: 'Neither handle nor evidence.'});
       relay.send({type: 'chat', name: 'Unnamed traveler', text: 'Synthetic anonymous evidence.', evidence_ref: 'synthetic-evidence'});
-      await disclose(page, 'History & journal');
+      await disclose(page, 'History');
       const feed = page.getByLabel('Recent events');
       await expect(feed).toContainText('My own line.');
       await expect(feed).toContainText('Neither handle nor evidence.');
@@ -410,7 +410,7 @@ for (const route of ['/app']) {
       const {page, relay} = people, bodies = [];
       const beaHandle = relay.frames.find(frame => frame.type === 'player_join' && frame.name === 'Bea').participant_id;
       relay.send({type: 'chat', name: 'Bea', text: 'Synthetic stale evidence.', participant_id: beaHandle, evidence_ref: 'expired-evidence'});
-      await disclose(page, 'History & journal');
+      await disclose(page, 'History');
       await page.route(url => url.pathname === '/reports', async intercepted => {
         bodies.push(intercepted.request().postDataJSON());
         await intercepted.fulfill({status: 422, json: {error: 'That evidence is unavailable. Select the traveler again.'}});
@@ -623,6 +623,12 @@ test('/app: the travelers panel says how to meet travelers and opens Speak to on
     await expect(addressee).toHaveText('this place');
     await expect(interact.getByRole('button', {name: 'Speak to this place', exact: true})).toBeVisible();
     await expect(draft).toHaveValue('A line begun before they left.');
+    // The choice made by hand outlasts a visit to Puzzle: the kept line must
+    // not go back to the traveler the shortcut named (review of #225).
+    await interact.getByRole('button', {name: 'Puzzle', exact: true}).click();
+    await interact.getByRole('button', {name: 'Speak', exact: true}).click();
+    await expect(addressee).toHaveText('this place');
+    await expect(draft).toHaveValue('A line begun before they left.');
     await panel.getByRole('button', {name: 'Speak to Tessera', exact: true}).click();
     await expect(interact.getByRole('button', {name: 'Speak to Tessera', exact: true})).toBeVisible();
     await expect(page.locator('#node-name')).toHaveAttribute('title', here);
@@ -632,13 +638,14 @@ test('/app: the travelers panel says how to meet travelers and opens Speak to on
     await expect(log).toContainText('No lines in this tab yet.');
     relay.send({type: 'chat', name: 'Ada', text: 'A line that should be seen.', participant_id: 'a'.repeat(32), evidence_ref: null});
     await expect(log).toContainText('Ada: A line that should be seen.');
-    await page.getByText('Sound & help', {exact: true}).click();
+    await openAccount(page);
     await expect(page.getByRole('link', {name: 'Original explorer', exact: true})).toHaveCount(0);
 
-    // The meeting is remembered across a reload, and Speak starts with an empty box.
+    // The meeting is remembered across a reload, and so is the unsent line
+    // (round 5 playtest), now addressed to the place until a traveler is chosen.
     await page.reload();
     const again = page.getByRole('region', {name: 'Interact here'});
-    await expect(again.getByRole('textbox', {name: 'Message to this place'})).toHaveValue('');
+    await expect(again.getByRole('textbox', {name: 'Message to this place'})).toHaveValue('A line begun before they left.');
     await again.getByRole('button', {name: 'Change who you are speaking to', exact: true}).click();
     await expect(again.getByRole('group', {name: 'Met earlier', exact: true}).getByRole('button', {name: 'Tessera · tender', exact: true})).toBeVisible();
   } finally { await context.close(); await server.close(); }
@@ -696,6 +703,39 @@ test('/app: the Speak filter stays editable when a traveler walks out of reach w
   } finally { await context.close(); await server.close(); }
 });
 
+test('/app: a new Speak shortcut after a round trip addresses the traveler just chosen', async ({browser}) => {
+  // Review of #225: leaving clears the shortcut, and a second one numbered
+  // like the first passed for it, so the line went to the earlier traveler.
+  const server = await fixture(); const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    const relay = await enter(page, server, '/app');
+    const panel = page.getByText('Travelers & chat', {exact: true}).locator('..');
+    const here = await page.locator('#node-name').getAttribute('title');
+    for (const [name, id] of [['Tessera', 'e'], ['Halden', 'f']]) {
+      relay.send({type: 'agent_enter', name, persona: 'tender', participant_id: id.repeat(32)});
+      relay.send({type: 'agent_move', name, persona: 'tender', node: here, participant_id: id.repeat(32)});
+    }
+    const interact = page.getByRole('region', {name: 'Interact here'});
+    await panel.getByRole('button', {name: 'Speak to Tessera', exact: true}).click();
+    await expect(interact.locator('#speak-addressee')).toHaveText(/^Tessera/);
+    await interact.getByRole('button', {name: 'Puzzle', exact: true}).click();
+    // Away and back, with Puzzle still open.
+    const nav = page.locator('enfolded-navigation');
+    await nav.locator('.top button').first().click();
+    await expect(page.locator('#node-name')).not.toHaveAttribute('title', here);
+    await nav.getByRole('button', {name: new RegExp(here.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))}).first().click();
+    await expect(page.locator('#node-name')).toHaveAttribute('title', here);
+    await panel.getByRole('button', {name: 'Speak to Halden', exact: true}).click();
+    await expect(interact.locator('#speak-addressee')).toHaveText(/^Halden/);
+    let sent = null;
+    await page.route('**/agent/voice*', route => { sent = route.request().postDataJSON(); return route.fulfill({json: {response: 'Well met.', ai: false}}); });
+    await interact.getByLabel('Message to Halden').fill('Which way did you come?');
+    await interact.getByRole('button', {name: 'Speak to Halden', exact: true}).click();
+    await expect.poll(() => sent?.agent_name).toBe('Halden');
+  } finally { await context.close(); await server.close(); }
+});
+
 test('/app: speaking with a traveler below the loaded horizon still addresses them on arrival', async ({browser}) => {
   const server = await fixture(); const context = await browser.newContext();
   const page = await context.newPage();
@@ -745,7 +785,7 @@ test('/app: Speak and chat drafts survive reconnecting as the same viewer only',
     const chat = page.getByRole('log', {name: 'Recent chat', exact: true});
     relay.send({type: 'chat', name: 'Visitor', text: 'An earlier conversation.'});
     await expect(chat).toContainText('An earlier conversation.');
-    await disclose(page, 'History & journal');
+    await disclose(page, 'History');
     const feed = page.getByLabel('Recent events');
     await expect(feed).toContainText('An earlier conversation.');
     relay.send({...welcome, participant_id: 'f'.repeat(32), agents: []});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { conditionRows, replayRows, TERMS, uniqueTravelers } from "../panelRows.js";
+import { changeLine, conditionRows, replayRows, TERMS, uniqueTravelers } from "../panelRows.js";
 
 describe("conditions a place shows", () => {
   const room = (properties, sealed) => ({ properties, sealed });
@@ -30,10 +30,24 @@ describe("conditions a place shows", () => {
       resonance: { energy: 1 }, echoes: ["low", "high"] }, false);
     expect(replayRows(node)).toEqual([
       ["aspect", "a quiet hall"], ["has puzzle", "no"], ["ceiling height", "6.5 m"], ["has a seal", "yes"],
-      ["resonance", '{"energy":1}'], ["echoes", '["low","high"]'],
+      ["resonance", "energy 1"], ["echoes", "low, high"],
     ]);
     expect(conditionRows(node)).toEqual([["ceiling height", "6.5 m"], ["seal", "open"]]);
     expect(conditionRows(node, { snapshot: true })).toEqual([["ceiling height", "6.5 m"], ["has a seal", "yes"]]);
+    // Round 5: Replay History showed stored JSON ("woven":false,"energy":1,"echo":-0.65).
+    expect(replayRows(room({ resonance: { woven: false, energy: 1, echo: -0.65, last_wave: null, marks: [] } })))
+      .toEqual([["resonance", "woven no · energy 1 · echo -0.65 · last wave unknown · marks none"]]);
+  });
+  it("gives bare numbers a unit or a scale and groups long whole numbers", () => {
+    const planet = room({ gravity: 0.77, population: 572084853, moons: 2, planet_count: 12, star_density: 183 });
+    expect(conditionRows(planet)).toEqual([["gravity", "0.77 g"], ["population", "572,084,853"], ["moons", "2"],
+      ["worlds in orbit", "12"], ["stellar density", "183 (galaxies begin between 50 and 500)"]]);
+  });
+  it("says what an answer changed in the words Conditions uses", () => {
+    expect(changeLine({ stabilized: true, danger_level: 6 }))
+      .toBe("Your answer changed this place: stabilized is now yes · danger level is now 6.");
+    expect(changeLine({})).toBe("");
+    expect(changeLine(undefined)).toBe("");
   });
 });
 
@@ -64,5 +78,10 @@ describe("the words a place shows", () => {
     expect(marks(0.3)).toEqual(["\u2248 pressure"]);
     expect(marks(0.29)).toEqual([]);
     expect(TERMS[0][1]).toContain("0.3 or more");
+  });
+
+  it("gives stellar density its starting range, also for a value an act moved past it", () => {
+    expect(conditionRows({ properties: { star_density: 525 } }))
+      .toContainEqual(["stellar density", "525 (galaxies begin between 50 and 500)"]);
   });
 });

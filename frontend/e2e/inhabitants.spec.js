@@ -118,7 +118,7 @@ for (const route of ['/app']) {
         try { notices.push(JSON.parse(payload)); } catch { /* transport frame */ }
       }));
       await page.goto(server.url + route);
-      await disclose(page,"History & journal");
+      await disclose(page,"History");
       await page.waitForLoadState('networkidle');
       // The heartbeat still uses the retained scale-act protocol. Simulate a
       // prior player's accepted act through that API, then observe independent
@@ -166,7 +166,7 @@ for (const route of ['/app']) {
         m.narration.source_event_id === accepted.event_id);
       expect(outcome.narration.actor_label).toBe('Tessera');
       await page.goto(server.url + route);
-      await disclose(page,"History & journal");
+      await disclose(page,"History");
       await expect(page.getByText(outcome.narration.text, { exact: false }).first()).toBeVisible();
       const node = await (await request.get(`${server.url}/node?node_name=${encodeURIComponent(target.name)}`)).json();
       expect(node.node.pending_actions).toEqual([]);

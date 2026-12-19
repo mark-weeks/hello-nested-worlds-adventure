@@ -247,7 +247,8 @@ export default function Wayback({ seed, node, onClose, onListen }) {
               style={w.range}
             />
             <div style={w.rangeLabels}><span>birth</span><span>present</span></div>
-            <div style={w.properties}>
+            {/* Not a scroll box of its own: in this column a capped box was squeezed to one row (round 5). The dialog scrolls. */}
+            <div id="wayback-readings" style={w.properties}>
               {replayRows(historical).map(([key, value]) => (
                 <div key={key} style={w.property}>
                   <span style={w.propertyKey}>{key}</span>
@@ -294,7 +295,7 @@ const w = {
   moment: { color: "var(--muted)", fontSize: 12, minHeight: 18 },
   range: { width: "100%", accentColor: "var(--muted)" },
   rangeLabels: { display: "flex", justifyContent: "space-between", color: "var(--muted)", fontSize: 9, textTransform: "uppercase", letterSpacing: 1 },
-  properties: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "2px 14px", maxHeight: 150, overflowY: "auto" },
+  properties: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "2px 14px", flexShrink: 0 },
   property: { display: "flex", justifyContent: "space-between", gap: 8, borderBottom: "1px solid var(--muted)", padding: "2px 0", fontSize: 10 },
   propertyKey: { color: "var(--muted)" },
   propertyValue: { color: "var(--muted)", textAlign: "right", overflowWrap: "anywhere" },

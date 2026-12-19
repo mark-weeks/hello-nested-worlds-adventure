@@ -59,7 +59,7 @@ class TestGuidePage:
         assert "Travelers &amp; chat, open More" in safety
         assert "Block hides their live chat and presence" in safety
         assert "same More menu, Report opens a form" in safety
-        assert "recent events in History &amp; journal and choose Report beside it." in safety
+        assert "recent events in History and choose Report beside it." in safety
         assert "If the message has a More menu, open it to find Report." in safety
         assert "Send report or Cancel" in safety
 
@@ -67,7 +67,7 @@ class TestGuidePage:
         with urllib.request.urlopen(f"{srv}/guide") as resp:
             guide = resp.read().decode()
         feedback = guide.split('id="feedback"', 1)[1]
-        assert "<b>Sound &amp; help</b>" in feedback
+        assert "<b>account menu</b> under your avatar" in feedback
         assert "<b>Ideas</b>" in feedback
         link = re.search(r'<a href="(/ideas)"[^>]*>Ideas board ↗</a>', feedback)
         assert link
