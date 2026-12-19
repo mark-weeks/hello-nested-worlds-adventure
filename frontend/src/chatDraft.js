@@ -19,6 +19,11 @@ export function createChatRestore() {
       if (fill) fill(line);
       else held = line;
     },
+    // On a viewer change, forget both a waiting line and any unsent text.
+    clear() {
+      held = null;
+      if (fill) fill(null);
+    },
     // Register the mounted input's refill; returns the cleanup.
     attach(next) {
       fill = next;

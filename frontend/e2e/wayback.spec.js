@@ -74,9 +74,16 @@ test("/app scrubs a node from present to birth", async ({ page }) => {
   const range = dialog.getByRole("slider", { name: "History replay time" });
   await expect.poll(async () => Number(await range.getAttribute("max")))
     .toBeGreaterThan(0);
+  const birth = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === "/wayback" && url.searchParams.get("at") === "0";
+  });
   await setRangeToBirth(range);
   await expect(dialog).toContainText("the place rests in its born state");
   await expect(dialog).toContainText("birth");
+  const { node } = await (await birth).json();
+  await expect(dialog.getByText("aspect", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(node.properties.aspect, { exact: true })).toBeVisible();
 
   const beforeScrubBurst = waybackRequests;
   await range.evaluate(element => {

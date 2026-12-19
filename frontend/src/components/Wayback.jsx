@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { withKey } from "../auth.js";
+import { replayRows } from "../panelRows.js";
 import { displayName } from "../names.js";
 import { waybackMomentLine, waybackNode } from "../wayback.js";
 import { startSensory } from "../../../static/sensory.js";
@@ -247,10 +248,10 @@ export default function Wayback({ seed, node, onClose, onListen }) {
             />
             <div style={w.rangeLabels}><span>birth</span><span>present</span></div>
             <div style={w.properties}>
-              {Object.entries(historical.properties || {}).map(([key, value]) => (
+              {replayRows(historical).map(([key, value]) => (
                 <div key={key} style={w.property}>
-                  <span style={w.propertyKey}>{key.replace(/_/g, " ")}</span>
-                  <span style={w.propertyValue}>{String(value)}</span>
+                  <span style={w.propertyKey}>{key}</span>
+                  <span style={w.propertyValue}>{value}</span>
                 </div>
               ))}
               <div style={w.property}>

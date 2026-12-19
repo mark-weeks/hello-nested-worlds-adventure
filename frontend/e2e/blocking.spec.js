@@ -129,7 +129,7 @@ for (const route of ['/app']) test(`${route}: block chat and presence across tab
 // Traveler names may contain quotes. Every control that carries a name in an
 // attribute must keep it as that attribute's text and add no other attribute.
 const quotedName=`Bea "Q" O'Hara`;
-const nameAttributes=new Set(['class','title','aria-label','data-node','data-block','data-unblock','disabled']);
+const nameAttributes=new Set(['class','title','aria-label','aria-describedby','data-node','data-block','data-unblock','disabled']);
 // Reads every button in the page, including those inside closed sections.
 async function namedControls(page, verb) {
   return page.locator('button').evaluateAll((nodes, verb)=>nodes
@@ -258,7 +258,11 @@ for(const route of ['/app'])test(`${route}: the same block controls hide an inha
     await expect(feed).toContainText('A live Tessera line 1');
     await expect(feed).toContainText('A live meeting stage 1');
     // Block from the inhabitant's live speech, using the same control as chat.
-    await feed.getByRole('button',{name:'Block Tessera',exact:true}).click();
+    const block = feed.getByRole('button', {name:'Block Tessera', exact:true});
+    await expect(block).toBeHidden();
+    await feed.getByLabel('More for message from Tessera', {exact:true}).press('Enter');
+    await expect(block).toHaveAccessibleDescription('Block hides this traveler’s live chat and presence for you.');
+    await block.click();
     await expect(page.getByRole('button',{name:'Block Tessera',exact:true})).toHaveCount(0);
     await expect(sibling.getByRole('button',{name:'Block Tessera',exact:true})).toHaveCount(0);
     await expect(feed).not.toContainText('A live Tessera line 1');
@@ -299,7 +303,9 @@ test("/app: a feed row's Block and Report controls stay that traveler's when new
     await server.command('1');
     await expect(feed).toContainText('A live Tessera line 1');
     // Hold the elements themselves, as a pointer resting on them does.
-    const row=await feed.locator('p',{hasText:'A live Tessera line 1'}).elementHandle();
+    const line = feed.locator('.traveler-controls', {hasText:'A live Tessera line 1'});
+    await line.getByLabel('More for message from Tessera', {exact:true}).click();
+    const row=await line.elementHandle();
     const block=await row.$('button.block-control');
     const report=await row.$('button.report-control');
     expect(await block.getAttribute('aria-label')).toBe('Block Tessera');

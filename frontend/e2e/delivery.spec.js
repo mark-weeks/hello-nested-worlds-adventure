@@ -11,12 +11,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 // The viewer's own status line carries the receipt's words, with the pending
-// tail kept current: its due time while it travels, or that it has settled.
+// tail kept current through the first wait, observed effects and settlement.
 const shown = flavor => {
   const tail = 'Consequences are pending.';
   if (!flavor.endsWith(tail)) return flavor;
   const head = flavor.slice(0, -tail.length).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^${head}Consequences (are pending(, due [^.]+)?|have settled)\\.$`);
+  const progress = 'Last observed at .+\\. More consequences are travelling\\.( The next is due [^.]+\\.)?';
+  return new RegExp(`^${head}(Consequences (are pending(, due [^.]+)?|have settled)\\.|${progress})$`);
 };
 
 test.use({ viewport: { width: 1440, height: 1100 },extraHTTPHeaders:{"X-Beta-Key":"nw_"+"a".repeat(32)} });
