@@ -396,5 +396,26 @@ test('after the window is widened, zooming out never zooms in and the names do n
     await page.setViewportSize({width: 1600, height: 900});
     await page.waitForTimeout(600);
     expect(await overlapping()).toBe(0);
+    // Between two zoom steps, the names that fit are still drawn.
+    await page.setViewportSize({width: 1440, height: 900});
+    await tools.getByRole('button', {name: 'Whole world', exact: true}).click();
+    await expect.poll(() => outside(page)).toBe(0);
+    const zoom = () => page.evaluate(() => +getComputedStyle(document.querySelector('.map-world .map-labels')).getPropertyValue('--map-k'));
+    const names = () => page.evaluate(() => {
+      const frame = document.querySelector('.map-world').getBoundingClientRect();
+      return [...document.querySelectorAll('.map-world .map-labels text')].map(text => text.getBoundingClientRect())
+        .filter(box => box.width && box.left >= frame.left && box.right <= frame.right && box.top >= frame.top && box.bottom <= frame.bottom).length;
+    });
+    const world = await map.getByRole('group', {name: 'The whole world', exact: true}).boundingBox();
+    await page.mouse.move(world.x + world.width / 2, world.y + world.height / 2);
+    const seen = [];
+    for (let step = 0; step < 60 && await zoom() < 0.8; step++) {
+      await page.mouse.wheel(0, -30);
+      await page.waitForTimeout(60);
+      const k = await zoom();
+      if (k > 0.66 && k < 0.76) seen.push(await names());
+    }
+    expect(seen.length).toBeGreaterThan(1);
+    expect(Math.min(...seen)).toBeGreaterThanOrEqual(15);
   } finally { await server.close(); }
 });

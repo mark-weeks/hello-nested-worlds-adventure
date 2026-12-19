@@ -270,6 +270,9 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
   const [detail, setDetail] = useState(0);
   // The measured fit: a new frame changes the room each place has for its name.
   const [room, setRoom] = useState("");
+  // How many places have room for a name at the zoom drawn. Room only grows
+  // with the zoom, so the count stands for the set.
+  const [named, setNamed] = useState(0);
   const focusMarker = useRef(false);
   // Where the player's dot was last drawn, to hold it still when the tree grows.
   const drawn = useRef(null);
@@ -340,7 +343,8 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
     const scale = k ?? Math.max(view.current.k, fit.current.full);
     show(scale, width / 2 - node.y * scale, height / 2 - node.x * mapSqueeze(scale, fit.current) * scale);
   }
-  live.current = { fitNow, fitted, onMoved, draw, measure, show, bound };
+  const count = () => layout.nodes.reduce((sum, node) => sum + (mapLabelled(node, view.current, layout.trail) ? 1 : 0), 0);
+  live.current = { fitNow, fitted, onMoved, draw, measure, show, bound, count };
 
   // One zoom behaviour for the life of the view: a drag in progress is never
   // torn down by a redraw.
@@ -362,6 +366,7 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
       last.current = now;
       view.current = { k: now.k, q, x: now.x, y };
       live.current.bound(now.k);
+      setNamed(live.current.count());
       live.current.draw();
       setDetail(Math.round(Math.log2(now.k) * 4));
       if (event.sourceEvent) live.current.onMoved();
@@ -465,13 +470,13 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
   const k = 2 ** (detail / 4);
   const labels = useMemo(() => {
     const at = { k, q: mapSqueeze(k, fit.current) };
-    // `k` is a rounded step. Room for a name is judged at the furthest-out zoom
-    // that rounds to it, where the rows are closest.
-    const low = k / 2 ** 0.125, tight = { k: low, q: mapSqueeze(low, fit.current) };
+    // `k` is a rounded step, close enough to place a name. Room for one is
+    // judged at the zoom drawn, where the rows really are.
+    const drawn = { k: view.current.k, q: mapSqueeze(view.current.k, fit.current) };
     return layout.nodes.map((node, index) => {
       const { name } = node.data;
       const current = name === here;
-      if (!current && name !== cursor && !mapLabelled(node, tight, layout.trail)) return null;
+      if (!current && name !== cursor && !mapLabelled(node, drawn, layout.trail)) return null;
       const radius = mapRadius(node, at.q), gap = 6 / k;
       // A leaf is named beside its dot; the root, at the frame's edge, from its dot rightwards.
       const beside = !node.children, edge = !node.parent;
@@ -482,7 +487,7 @@ function WholeWorld({ control, world, here, fitted, onJump, onMoved, instruction
           {current ? `${displayName(name)} · You are here` : displayName(name)}</text>
       </g>;
     });
-  }, [layout, here, cursor, k, room]);
+  }, [layout, here, cursor, k, room, named]);
 
   return <svg className="map-world" ref={svg} role="group" aria-label="The whole world" onClick={choose} onKeyDown={browse}>
     <g ref={canvas}>
