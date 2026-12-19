@@ -30,7 +30,7 @@ async function failMetadata(route, failure) {
 async function returning(page) {
   await page.addInitScript(() => {
     localStorage.setItem('nw_seen_intro', '1');
-    localStorage.setItem('nw_sound_preference', 'off');
+    localStorage.setItem('nw_sound_muted','1');
   });
 }
 

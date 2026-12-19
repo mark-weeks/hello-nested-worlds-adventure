@@ -231,8 +231,11 @@ test('on a phone the corner has its own row above the picture and the map toolba
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
   const page=await context.newPage();
   try{
+    // The shared fixture enters muted; this player has made no sound choice.
+    await page.addInitScript(()=>{Storage.prototype.setItem=new Proxy(Storage.prototype.setItem,{apply:(set,store,args)=>args[0]==='nw_sound_muted' && !window.__entered ? undefined : Reflect.apply(set,store,args)});});
     await enterUX(page,server,'/app',region);
     await expect(page.locator('#node-name')).toBeVisible();
+    await page.evaluate(()=>{window.__entered=true;});
     const corner=page.getByRole('group',{name:'Sound and account',exact:true});
     const box=await corner.boundingBox(),art=await page.locator('.scene-art').boundingBox();
     expect(box.y+box.height).toBeLessThanOrEqual(art.y);

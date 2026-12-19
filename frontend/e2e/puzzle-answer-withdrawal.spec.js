@@ -62,7 +62,7 @@ for (const client of ['/app']) for (const legacy of [false, true]) {
     try {
       await page.addInitScript(({node, key, player}) => {
         localStorage.setItem('nw_seen_intro', '1');
-        localStorage.setItem('nw_sound_preference', 'off');
+        localStorage.setItem('nw_sound_muted','1');
         localStorage.setItem('nw_player_name', player);
         localStorage.setItem('nw_beta_key', key);
         localStorage.setItem('nw_last_node', node);

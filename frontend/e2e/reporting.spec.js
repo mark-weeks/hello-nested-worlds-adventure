@@ -71,7 +71,7 @@ async function enter(page, server, route, key = adaKey, name = 'Ada') {
   });
   await page.addInitScript(({key, name}) => {
     localStorage.setItem('nw_beta_key', key); localStorage.setItem('nw_player_name', name);
-    localStorage.setItem('nw_seen_intro', '1'); localStorage.setItem('nw_sound_preference', 'off');
+    localStorage.setItem('nw_seen_intro', '1'); localStorage.setItem('nw_sound_muted','1');
   }, {key, name});
   await page.goto(server.url + route);
   await ready;

@@ -5,7 +5,7 @@ export const serveUX=()=>serveBrowser({preseed:382,invite:key,player:'UX travele
 export async function enterUX(page,server,route,node){
   await acknowledgeCurrentStudy(server.url,key);
   await page.addInitScript(({key,node})=>{
-    localStorage.setItem('nw_beta_key',key);localStorage.setItem('nw_seen_intro','1');localStorage.setItem('nw_player_name','UX traveler');localStorage.setItem('nw_last_node',node);localStorage.setItem('nw_view_depth','11');localStorage.setItem('nw_sound_preference','off');
+    localStorage.setItem('nw_beta_key',key);localStorage.setItem('nw_seen_intro','1');localStorage.setItem('nw_player_name','UX traveler');localStorage.setItem('nw_last_node',node);localStorage.setItem('nw_view_depth','11');localStorage.setItem('nw_sound_muted','1');
   },{key,node});
   await page.goto(server.url+route);
 }

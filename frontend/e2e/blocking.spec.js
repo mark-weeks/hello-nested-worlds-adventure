@@ -37,7 +37,7 @@ async function enter(page, server, route, credential=key, name='Ada') {
     localStorage.setItem('nw_beta_key',credential);
     localStorage.setItem('nw_player_name',name);
     localStorage.setItem('nw_seen_intro','1');
-    localStorage.setItem('nw_sound_preference','off');
+    localStorage.setItem('nw_sound_muted','1');
   },{credential,name});
   await page.goto(server.url+route);
   await page.getByText('Travelers & chat',{exact:true}).click();
