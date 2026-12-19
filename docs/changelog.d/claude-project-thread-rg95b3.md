@@ -1,12 +1,18 @@
 Section: Fixed
 
 - **A sealed room's label, its gate and its renewal now count only solves made at
-  the room, and the round 5 playtest's other server findings are fixed**
+  the room, a threshold no longer shows what is inside, and the round 5
+  playtest's other findings are fixed**
   (`persistence/__init__.py`, `causality/wiring.py`, `server/imageprompt.py`,
   `consciousness/__init__.py`, `multiverse/effects.py`, `multiverse/description.py`,
-  `tests/test_round5_playtest.py`). Owner direction, 19 Dec: fix all 18 findings of
-  the round 5 playtest (Claude-test, Codex and Grok Bot on the staging twin); this
-  entry is the server half. Codex and Grok Bot both met a room whose passage read
+  `persistence/interventions.py`, `frontend/src/App.jsx`,
+  `frontend/src/components/{SceneView,TextPanel,Interact,Wayback,Chronicle}.jsx`,
+  `frontend/src/{drafts,feed,panelRows,mutations,auth}.js`,
+  `static/{navigation,interface,nodeart,clientlogic}.js`, `static/guide.html`,
+  `static/app/`, `tests/test_round5_playtest.py`,
+  `frontend/e2e/round5-playtest.spec.js`). Owner direction, 19 Dec: fix all 18
+  findings of the round 5 playtest (Claude-test, Codex and Grok Bot on the
+  staging twin). Codex and Grok Bot both met a room whose passage read
   "Seal open" and whose Conditions read "seal: open" while entry was refused. The
   cause: every hop of a solve's ripple is chronicled at the node it reaches as a
   `PUZZLE_SOLVED` row carrying the origin's payload, and three readers took such
@@ -42,9 +48,42 @@ Section: Fixed
   A solve now clears `disturbed` as an alert already cleared `stabilized`, so a
   place does not read as both. A planet's sentence counts "people" and says
   "no one lives here" at zero.
-  **Verified:** `./scripts/check.sh` exit 0: Ruff clean, 4,794 Python passed
-  and 4 skipped, 401 Vitest, bundle fresh, installed-wheel smoke passed.
-  Playwright not run (no client change in this half).
+  In the client, all three testers saw a sealed room's generated interior and
+  the list of what it holds while the text said it was out of reach. Standing
+  at a threshold now draws the place the player is actually in, hides "Within
+  this place" and the room's readings, and says once that what is within stays
+  out of reach. The seal notice names the tab that takes the key (on Speak it
+  said "answer box below"), and a room that refuses entry is read again so its
+  label follows the refusal. Unsent Speak and chat text returns after a reload
+  of the tab (`drafts.js`, session storage, dropped under another
+  invitation); an earlier browser test asserted the opposite and now asserts
+  this. Recent events show one line per source action with a count of the
+  other places it reached, preferring the arrival at the reader's own place:
+  one action had filled the feed with twenty near-identical lines. "×1.00" is
+  gone and weaker events read "felt at N% strength". Replay History's readings
+  are no longer cut to a 21 px strip, and nested values read as words, not
+  JSON. Readings carry units and grouped digits (gravity in g, stellar density
+  on its 50 to 500 scale, "worlds in orbit"), the "Reward:" line reads as a
+  sentence, the cosmic-scale cue line drops "mineral" and "still atmosphere"
+  where a place has neither, the drawn galaxy follows eight non-spiral shapes
+  (the spiral path and its pinned digest are unchanged), a finished action
+  "takes hold" where "settles" had meant both its first effect and its end,
+  Chronicle times are local, a new arrival gets one optional first step it can
+  hide, and a player's own row leaves Travelers. Three reports did not
+  reproduce locally and are unchanged: the root label clipped at 1,920 px, an
+  unclickable map dot, and a blank scene after leaving the map. Not changed:
+  "inhabitant" in the participation notice (policy text) and regions that
+  share a condition phrase (born content).
+  **Verified:** `./scripts/check.sh` with `ENFOLDED_E2E=1` on the merge of main
+  at `b1bfba0`: Ruff clean, 4,796 Python passed and 4 skipped, 428 Vitest,
+  bundle fresh, installed-wheel smoke passed, Playwright 198 passed and 9
+  failed. One of the nine is `core-loop-keyboard.spec.js:148`, which also
+  fails on main. The other eight asserted displays this batch changes (a bare
+  density figure, an unfolded arrival line, an empty Speak box after reload);
+  after the tests and the fold preference were corrected, those eight and the
+  four new round 5 tests passed (17 of 17 in `delivery`, `history`,
+  `reporting:570` and `round5-playtest`), with 429 Vitest. The full suite was
+  not repeated after that correction.
   **Irreversibility check:** none — no migration, no golden re-pin, no generator
   or era-bank change, no new `world_mutations` write path (three reads narrowed,
   one count added). `compute_event_effects` adds `disturbed: False` to the delta

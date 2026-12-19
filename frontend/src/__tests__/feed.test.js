@@ -39,4 +39,14 @@ describe("recent events", () => {
     const feed = [{ id: 2, type: "chat", name: "Bo", text: "hello" }, { id: 1, type: "system", text: "Bo joined" }];
     expect(foldRipples(feed)).toEqual(feed);
   });
+
+  it("shows the arrival at the reader's own place when the ripple reached it", () => {
+    const feed = [row(5, arrival("Mire")), row(3, arrival("Tarn")), row(2, arrival("Holt"))];
+    const shown = foldRipples(feed, "Tarn");
+    expect(shown.map(e => e.id)).toEqual([3]);
+    expect(shown[0].text).toBe("An effect from a passage at Fen reached Tarn. Source action #78167. It has reached 2 other places too.");
+    // Folding again, here or elsewhere, keeps the same line and count.
+    expect(foldRipples(shown, "Tarn")).toEqual(shown);
+    expect(foldRipples(feed, "Nowhere").map(e => e.id)).toEqual([5]);
+  });
 });

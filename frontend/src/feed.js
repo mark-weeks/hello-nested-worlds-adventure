@@ -17,8 +17,9 @@ export function rippleOf(narration) {
 
 // Folding twice gives the same rows: a folded row keeps its own words and
 // the places already counted, so rows folded at backfill fold again with the
-// live arrivals that come after them.
-export function foldRipples(events) {
+// live arrivals that come after them. Where one of a source's arrivals is at
+// the place the reader stands in (`here`), that one is the line shown.
+export function foldRipples(events, here = null) {
   const first = new Map();
   const out = [];
   for (const event of events) {
@@ -29,6 +30,10 @@ export function foldRipples(events) {
       shown = { event, base: ripple.base ?? event.text, others: new Set() };
       first.set(ripple.key, shown);
       out.push(shown);
+    } else if (here && ripple.receiver === here && shown.event.ripple.receiver !== here) {
+      if (shown.event.ripple.receiver) shown.others.add(shown.event.ripple.receiver);
+      shown.event = event;
+      shown.base = ripple.base ?? event.text;
     } else if (ripple.receiver) {
       shown.others.add(ripple.receiver);
     }

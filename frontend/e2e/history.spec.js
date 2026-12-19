@@ -61,7 +61,11 @@ for (const route of ["/app"]) {
         expect(arrival.narration.actor_label).toBe("M3Visitor");
         expect(arrival.narration.origin).toBe(origin.name);
         expect(arrival.narration.text).not.toContain("chose");
-        await expect(page.getByText(arrival.narration.text, { exact: false }).first()).toBeVisible();
+        // Recent events show one line for the whole ripple (the reader stands at
+        // its origin); each arrival stays in the place's own history and the chronicle.
+        const ripple = page.getByText(arrival.narration.text.split(" reached ")[0] + " reached ", { exact: false }).first();
+        await expect(ripple).toContainText(`Source action #${accepted.event_id}.`);
+        await expect(ripple).toContainText(/It has reached \d+ other places? too\./);
         const local = await (await request.get(`${server.url}/history?node_name=${encodeURIComponent(receiver.name)}`)).json();
         expect(local.mutations.find(e => e.id === arrival.event_id).narration).toEqual(arrival.narration);
         expect(reads.world).toBe(0);

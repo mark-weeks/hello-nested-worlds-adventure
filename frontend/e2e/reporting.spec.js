@@ -635,10 +635,11 @@ test('/app: the travelers panel says how to meet travelers and opens Speak to on
     await openAccount(page);
     await expect(page.getByRole('link', {name: 'Original explorer', exact: true})).toHaveCount(0);
 
-    // The meeting is remembered across a reload, and Speak starts with an empty box.
+    // The meeting is remembered across a reload, and so is the unsent line
+    // (round 5 playtest), now addressed to the place until a traveler is chosen.
     await page.reload();
     const again = page.getByRole('region', {name: 'Interact here'});
-    await expect(again.getByRole('textbox', {name: 'Message to this place'})).toHaveValue('');
+    await expect(again.getByRole('textbox', {name: 'Message to this place'})).toHaveValue('A line begun before they left.');
     await again.getByRole('button', {name: 'Change who you are speaking to', exact: true}).click();
     await expect(again.getByRole('group', {name: 'Met earlier', exact: true}).getByRole('button', {name: 'Tessera · tender', exact: true})).toBeVisible();
   } finally { await context.close(); await server.close(); }

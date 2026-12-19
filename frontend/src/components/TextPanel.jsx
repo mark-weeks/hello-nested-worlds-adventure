@@ -93,7 +93,7 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
         <button onClick={()=>setChronicleOpen(true)}>View full chronicle</button>
       </div>
       <div className="feed" aria-label="Recent events">
-        {events.length ? foldRipples(events).map(ev => ev.type === "chat" ? (
+        {events.length ? foldRipples(events, node?.name).map(ev => ev.type === "chat" ? (
           <div className="traveler-controls quiet" key={ev.id}>
             <span>{ev.name}: {ev.text}</span>
             <TravelerMore {...travelerActions} message name={ev.name} participant={ev.liveParticipant} evidenceRef={ev.evidenceRef} />
