@@ -66,7 +66,7 @@ Status: README standing counts: `server/` gains two modules (`product_analytics.
   installed-wheel smoke passed. The full Python suite was not repeated after
   a one-line change to a JavaScript test. Playwright: 52 of 52 in
   `analytics`, `smoke`, `participation`, `chat-restore` and `account-menu`;
-  the full browser suite was not run. The new server suite is 35 tests, the
+  the full browser suite was not run. The new server suite is 34 tests, the
   Vitest file 6, the browser file 2.
   **Irreversibility check:** none — no migration, no golden re-pin, no
   generator or era-bank change, no world-meta pin, and no new
