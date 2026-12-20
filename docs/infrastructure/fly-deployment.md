@@ -898,6 +898,60 @@ staging sends Sentry nothing until the answer is known. If it prints `beta`,
 give staging its own Sentry project's DSN so its events never mix with
 production's, or leave `SENTRY_DSN` unset on staging.
 
+#### Optional product analytics on staging
+
+PostHog is off unless both settings below are present. It is meant for the
+staging twin, where watching a tester's session is worth more than counts
+from eight to twelve people; `scripts/beta_metrics.py` still answers the
+counting questions from the world's own history and needs none of this.
+
+```bash
+fly secrets set -a enfolded-staging \
+  NESTED_WORLDS_POSTHOG_KEY=phc_... \
+  NESTED_WORLDS_POSTHOG_HOST=https://us.i.posthog.com
+fly logs -a enfolded-staging | grep "Product analytics"
+```
+
+The key is the PostHog project token, which is public by design (every
+browser receives it), and the host is that project's ingestion host. The log
+line reads `Product analytics is on (https://us.i.posthog.com)`. A missing or
+malformed value logs `Product analytics is off: ...` and the server boots
+normally. In the PostHog project, session replay must be switched on, or the
+browser records nothing. To stop, `fly secrets unset` either setting.
+
+What is sent, and what is not:
+
+- **From the server:** the kind of each chronicle event a player authored
+  (session started or ended, moved, spoke to a place or traveler, puzzle
+  attempted, solved or failed, scale act, act committed), the place name, and
+  the player's credential hash, the same value the chronicle stores as
+  `actor_identity`. No speech, chat, answers, display names or invite keys.
+  Rows written by the world's own agents are skipped.
+- **From the browser, `/` and `/app` only:** page and click events and a
+  session recording, identified by the same hash. Every input is masked, the
+  traveler chat log and chat lines in the event feed are blocked out
+  (`ph-no-capture`), console output and network requests are not recorded,
+  and an invite key or name in any address is removed before sending. The
+  scene canvas is recorded at two small frames a second. The registration,
+  journal, guide and Ideas pages load no analytics code.
+- **Still visible in a recording:** everything else the player sees,
+  including place names, their own display name, and their exchanges with
+  places and inhabitants, which are already world history.
+
+While it is on, the app page's security policy gains the PostHog hosts in
+`connect-src` and `worker-src 'self' blob:` for the recorder's worker.
+Scripts still load from this server only. Nothing is requested before the
+player has answered the participation notice.
+
+The notice must say so before the settings go on. Add a line to
+`NESTED_WORLDS_TEST_DATA_USE`; changing that text is a notice revision, so
+each tester is asked to agree again on their next visit. A draft for the
+owner to edit, accurate for the current code:
+
+> To improve the game we record how it is used with PostHog, an analytics
+> service: which actions you take, and a replay of your screen while you
+> play. Text you type and traveler chat are left out of the replay.
+
 #### Redeploying staging after a merge
 
 `.github/workflows/deploy-staging.yml` redeploys the twin from GitHub

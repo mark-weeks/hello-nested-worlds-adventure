@@ -96,7 +96,7 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
       <div className="feed" aria-label="Recent events">
         {events.length ? foldRipples(events, node?.name).map(ev => ev.type === "chat" ? (
           <div className="traveler-controls quiet" key={ev.id}>
-            <span>{ev.name}: {ev.text}</span>
+            <span className="ph-no-capture">{ev.name}: {ev.text}</span>
             <TravelerMore {...travelerActions} message name={ev.name} participant={ev.liveParticipant} evidenceRef={ev.evidenceRef} />
           </div>
         ) : (
@@ -129,7 +129,7 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
       <p id="chat-recording-notice" className="community-notice" role="status">{community ? globalThis.EnfoldedReporting.chatNoticeLine(community) : 'Loading chat recording information…'}</p>
       {community && globalThis.EnfoldedReporting.chatTerms(community) && <details id="chat-recording-terms" className="community-notice"><summary>Recording terms</summary><p>{globalThis.EnfoldedReporting.chatTerms(community)}</p></details>}
       {/* The last few lines beside the box they were typed in, so a sent line is seen to arrive. History keeps the full feed and its controls. */}
-      <div id="chat-log" className="chat-log" role="log" aria-label="Recent chat">
+      <div id="chat-log" className="chat-log ph-no-capture" role="log" aria-label="Recent chat">
         {chatLines.length ? chatLines.map(ev=><p className="quiet" key={ev.id}>{ev.type==='chat' ? `${ev.name}: ${ev.text}` : ev.text}</p>) : <p className="quiet">No lines in this tab yet. Lines you send appear here.</p>}
       </div>
       <div className="chat-row">

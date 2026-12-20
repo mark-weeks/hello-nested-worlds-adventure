@@ -900,6 +900,35 @@ def _provenance_table(conn: sqlite3.Connection) -> bool:
     ).fetchone() is not None
 
 
+_mutation_listener: Callable[[str, str | None, str | None, dict], None] | None = None
+
+
+def set_mutation_listener(
+        listener: Callable[[str, str | None, str | None, dict], None] | None) -> None:
+    """Register one observer told of each appended chronicle row, or clear it.
+
+    Called as `listener(mutation_type, actor_identity, node_name, data)` once
+    the row is written; inside an enclosing `transaction()` that is before the
+    outer commit, so a listener may hear of a row a later failure rolls back.
+    It observes and never decides: an exception in it is logged and swallowed,
+    and it must not block or touch the database (the server's optional
+    product analytics only queues). None by default, so nothing runs.
+    """
+    global _mutation_listener
+    _mutation_listener = listener
+
+
+def _notify_mutation(mutation_type: str, actor_identity: str | None,
+                     node_name: str | None, data: dict) -> None:
+    listener = _mutation_listener
+    if listener is None:
+        return
+    try:
+        listener(mutation_type, actor_identity, node_name, data)
+    except Exception:
+        _log.exception("chronicle listener failed")
+
+
 @_with_db
 def record_mutation(world_seed: int, node_name: str, mutation_type: str,
                     player_name: str | None, data: dict,
@@ -937,6 +966,7 @@ def record_mutation(world_seed: int, node_name: str, mutation_type: str,
              None if strength is None else float(strength)),
         )
         _attach_provenance(conn, cur.lastrowid, model_provider, resolved_model)
+    _notify_mutation(mutation_type, actor_identity, node_name, data)
 
 
 @_with_db
@@ -1642,9 +1672,11 @@ def record_substance_change(world_seed: int, node_name: str,
         # transaction would let two writers allocate the same version from
         # the same read snapshot and fail non-retryably on upgrade.
         _begin_write(conn)
-        return _insert_substance_row(
+        version = _insert_substance_row(
             conn, world_seed, node_name, mutation_type, player_name, data,
             delta, strength, actor_identity)
+    _notify_mutation(mutation_type, actor_identity, node_name, data)
+    return version
 
 
 @_with_db
@@ -1678,17 +1710,18 @@ def record_substance_transition(world_seed: int, node_name: str,
             _insert_substance_row(
                 conn, world_seed, node_name, mutation_type, player_name,
                 data, delta, strength, actor_identity)
-            return delta
-        conn.execute(
-            """INSERT INTO world_mutations
-               (world_seed, node_name, mutation_type, player_name, data,
-                actor_identity, strength)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (world_seed, node_name, mutation_type, player_name,
-             json.dumps(data), actor_identity,
-             None if strength is None else float(strength)),
-        )
-        return None
+        else:
+            conn.execute(
+                """INSERT INTO world_mutations
+                   (world_seed, node_name, mutation_type, player_name, data,
+                    actor_identity, strength)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (world_seed, node_name, mutation_type, player_name,
+                 json.dumps(data), actor_identity,
+                 None if strength is None else float(strength)),
+            )
+    _notify_mutation(mutation_type, actor_identity, node_name, data)
+    return delta or None
 
 
 def json_merge_diff(source: Any, target: Any) -> Any:

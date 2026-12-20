@@ -239,6 +239,8 @@ def run(host: str = "127.0.0.1", port: int = 8080) -> None:
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
     observability.setup()
+    from server import product_analytics
+    product_analytics.start()
     # Validate the world boundary before accepting traffic or starting the
     # heartbeat. A typo here must fail the deploy, not leave a healthy-looking
     # process whose first player request returns 500.
