@@ -2166,7 +2166,7 @@ class Handler(BaseHTTPRequestHandler):
         # Renewal epochs: decay that lands on a solved node re-arms it with
         # a fresh puzzle (see causality/wiring); the epoch renames and
         # reseeds the build so old solved-state doesn't apply.
-        epochs = persistence.count_rearms_by_node(seed)
+        epochs = persistence.count_rearms_by_node(seed, target.name)
         engine.attach_puzzles(target, epochs, persist=True, recursive=False)
         puzzles = engine.collect_puzzles(target)
 
@@ -2333,7 +2333,7 @@ class Handler(BaseHTTPRequestHandler):
         # Renewal epochs: decay that lands on a solved node re-arms it with
         # a fresh puzzle (see causality/wiring); the epoch renames and
         # reseeds the build so old solved-state doesn't apply.
-        epochs = persistence.count_rearms_by_node(seed)
+        epochs = persistence.count_rearms_by_node(seed, target.name)
         engine.attach_puzzles(target, epochs, persist=True, recursive=False)
         puzzles = engine.collect_puzzles(target)
 
@@ -2397,8 +2397,7 @@ class Handler(BaseHTTPRequestHandler):
         except PuzzleRenewed as exc:
             return self._send_error(str(exc), 409)
 
-        progress = ({"parent_constellation": parent_progress} if parent_progress
-                    else _constellation_fields(seed, target))
+        progress = _constellation_fields(seed, target, parent_progress=parent_progress)
         # If the puzzle was already solved by an earlier player, return that
         # state without re-firing broadcasts or mutations.
         if session.solver is not None and not just_solved:
@@ -2449,7 +2448,8 @@ class Handler(BaseHTTPRequestHandler):
                 if message["type"] == "constellation_complete":
                     # This receipt is personal. A sibling viewer gets the
                     # new set state but did not make the final solve.
-                    progress["parent_constellation"] = {**parent_progress, "just_completed": True}
+                    progress["parent_constellation"] = {
+                        **progress["parent_constellation"], "just_completed": True}
 
         if failed:
             # The human who made the final attempt IS the actor — dropping

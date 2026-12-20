@@ -1181,15 +1181,19 @@ def _history_read(conn: sqlite3.Connection, sql: str, params, *, index: str) -> 
 
 
 @_with_db
-def count_rearms_by_node(world_seed: int, node_name: str | None = None) -> dict[str, int]:
+def count_rearms_by_node(world_seed: int, node_name: str | list[str] | None = None) -> dict[str, int]:
     """Per-node puzzle renewal counts — each node's current puzzle epoch.
 
     A PUZZLE_REARM lands when the world's entropy (a strong decay event)
     hits a node whose current puzzle is already solved; the epoch folds
     into puzzle generation so the node grows a fresh, unsolved puzzle.
+    Scope to one place, a set of siblings or (when omitted) the whole world.
     """
-    selected = "" if node_name is None else " AND node_name = ?"
-    params = (world_seed,) if node_name is None else (world_seed, node_name)
+    names = [node_name] if isinstance(node_name, str) else node_name
+    if names is not None and not names:
+        return {}
+    selected = "" if names is None else f" AND node_name IN ({','.join('?' for _ in names)})"
+    params = (world_seed, *(names or []))
     with _connection() as conn:
         rows = _history_read(conn,
             f"""SELECT node_name, COUNT(*) FROM world_mutations

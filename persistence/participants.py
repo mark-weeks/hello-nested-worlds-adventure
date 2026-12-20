@@ -300,6 +300,11 @@ def achievements(participant: str, seed: int) -> dict | None:
     Only the answer that solved a question is a solve. A renewal is a new
     question, a mirrored twin is not. The finisher owns the lighting receipt.
     Use all explicitly linked credentials, excluding ambiguous actor keys.
+    Keyless play stored the display name itself as actor. Even a digest-shaped
+    name is no evidence of ownership. A missing display name on an untouched
+    row implies a credential (keyless anonymous play has no actor), but an
+    operator may have scrubbed that name on a redacted row before the explicit
+    name_scrubbed marker existed. Leave those ambiguous receipts out.
     Counts and the newest eight receipts come from one read snapshot.
     """
     db.init_db()
@@ -326,6 +331,9 @@ def achievements(participant: str, seed: int) -> dict | None:
                           SELECT 1 FROM participant_credentials AS other
                           WHERE other.actor_identity=mine.actor_identity
                             AND other.participant_id<>mine.participant_id))
+                  AND (player_name<>actor_identity OR (
+                      player_name IS NULL AND json_extract(data, '$.redacted') IS NULL
+                      AND json_extract(data, '$.name_scrubbed') IS NULL))
                   AND {db._ORIGIN_HERE}
                   AND json_extract(data, '$.agent') IS NULL
                   AND json_extract(data, '$.entangled_with') IS NULL

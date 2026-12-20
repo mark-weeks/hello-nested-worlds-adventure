@@ -93,14 +93,17 @@ def test_progress_on_either_side_first_lighting_and_private_receipts(
     after = http('/journal/data', key=a)[1]['achievements']
     assert (after['solved'], after['constellations']) == (2, 0)
 
-    # Scrubbed names cannot reappear via display labels. Personal receipts
-    # still belong to the same actor even after a name is removed.
+    # A content redaction preserves personal credit. Once the name is also
+    # scrubbed the shared fact remains, but the personal claim is ambiguous.
+    persistence.redact_mutation(credits['recent'][0]['id'])
+    assert http('/journal/data', key=b)[1]['achievements'] == credits
     persistence.redact_mutation(credits['recent'][0]['id'], scrub_name=True)
     persistence.redact_mutation(after['recent'][0]['id'], scrub_name=True)
     scrubbed = _read(http, place)['constellation']
     assert scrubbed['complete'] and scrubbed['completed_by'] is None
     assert scrubbed['members'][1]['solved'] and scrubbed['members'][1]['solver'] is None
-    assert http('/journal/data', key=b)[1]['achievements'] == credits
+    assert http('/journal/data', key=b)[1]['achievements']['constellations'] == 0
+    assert http('/journal/data', key=a)[1]['achievements']['solved'] == 1
 
 
 def test_credit_uses_linked_credentials_only_and_excludes_mirrors_agents_and_hops(accounts):
@@ -146,3 +149,75 @@ def test_read_limit_never_reports_partial_or_zero_achievements(http, accounts, m
     status, journal, _ = http('/journal/data')
     assert status == 200 and journal['achievements'] is None
     assert journal['notes'] == [] and journal['participant']['name'] == 'Ada'
+
+
+def test_pre_upgrade_set_blocked_by_echo_waits_for_a_new_qualifying_solve(http, accounts):
+    a, b = accounts
+    place = _container('Region')
+    persistence.record_mutation(SEED, place.name, 'CONSTELLATION_COMPLETE',
+                                None, {'_hop': 1, '_origin': 'Elsewhere'})
+    # Reproduce an old world whose every room was solved but whose echo
+    # prevented the origin write. A visitor cannot claim the missing event.
+    for child in place.children:
+        puzzle = get_puzzle(SEED, child)
+        persistence.record_mutation(SEED, child.name, 'PUZZLE_SOLVED', 'Bea',
+                                    {'puzzle': puzzle.name},
+                                    actor_identity=handlers._actor_identity(b, 'Bea'))
+    before = persistence.get_mutations(SEED)
+    unlit = _read(http, place)['constellation']
+    assert unlit['solved'] == unlit['total'] == 2
+    assert not unlit['complete'] and unlit['completed_by'] is None and unlit['completed_at'] is None
+    first = place.children[0]
+    repeat = _solve(http, first, a)
+    assert repeat['already_solved'] and repeat['parent_constellation'] == unlit
+    assert http('/journal/data', key=a)[1]['achievements'] == {
+        'solved': 0, 'constellations': 0, 'recent': []}
+    assert persistence.get_mutations(SEED) == before
+
+    persistence.record_mutation(SEED, first.name, 'PUZZLE_REARM', None, {})
+    lit = _solve(http, first, a, epoch=1)['parent_constellation']
+    assert lit['just_completed'] and lit['completed_by'] == 'Ada'
+    assert http('/journal/data', key=a)[1]['achievements']['constellations'] == 1
+    original = http('/journal/data', key=b)[1]['achievements']
+    assert (original['solved'], original['constellations']) == (2, 0)
+
+
+def test_keyless_digest_lookalikes_never_grant_credit_even_after_name_redaction(accounts):
+    owner = participants.identify(accounts[0])['id']
+    digest = persistence._credential_digest(accounts[0])[:16]
+    actor = handlers._actor_identity('', digest)
+    assert actor == digest
+    expected = {'solved': 0, 'constellations': 0, 'recent': []}
+    for kind, data in [('PUZZLE_SOLVED', {'puzzle': 'Q'}),
+                       ('CONSTELLATION_COMPLETE', {'children': 2})]:
+        with persistence.transaction():
+            persistence.record_mutation(SEED, 'Here', kind, digest, data, actor_identity=actor)
+            row = persistence.latest_event_id()
+        assert participants.achievements(owner, SEED) == expected
+        persistence.redact_mutation(row, scrub_name=True)
+        assert participants.achievements(owner, SEED) == expected
+        # Old redactions removed the name before name_scrubbed existed.
+        persistence.record_mutation(SEED, 'Here', kind, None, {**data, 'redacted': True},
+                                    actor_identity=actor)
+        assert participants.achievements(owner, SEED) == expected
+
+
+def test_container_attempt_and_child_attempt_group_only_their_sets_renewals(http, accounts, monkeypatch):
+    place = _container('Galaxy')
+    members = [child.name for child in place.children]
+    original = persistence.count_rearms_by_node
+    groups = []
+
+    def scoped(seed, node_name=None):
+        assert node_name is not None
+        if isinstance(node_name, list):
+            groups.append(node_name)
+        return original(seed, node_name)
+
+    monkeypatch.setattr(persistence, 'count_rearms_by_node', scoped)
+    container = _solve(http, place, accounts[0])
+    assert 'parent_constellation' not in container and container['constellation']['node'] == place.name
+    child = _solve(http, place.children[0], accounts[0])
+    assert 'constellation' not in child and child['parent_constellation']['node'] == place.name
+    assert _read(http, place)['constellation'] == child['parent_constellation']
+    assert groups == [members, members, members]

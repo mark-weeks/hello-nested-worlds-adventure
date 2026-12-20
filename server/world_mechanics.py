@@ -23,9 +23,9 @@ CONSTELLATION_LEVELS = {"Galaxy": "systems", "Region": "rooms"}
 def _constellation(seed: int, container: SpatialNode) -> dict:
     """Only each child's current solve credit. Never pin a sibling's question."""
     members = []
+    epochs = persistence.count_rearms_by_node(seed, [child.name for child in container.children])
     for child in container.children:
-        epoch = persistence.count_rearms_by_node(seed, child.name).get(child.name, 0)
-        puzzle = peek_puzzle(seed, child, epoch)
+        puzzle = peek_puzzle(seed, child, epochs.get(child.name, 0))
         solve = persistence.get_puzzle_solve(seed, child.name, puzzle.name)
         solver = solve["solver"] if solve else None
         members.append({"node": child.name, "solved": bool(solve),
@@ -46,13 +46,14 @@ def constellation_progress(seed: int, container: SpatialNode) -> tuple[int, int]
     return progress["solved"], progress["total"]
 
 
-def constellation_fields(seed: int, target: SpatialNode) -> dict:
-    """Show the same progress on a container and each direct child."""
+def constellation_fields(seed: int, target: SpatialNode, *, parent_progress: dict | None = None) -> dict:
+    """Name both fields from the tree. Reuse a solve's atomic parent snapshot."""
+    fields = {}
     if target.level in CONSTELLATION_LEVELS and target.children:
-        return {"constellation": _constellation(seed, target)}
+        fields["constellation"] = _constellation(seed, target)
     if target.parent and target.parent.level in CONSTELLATION_LEVELS:
-        return {"parent_constellation": _constellation(seed, target.parent)}
-    return {}
+        fields["parent_constellation"] = parent_progress or _constellation(seed, target.parent)
+    return fields
 
 
 def check_constellation(
