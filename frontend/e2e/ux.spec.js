@@ -51,7 +51,7 @@ for(const route of ['/app']){
       await disclose(page,'Describe an intention');
       const input=act(page).getByRole('textbox',{name:'Your intention'});
       await input.fill('illuminate');await input.press('Tab');
-      await expect(act(page).getByRole('button',{name:'Act on this intention'})).toBeFocused();
+      await expect(act(page).getByRole('button',{name:'Attempt Illuminate'})).toBeFocused();
       await fits(page);
       await capture(page,client+'-text-zoom');
       expect(errors).toEqual([]);

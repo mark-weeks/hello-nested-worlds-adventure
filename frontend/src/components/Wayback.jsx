@@ -257,7 +257,7 @@ export default function Wayback({ seed, node, onClose, onListen }) {
               ))}
               <div style={w.property}>
                 <span style={w.propertyKey}>causal pressure</span>
-                <span style={w.propertyValue}>{historical.ripple_score.toFixed(2)}</span>
+                <span style={w.propertyValue}>{historical.ripple_score.toFixed(2)} / 1</span>
               </div>
               <div style={w.property}>
                 <span style={w.propertyKey}>recorded traces</span>

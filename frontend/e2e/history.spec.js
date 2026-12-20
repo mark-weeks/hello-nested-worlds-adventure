@@ -53,7 +53,12 @@ for (const route of ["/app"]) {
         const originPage = await (await request.get(`${server.url}/chronicle?before=${accepted.event_id + 1}&limit=1`)).json();
         const action = originPage.entries[0];
         expect(action.narration.phase).toBe(mode === "delayed" ? "accepted" : "action");
-        await expect(page.getByText(action.narration.text, { exact: false }).first()).toBeVisible();
+        const feed = page.getByLabel("Recent events");
+        const actionRow = feed.locator("details").filter({hasText: action.narration.text});
+        await expect(actionRow.locator("summary")).toBeVisible();
+        await expect(actionRow.locator("summary")).not.toContainText("Action #");
+        await actionRow.locator("summary").click();
+        await expect(actionRow.locator("p")).toContainText(action.narration.text);
         await expect.poll(() => notices.find(m => m.node === receiver.name && m.narration?.phase === "arrival"),
           { timeout: 15_000 }).toBeTruthy();
         const arrival = notices.find(m => m.node === receiver.name && m.narration?.phase === "arrival");
@@ -63,8 +68,8 @@ for (const route of ["/app"]) {
         expect(arrival.narration.text).not.toContain("chose");
         // Recent events show one line for the whole ripple (the reader stands at
         // its origin); each arrival stays in the place's own history and the chronicle.
-        const ripple = page.getByText(arrival.narration.text.split(" reached ")[0] + " reached ", { exact: false }).first();
-        await expect(ripple).toContainText(`Source action #${accepted.event_id}.`);
+        const ripple = feed.locator("details").filter({hasText: arrival.narration.text}).locator("summary");
+        await expect(ripple).not.toContainText("Source action #");
         await expect(ripple).toContainText(/It has reached \d+ other places? too\./);
         const local = await (await request.get(`${server.url}/history?node_name=${encodeURIComponent(receiver.name)}`)).json();
         expect(local.mutations.find(e => e.id === arrival.event_id).narration).toEqual(arrival.narration);
@@ -87,12 +92,23 @@ for (const route of ["/app"]) {
         }, { timeout: 15_000 }).toBe(true);
         await page.goto(server.url + route);
         await disclose(page,"History");
-        await expect(page.getByText(outcome.narration.text, { exact: false }).first()).toBeVisible();
+        const outcomeRow = feed.locator("details").filter({hasText: outcome.narration.text});
+        await outcomeRow.locator("summary").click();
+        await expect(outcomeRow.locator("p")).toContainText(outcome.narration.text);
         await page.getByRole("button", { name: "View full chronicle" }).click();
-        await expect(page.getByText(outcome.narration.text, { exact: false }).last()).toBeVisible();
+        const dialog = page.getByRole("dialog", {name: "World Chronicle"});
+        const recorded = dialog.locator("details").filter({hasText: outcome.narration.text});
+        await recorded.locator("summary").click();
+        await expect(recorded.locator("p")).toContainText(outcome.narration.text);
         // The earlier ripple must be in the chronicle as the same arrival,
         // even if the bounded recent feed no longer includes it.
-        await expect(page.getByText(arrival.narration.text, { exact: false }).last()).toBeVisible();
+        const group = dialog.locator("details").filter({hasText: arrival.narration.text});
+        await expect(group.locator("summary")).not.toContainText("Source action #");
+        await group.locator("summary").click();
+        const evidence = group.locator("p").filter({hasText: arrival.narration.text})
+          .filter({hasText: `Event #${arrival.event_id} ·`});
+        await expect(evidence).toBeVisible();
+        await expect(evidence).toContainText(`UTC · Event #${arrival.event_id}`);
         await page.screenshot({ path: path.join(tmpdir(), `enfolded-m3-${"scene"}-${mode}.png`) });
         expect(errors).toEqual([]);
       } finally {

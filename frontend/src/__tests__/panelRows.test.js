@@ -43,9 +43,13 @@ describe("conditions a place shows", () => {
     expect(conditionRows(planet)).toEqual([["gravity", "0.77 g"], ["population", "572,084,853"], ["moons", "2"],
       ["worlds in orbit", "12"], ["stellar density", "183 (galaxies begin between 50 and 500)"]]);
   });
-  it("says what an answer changed in the words Conditions uses", () => {
+  it("names each actual effect of a solve without raw yes/no fields", () => {
     expect(changeLine({ stabilized: true, danger_level: 6 }))
-      .toBe("Your answer changed this place: stabilized is now yes · danger level is now 6.");
+      .toBe("This place is now stable. The danger level fell to 6.");
+    expect(changeLine({ disturbed: false })).toBe("You settled the disturbance here.");
+    expect(changeLine({ disturbed: false, stabilized: true }))
+      .toBe("You settled the disturbance here. This place is now stable.");
+    expect(changeLine({ gravity: 1.5 })).toBe("The gravity is now 1.5 g.");
     expect(changeLine({})).toBe("");
     expect(changeLine(undefined)).toBe("");
   });

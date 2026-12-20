@@ -2,33 +2,36 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "../../../static/intents.js";
 import "../../../static/clientlogic.js";
 import { betaKey, withKey } from "../auth.js";
+import SpeechThread from "./SpeechThread.jsx";
+import "./conversations.css";
 import Interventions from "./Interventions.jsx";
 import PuzzleBoard from "./PuzzleBoard.jsx";
+import Constellation from "./Constellation.jsx";
 import { isBoard } from "../board.js";
+import { forgetEchoes, readEchoes, saveEchoes } from "../puzzleEchoes.js";
 import { changeLine, conditionRows } from "../panelRows.js";
 import { displayName } from "../names.js";
 import { speakGroups, speakTargets } from "../speakTargets.js";
 
-// The rule both clients use for what a player reads after speaking: the
-// server's reply, or an authored line in place of a raw refusal or error.
-const { hearSpeech } = globalThis.EnfoldedClient;
+// Keep the visible area still when the composer is already in view.
+function focusComposer(input) {
+  if (!input) return;
+  input.focus({preventScroll: true});
+  input.scrollIntoView({block: "nearest"});
+}
 
-// Node interaction panel: the two core-loop mechanics the /app client was
-// missing — talk to a node (/speak) and solve its puzzle
-// (/puzzle + /puzzle/attempt). Kept in its own component so TextPanel stays
-// small; mirrors the request shapes the D3 explorer already uses.
-
-export default function Interact({ node, seed, depth, playerName, onSolved, onNodeChanged, onJump, onEnsurePosition, sealed = null, answered = 0, speakDraft, speakTo = null, agentsHere = [], met = [] }) {
+export default function Interact({ node, participantId, groupChat, seed, depth, playerName, onSolved, onNodeChanged, onJump, onEnsurePosition, sealed = null, answered = 0, speakDraft, speakTo = null, agentsHere = [], met = [] }) {
   const [tab, setTab] = useState("speak");
   // A refused entry is answered where the player is looking: the puzzle that
   // opens the seal comes forward, under a line that says so.
   useEffect(() => { if (sealed && !sealed.opened) setTab("puzzle"); }, [sealed]);
   // Choosing to speak with a traveler opens Speak with them addressed.
-  // Focus follows to the panel, also when the place had to be loaded first.
+  // Focus follows to the composer, including after loading a deeper place.
   useEffect(() => {
     if (!speakTo) return;
     setTab("speak");
-    requestAnimationFrame(() => document.getElementById("interactions")?.focus());
+    const frame = requestAnimationFrame(() => focusComposer(document.getElementById("speak-input")));
+    return () => cancelAnimationFrame(frame);
   }, [speakTo]);
 
   // Reset the sub-panels whenever the player moves to a different node.
@@ -68,9 +71,9 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
         )}
       </div>
       {tab === "speak" &&
-        <Speak draft={speakDraft} key={`sp-${speakDraft.session}-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} met={met} initialTarget={speakTarget} onTarget={keepTarget} />}
+        <Speak groupChat={groupChat} draft={speakDraft} key={`sp-${speakDraft.session}-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} met={met} initialTarget={speakTarget} onTarget={keepTarget} />}
       {tab === "puzzle" &&
-        <Puzzle key={`pz-${nodeKey}`} outside={!!sealed && !sealed.opened} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} answered={answered} />}
+        <Puzzle viewer={participantId} key={`pz-${nodeKey}`} outside={!!sealed && !sealed.opened} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} answered={answered} />}
       {tab === "act" && verb &&
         <Interventions key={`act-${nodeKey}`} node={node} seed={seed} onJump={onJump} onNodeChanged={notice => onNodeChanged?.(node.name, notice)} onEnsurePosition={onEnsurePosition} />}
     </section>
@@ -117,11 +120,8 @@ function Evidence({ seed, node, epoch, outside = false }) {
 
 // ── Speak to a place or a traveler (POST /speak, /agent/voice) ─────────────────────────────────────────────
 
-function Speak({ draft, node, seed, playerName, agentsHere = [], met = [], initialTarget, onTarget }) {
-  const {message, setMessage, exchange} = draft;
-  const [response, setResponse] = useState(null);
-  const [said, setSaid] = useState("");
-  const loading = response?.kind === "loading";
+function Speak({ groupChat, draft, node, seed, playerName, agentsHere = [], met = [], initialTarget, onTarget }) {
+  const [group, setGroup] = useState(false);
   // Who can be addressed here: the place itself, plus any agents whose
   // traces are in this node's history — the presences you found evidence of.
   const [target, setTarget] = useState(initialTarget || "node");
@@ -157,48 +157,21 @@ function Speak({ draft, node, seed, playerName, agentsHere = [], met = [], initi
   }, [node?.name, seed]);
 
   function chooseTarget(nextTarget) {
-    // The choice is made: the list folds away and the keyboard returns to the line.
-    setPicking(false); setFilter("");
-    box.current?.focus();
-    if (nextTarget === target) return;
+    setPicking(false);
+    setFilter("");
     setTarget(nextTarget);
-    setResponse(null); setSaid(""); exchange.current = null;
+    requestAnimationFrame(() => focusComposer(box.current));
   }
 
-  const send = useCallback(async () => {
-    const text = message.trim();
-    if (!text || loading) return;
-    const waiting = { kind: "loading", line: "…" };
-    setResponse(waiting); exchange.current = waiting;
-    // The line has left the box: what was said stays above the reply, and
-    // the box is free for the next line with the keyboard still in it.
-    setSaid(text); setMessage("");
-    const addressingAgent = target !== "node";
-    // Never rejects: a failed request resolves to an authored line.
-    const heard = await hearSpeech(url => fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(addressingAgent ? {
-        agent_name: target,
-        node_name: node.name,
-        message: text,
-        seed: seed ?? 0,
-        player_name: playerName || undefined,
-      } : {
-        node_name: node.name,
-        message: text,
-        seed: seed ?? 0,
-        player_name: playerName || undefined,
-      }),
-    }), withKey(addressingAgent ? "/agent/voice" : "/speak"), !!betaKey());
-    // A target change ends the exchange, even if the player later switches back.
-    setResponse(current => current === waiting ? heard : current);
-    // Travel can unmount Speak. Only the latest send may refill the draft,
-    // and an explicit recipient change, edit or viewer change cancels it.
-    if (exchange.current !== waiting) return;
-    exchange.current = null;
-    if (heard.kind !== "reply") setMessage(current => current || text);
-  }, [message, node, seed, playerName, loading, target, setMessage, exchange]);
+  function switchChannel(everyone) {
+    setPicking(false);
+    setFilter("");
+    setGroup(everyone);
+    requestAnimationFrame(() => {
+      const input = everyone ? document.querySelector(".group-chat input") : box.current;
+      focusComposer(input);
+    });
+  }
 
   useEffect(() => {
     if (!picking) setFilterShown(false);
@@ -211,6 +184,14 @@ function Speak({ draft, node, seed, playerName, agentsHere = [], met = [], initi
 
   return (
     <div style={s.panel}>
+      <div className="conversation-switch" role="group" aria-label="Conversation">
+        <button aria-pressed={!group} onClick={() => switchChannel(false)}
+          aria-label={`Conversation with ${target === "node" ? "this place" : target}`}>
+          {target === "node" ? "This place" : target}
+        </button>
+        <button aria-pressed={group} onClick={() => switchChannel(true)}>Travelers &amp; chat</button>
+      </div>
+      {group ? groupChat : <>
       {presences.length > 0 && (
         <div style={s.addressee}>
           <span style={s.hint}>Speaking to</span>
@@ -249,43 +230,29 @@ function Speak({ draft, node, seed, playerName, agentsHere = [], met = [], initi
           </div>
         </div>
       )}
-      <textarea
-        ref={box}
-        aria-label={target === "node" ? "Message to this place" : `Message to ${target}`}
-        style={s.textarea}
-        maxLength={1024}
-        value={message}
-        onChange={e => { exchange.current = null; setMessage(e.target.value); }}
-        onKeyDown={e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); }}
-        placeholder="Ask something, for example: describe yourself."
-      />
-      {/* Never disabled while waiting: a disabled button drops keyboard focus to the page. */}
-      <button style={s.btn} onClick={send} aria-disabled={loading}>
-        {loading ? "…" : (target === "node" ? "Speak to this place" : `Speak to ${target}`)}
-      </button>
-      {/* What was sent stays readable above its reply, outside the announced reply itself. */}
-      {response && said && <p id="speak-said" className="quiet ph-no-capture" style={{margin: 0}}>You: {said}</p>}
-      <div role="status" style={response && !loading && response.kind !== "reply" ? s.respError : s.resp}>
-        {response?.disclosure && <p className="metadata">{response.disclosure}</p>}
-        {response && <span>{response.line || "(no response)"}</span>}
-      </div>
+      <SpeechThread key={target} draft={draft} node={node.name} seed={seed} playerName={playerName} target={target} box={box} />
+      </>}
     </div>
   );
 }
 
 // ── Puzzle (GET /puzzle, POST /puzzle/attempt) ──────────────────────────────
 
-function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside = false }) {
+function Puzzle({ node, seed, depth, playerName, viewer, onSolved, answered = 0, outside = false }) {
   const nodeName = node?.name;
   const [puzzle, setPuzzle] = useState(null);
+  const [progress, setProgress] = useState(null);
   const [status, setStatus] = useState("");
   const [answer, setAnswer] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(null); // {correct,result,hint,solver}
   const [busy, setBusy] = useState(false);
   const [retryable, setRetryable] = useState(false);
-  // What the Resonant Word answered to each miss, kept while the question is open.
-  const [echoes, setEchoes] = useState([]);
+  const [word, setWord] = useState(null);
+  const echoes = word?.viewer === viewer ? word?.lines || [] : [];
+  useEffect(() => {
+    if (puzzle) setWord({viewer, lines: readEchoes(viewer, seed, nodeName, puzzle)});
+  }, [puzzle, viewer, seed, nodeName]);
 
   // Only the newest read of the question may write what is shown: an older
   // one answering late, with a result or an error, is ignored.
@@ -301,7 +268,8 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside
       if (!r.ok || data.error) { setStatus(data.error || "The question could not be reached. Try again."); setRetryable(true); return; }
       if (!data.found) { setStatus("No puzzle at this place."); return; }
       setPuzzle(data);
-      setAnswer(""); setEchoes([]);
+      setProgress(data.parent_constellation ?? data.constellation ?? null);
+      setAnswer(""); setWord(null);
       setAttempt(data.attempt ?? 0);
       setResult(data.solved ? {
         correct: true,
@@ -326,12 +294,18 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside
   // A notice that arrives while the player's own attempt is in flight is
   // owed a read when that attempt ends, unless the attempt itself was right.
   const state = useRef({});
-  state.current = { busy, solved: !!(result && result.correct) };
+  state.current = { busy, viewer, solved: !!(result && result.correct) };
   const owed = useRef(false);
+  const lastNotice = useRef(answered);
   useEffect(() => {
-    if (!answered || state.current.solved) return;
+    if (lastNotice.current === answered) return;
+    lastNotice.current = answered;
+    // A sibling's solve updates the set without rereading this question,
+    // losing the player's draft, or reviving a stale notice on a revisit.
+    if (answered.parent) setProgress(previous => previous?.node === answered.parent.node ? answered.parent : previous);
+    if (answered.node !== nodeName || state.current.solved) return;
     if (state.current.busy) owed.current = true; else find();
-  }, [answered, find]);
+  }, [answered, find, nodeName]);
 
   const submit = useCallback(async () => {
     const a = answer.trim();
@@ -351,8 +325,15 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside
       if (!r.ok || data.error) { setStatus(data.error || "The question has changed. Reopen it."); return; }
       setStatus("");
       setResult(data);
+      const latest = data.parent_constellation ?? data.constellation;
+      if (latest) setProgress(latest);
       right = !!data.correct;
-      if (!right && puzzle.mode === "resonance" && data.hint) setEchoes(heard => [...heard, { guess: a, echo: data.hint }]);
+      if (right) forgetEchoes(nodeName);
+      else if (puzzle.mode === "resonance" && data.hint && viewer === state.current.viewer) {
+        const lines = [...echoes, data.hint];
+        setWord({viewer, lines});
+        saveEchoes(viewer, seed, nodeName, puzzle, data.attempt ?? attempt + 1, lines);
+      }
       setAttempt(data.attempt ?? attempt + 1);
       // If this node was sealed, the solve IS the key: tell App to walk
       // through the now-open door off the HTTP response itself — the same
@@ -367,7 +348,7 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside
       // Someone else answered while this attempt was on its way.
       if (owed.current) { owed.current = false; if (!right) find(); }
     }
-  }, [answer, busy, result, seed, depth, node, playerName, attempt, onSolved, puzzle, find]);
+  }, [answer, busy, result, seed, depth, node, nodeName, viewer, echoes, playerName, attempt, onSolved, puzzle, find]);
 
   if (!puzzle) {
     return (
@@ -403,8 +384,8 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside
       {status && <div role="status">{status} <button onClick={find}>Reopen question</button></div>}
       {/* A board is worked by its cells; the moves made are the answer. */}
       {board && !solved && <PuzzleBoard key={`board-${node.name}-${puzzle.epoch}`} board={puzzle.board} limit={puzzle.max_moves || 400} disabled={!!done || busy} onMoves={setAnswer} />}
-      {echoes.length > 0 && !solved && <ol id="puzzle-echoes" aria-label="What the word answered" style={s.echoes}>
-        {echoes.map((heard, i) => <li key={i}>{heard.echo}</li>)}
+      {echoes.length > 0 && !solved && <ol id="puzzle-echoes" className="ph-no-capture" aria-label="What the word answered" style={s.echoes}>
+        {echoes.map((heard, i) => <li key={i}>{heard}</li>)}
       </ol>}
       {/* An answered question offers no box to type in. */}
       <input
@@ -422,9 +403,12 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside
       {!done && <div id="puzzle-attempts" style={s.attempts}>{remaining} of {puzzle.max_attempts} attempt{puzzle.max_attempts !== 1 ? "s" : ""} left.</div>}
       {!done && <button style={s.btn} onClick={submit} disabled={busy || (board && !answer)}>{board ? "Submit these moves" : "Submit"}</button>}
       {result && result.correct && (
-        <div style={s.correct}>
-          {result.persisted ? "Already resolved" : "Correct"}
+        <div style={s.correct} role="status">
+          {result.persisted || result.already_solved ? "Already resolved" : "Correct"}
           {result.solver ? ` — solved by ${result.solver}` : ""}.
+          {result.contributors?.some(name => name !== result.solver) && <div style={s.hint}>
+            Also worked on this question: {result.contributors.filter(name => name !== result.solver).join(", ")}
+          </div>}
           <div style={s.reward}>
             {result.changed && Object.keys(result.changed).length
               ? changeLine(result.changed)
@@ -441,6 +425,8 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside
           {result.hint && !resonant ? <div style={s.pHint}>Hint: {result.hint}</div> : null}
         </div>
       )}
+      <Constellation progress={progress} here={nodeName} justCompleted={result?.parent_constellation?.just_completed} />
+      {solved && betaKey() && <a className="control" href={`/journal?seed=${seed}&node=${encodeURIComponent(nodeName)}#contributions`}>My contributions in Journal</a>}
     </div>
   );
 }
@@ -459,10 +445,7 @@ const s = {
   targetItem: { fontSize:".875rem", textAlign:"left" },
   targetActive: { fontSize:".875rem", textAlign:"left", color:"var(--accent)", borderColor:"var(--accent)", fontWeight:650 },
   persona: { color:"var(--muted)", fontWeight:400 },
-  textarea: { width:"100%" },
   btn: { width:"100%" },
-  resp: { color:"var(--text)", whiteSpace:"pre-wrap", lineHeight:1.6 },
-  respError: { color:"var(--attention)", whiteSpace:"pre-wrap" },
   pKind: { fontSize:".875rem", color:"var(--muted)" },
   pDiff: { marginLeft:8, color:"var(--accent)" },
   pDiffWords: { marginLeft:4 },

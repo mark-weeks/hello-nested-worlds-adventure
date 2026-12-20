@@ -81,9 +81,8 @@ class TestDeclinedIntentionGivesAReason:
         with pytest.raises(proposal.Unsupported) as declined:
             proposal.propose("build a small bakery", {"level": "Region"})
         line = str(declined.value)
-        assert proposal.REASONS[reason] in line
-        assert line.startswith("That intention reaches beyond what this place can enact: ")
-        assert line.endswith(". Revise it or choose an action.")
+        assert line.startswith(proposal.REASONS[reason])
+        assert line.endswith("Revise your words or choose a listed action.")
 
     @pytest.mark.parametrize("answer", [
         {"status": "unsupported", "ambiguity": "none", "steps": []},
@@ -95,7 +94,7 @@ class TestDeclinedIntentionGivesAReason:
         self._answer(monkeypatch, json.dumps(answer))
         with pytest.raises(proposal.Unsupported) as declined:
             proposal.propose("something", {"level": "Region"})
-        assert str(declined.value) == "That intention reaches beyond what this place can enact. Revise it or choose an action."
+        assert str(declined.value) == "That request does not match any action here. Revise your words or choose a listed action."
 
     def test_the_schema_asks_for_the_category_and_a_ready_plan_still_passes(self, monkeypatch):
         allowed = next(iter(proposal.vocabulary("Object")))

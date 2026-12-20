@@ -865,11 +865,19 @@ class TestStaticAssetGate:
         # A fresh visitor can load the shell before presenting a credential.
         # /map, the retired explorer's address, opens the same shell.
         static = Path(__file__).resolve().parents[1] / "static"
-        for route, shell in (("/", "app/index.html"), ("/app", "app/index.html"), ("/map", "app/index.html")):
+        for route, shell in (("/", "app/index.html"), ("/app", "app/index.html"), ("/map", "app/index.html"),
+                             ("/identity", "identity.html"), ("/journal", "journal.html"), ("/privacy", "privacy.html")):
             with urllib.request.urlopen(base + route) as response:
                 assert response.status == 200 and response.geturl() == base + route
                 assert response.headers.get_content_type() == "text/html"
                 assert response.read() == (static / shell).read_bytes(), route
+        for asset in ("account-page.js", "identity.js", "journal.js", "contributions.js", "privacy.js", "account.css"):
+            with urllib.request.urlopen(f"{base}/{asset}") as response:
+                expected = "text/css" if asset.endswith(".css") else "application/javascript"
+                assert response.headers.get_content_type() == expected
+                assert response.read() == (static / asset).read_bytes()
+        for route in ("/profile", "/journal/data"):
+            assert _get_status(base + route) == 403
         # But the data endpoint the SPA fetches is still gated.
         assert _get_status(f"{base}/world?seed=1&depth=3") == 403
         # ...and works once the key is forwarded (as the fixed SPA does).

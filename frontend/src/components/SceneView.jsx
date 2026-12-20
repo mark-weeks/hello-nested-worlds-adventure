@@ -64,10 +64,14 @@ function SceneArt({node, seed, visible, transients}) {
   liveTransients.current = transients;
   const [image, setImage] = useState(null);
   const [unavailable, setUnavailable] = useState(false);
-  // One generated plate per visit: a paid image is fetched when the place or
-  // its curated plate changes, never on every material revision. The shared
-  // renderer below reinterprets live senses on top of the stable plate.
+  // Keep the generated background through ripples and changes of light.
+  // If the subject itself changes (e.g. a broken mirror is mended), draw
+  // from the new conditions locally. Never buy another picture on a wave.
   const plated = !!node.senses?.plate;
+  const p = node.properties ?? {};
+  const subject = JSON.stringify([seed, node.name, p.shape, p.biome, p.terrain,
+    p.material, p.condition, p.surface, !!p.fractured, p.geometry]);
+  const changed = !plated && image && image.subject !== subject;
   useEffect(() => {
     const abort = new AbortController(); let current = true;
     setImage(null);
@@ -75,7 +79,9 @@ function SceneArt({node, seed, visible, transients}) {
       method: 'POST', headers: {'Content-Type': 'application/json'}, signal: abort.signal,
       body: JSON.stringify({node_name: node.name, seed: seed ?? 0}),
     }).then(r => r.ok ? r.json() : null).then(data => {
-      if (current && typeof data?.url === 'string' && data.url) setImage(data.url);
+      // Capture the subject at request time, even if the response arrives
+      // after the material change.
+      if (current && typeof data?.url === 'string' && data.url) setImage({url: data.url, subject});
     }).catch(() => {});
     return () => { current = false; abort.abort(); };
   }, [seed, node.name, plated]);
@@ -89,11 +95,11 @@ function SceneArt({node, seed, visible, transients}) {
     }
     setUnavailable(false);
     return startSensory(canvas.current, node, {
-      imageUrl: plated ? null : image, seed,
+      imageUrl: plated || changed ? null : image?.url, seed,
       transients: () => liveTransients.current,
-      onArtSource: text => { credit.textContent = text; },
+      onArtSource: text => { credit.textContent = changed ? `The place has changed. ${text}` : text; },
     });
-  }, [node, seed, plated, image, visible]);
+  }, [node, seed, plated, image, visible, changed]);
   return visible && <figure className="scene-figure">
     <div className="scene-art">
       <canvas ref={canvas} className="living-canvas" role="img" aria-labelledby="node-name" aria-describedby="node-description scene-art-source" />

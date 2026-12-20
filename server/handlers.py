@@ -687,7 +687,8 @@ class Handler(BaseHTTPRequestHandler):
                         "/score.js", "/sensory.js", "/interventions.js", "/interface.js", "/navigation.js", "/interface.css",
                         "/guide", "/register", "/register.js", "/favicon.ico",
                         "/participation.js", "/participation.css", "/reporting.js", "/reporting.css",
-                        "/journal", "/journal.js", "/ideas", "/ideas.js"):
+                        "/journal", "/journal.js", "/identity", "/identity.js", "/privacy", "/privacy.js",
+                        "/account-page.js", "/account.css", "/contributions.js", "/ideas", "/ideas.js"):
             return True
         if stripped == "/app" or path.startswith("/app/") or path.startswith("/media/"):
             return True
@@ -980,7 +981,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_error("no such scene", 404)
             self._send_file(media_file, mimetypes.guess_type(media_file.name)[0] or "application/octet-stream",
                             immutable=True)
-        elif path in ("/interface.css", "/participation.css", "/reporting.css"):
+        elif path in ("/interface.css", "/participation.css", "/reporting.css", "/account.css"):
             self._send_file(_STATIC_DIR / path.lstrip("/"), "text/css; charset=utf-8")
         elif path in ("/score.js", "/sensory.js", "/interventions.js", "/interface.js", "/navigation.js", "/participation.js", "/reporting.js"):
             self._send_file(_STATIC_DIR / path.lstrip("/"), "application/javascript; charset=utf-8")
@@ -988,10 +989,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send_file(_STATIC_DIR / "ideas.html")
         elif path == "/ideas.js":
             self._send_file(_STATIC_DIR / "ideas.js", content_type="application/javascript; charset=utf-8")
-        elif path == "/journal":
-            self._send_file(_STATIC_DIR / "journal.html")
-        elif path == "/journal.js":
-            self._send_file(_STATIC_DIR / "journal.js", content_type="application/javascript; charset=utf-8")
+        elif path in ("/journal", "/identity", "/privacy"):
+            self._send_file(_STATIC_DIR / (path[1:] + ".html"))
+        elif path in ("/journal.js", "/identity.js", "/privacy.js", "/account-page.js", "/contributions.js"):
+            self._send_file(_STATIC_DIR / path[1:], content_type="application/javascript; charset=utf-8")
         elif path in ("", "/", "/map"):
             # /map was the original explorer's address. Old links and
             # bookmarks open the World map, which now holds its whole-world view.

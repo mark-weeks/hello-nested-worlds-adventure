@@ -51,11 +51,20 @@ function propertyReading(k, v) {
   return [label, unit && typeof v === "number" ? `${plain(v)} ${unit}` : plain(v)];
 }
 
-// What an answer changed, in the same labels and values as Conditions
-// (round 5: "Reward: stabilized → true · danger level → 6").
+// A solve can settle a disturbance, stabilize the place and lower danger
+// together. Tell only the changes the world actually recorded.
 export function changeLine(changed) {
-  const rows = Object.entries(changed || {}).map(([k, v]) => propertyReading(k, v));
-  return rows.length ? `Your answer changed this place: ${rows.map(([label, value]) => `${label} is now ${value}`).join(" · ")}.` : "";
+  const { disturbed, stabilized, danger_level: danger, ...other } = changed || {};
+  const lines = [];
+  if (disturbed === false) lines.push("You settled the disturbance here.");
+  if (stabilized === true) lines.push("This place is now stable.");
+  if (typeof danger === "number") lines.push(`The danger level fell to ${danger}.`);
+  // Keep unexpected future fields readable with the same units as Conditions.
+  for (const [k, v] of Object.entries(other)) {
+    const [label, value] = propertyReading(k, v);
+    lines.push(`The ${label} is now ${value}.`);
+  }
+  return lines.join(" ");
 }
 
 // Replay History is the one place to read the full state at the chosen step.

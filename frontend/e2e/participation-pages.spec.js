@@ -83,19 +83,23 @@ async function agree(page) {
   await button.click();
 }
 
-for (const route of ['/journal', '/ideas']) test(`${route}: direct entry reads no page data until the current notice is acknowledged`, async ({ page }) => {
+for (const [route,api,view] of [
+  ['/journal','/journal/data','#journal'],
+  ['/identity','/profile','#identity'],
+  ['/ideas','/ideas/search','#board'],
+]) test(`${route}: direct entry reads no page data until the current notice is acknowledged`, async ({ page }) => {
   const server = await servePages();
   try {
     await holdKey(page);
     let apiReads = 0;
     page.on('request', request => {
-      if (new URL(request.url()).pathname === (route === '/journal' ? '/journal/data' : '/ideas/search')) apiReads += 1;
+      if (new URL(request.url()).pathname === api) apiReads += 1;
     });
     await page.goto(server.url + route);
     await expect(page.getByRole('heading', { name: 'Temporary test world', exact: true })).toBeVisible();
     expect(apiReads).toBe(0);
     await agree(page);
-    await expect(page.locator(route === '/journal' ? '#journal' : '#board')).toBeVisible();
+    await expect(page.locator(view)).toBeVisible();
     expect(apiReads).toBeGreaterThan(0);
   } finally { await server.close(); }
 });
@@ -124,6 +128,60 @@ test('journal: a changed notice leaves a refused note draft in place and never s
     await page.getByRole('button', { name: 'Save private note', exact: true }).click();
     await expect(page.locator('#status')).toHaveText('Private note saved.');
     expect(writes).toBe(2);
+  } finally { await server.close(); }
+});
+
+test('a changed notice or invitation never automatically publishes a profile draft', async ({ page }) => {
+  const server = await servePages();
+  try {
+    await holdKey(page);
+    await page.goto(server.url + '/identity');
+    await agree(page);
+    const bio = page.getByLabel('Bio', { exact: true });
+    const publish = page.getByRole('button', { name: 'Save profile', exact: true });
+    await bio.fill('Keeping watch at dusk.');
+    await page.getByLabel('Publish this profile to invited players').check();
+    let writes = 0;
+    page.on('request', request => { if (new URL(request.url()).pathname === '/profile/save') writes += 1; });
+    await server.command('revise');
+    await publish.click();
+    await agree(page);
+    await expect(page.locator('#status')).toContainText('Your previous change was not saved');
+    await expect(bio).toHaveValue('Keeping watch at dusk.');
+    const profile = await (await page.request.get(server.url + '/profile', { headers: { 'X-Beta-Key': KEY } })).json();
+    expect(profile.profile.published).toBe(false);
+    expect(writes).toBe(1);
+    await page.evaluate(() => localStorage.removeItem('nw_beta_key'));
+    await publish.click();
+    await expect(page.locator('#status')).toContainText('different invitation');
+    expect(writes).toBe(1);
+  } finally { await server.close(); }
+});
+
+test('an invitation changing during a profile read keeps the previous profile hidden', async ({ page }) => {
+  const server = await servePages(false);
+  try {
+    await holdKey(page);
+    await page.route('**/profile', async route => {
+      const response = await route.fetch();
+      await page.evaluate(() => localStorage.removeItem('nw_beta_key'));
+      await route.fulfill({ response });
+    });
+    await page.goto(server.url + '/identity');
+    await expect(page.locator('#status')).toContainText('different invitation');
+    await expect(page.locator('#profile-name')).toBeEmpty();
+    await expect(page.locator('#profile-form')).toBeHidden();
+  } finally { await server.close(); }
+});
+
+test('the recording page can recover a failed public policy read and shows a disabled collection accurately', async ({ page }) => {
+  const server = await servePages(false);
+  try {
+    await page.route('**/community', route => route.abort(), {times: 1});
+    await page.goto(server.url + '/privacy');
+    await page.getByRole('button', {name:'Load recording terms again'}).click();
+    await expect(page.locator('#chat-recording-terms')).toHaveText('Live traveler chat collection is unavailable in this world.');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   } finally { await server.close(); }
 });
 

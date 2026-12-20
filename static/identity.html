@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Identity · Enfolded</title>
+  <link rel="stylesheet" href="/account.css">
+  <link rel="stylesheet" href="/participation.css">
+</head>
+<body>
+  <nav aria-label="World navigation">
+    <a href="/app">Back to world</a><a href="/journal">Journal</a>
+    <a href="/privacy">Privacy &amp; recording</a><a href="/guide">Guide</a>
+  </nav>
+  <h1>Your public identity</h1>
+  <p id="status" role="status" aria-live="polite">Opening profile…</p>
+  <button id="retry" type="button" hidden>Load this page again</button>
+  <main>
+    <section id="identity" hidden>
+      <h2>Name on your invitation</h2>
+      <strong id="profile-name"></strong>
+      <p class="muted">Your traveler name comes from your invitation and cannot be edited here.</p>
+      <p>Publishing shares your bio, goals and avatar with invited players. Your journal notes, home bookmark and live location stay off your profile.</p>
+      <form id="profile-form">
+        <label for="bio">Bio</label><textarea id="bio" maxlength="500"></textarea>
+        <label for="goals">Goals you choose to share</label><textarea id="goals" maxlength="500"></textarea>
+        <label for="avatar">Avatar</label>
+        <select id="avatar">
+          <option value="lantern">Lantern</option><option value="leaf">Leaf</option>
+          <option value="star">Star</option><option value="river">River</option>
+        </select>
+        <label class="row"><input type="checkbox" id="published"> Publish this profile to invited players</label>
+        <button type="submit">Save profile</button>
+      </form>
+      <p id="profile-link"></p>
+    </section>
+    <section id="visitor" hidden></section>
+  </main>
+  <script src="/participation.js"></script>
+  <script type="module" src="/identity.js"></script>
+</body>
+</html>

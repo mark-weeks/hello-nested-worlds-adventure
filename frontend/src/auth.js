@@ -23,6 +23,7 @@ try {
       && urlKey !== localStorage.getItem(KEY_STORE)) {
     sessionStorage.removeItem("nw_threshold");
     sessionStorage.removeItem("nw_chat_lines");
+    sessionStorage.removeItem("nw_puzzle_echoes");
     sessionStorage.removeItem("nw_drafts");
   }
 } catch { /* storage unavailable: nothing was remembered */ }

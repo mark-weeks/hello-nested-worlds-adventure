@@ -149,7 +149,7 @@ def test_http_actions_are_scale_native_and_never_delegate(http, accounts):
     assert http('/node?node_name='+quote(name))[1]['node']['properties']['surface'] == 'engraved'
     # Without a model the intention path answers in fiction, never as a conflict.
     status, quiet, _ = http('/interventions/commit', body={'node':name,'intention':'do not engrave','version':3,'request_id':'negative-001'})
-    assert status == 200 and quiet['ai'] is False and quiet['steps'] == [] and 'clearer shape' in quiet['response']
+    assert status == 200 and quiet['ai'] is False and quiet['steps'] == [] and 'action names' in quiet['response']
 
 
 def test_choices_teach_attempts_without_forecasting(http):
@@ -216,7 +216,7 @@ def test_intention_failures_stay_in_fiction(http, monkeypatch):
     assert status == 200 and not data['accepted'] and data['response'] == intervention_api._UNSETTLED
     assert 'upstream' not in json.dumps(data)
     def decline(*args, **kwargs):
-        raise proposal.Unsupported('That intention reaches beyond what this place can enact.')
+        raise proposal.Unsupported(proposal.declined('other'))
     monkeypatch.setattr(proposal, 'propose', decline)
     status, data, _ = submit()
     assert status == 200 and data['ai'] and data['declined'] and not data['accepted']

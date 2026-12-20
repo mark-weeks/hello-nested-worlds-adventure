@@ -49,7 +49,7 @@
   }
 
   // The line beside the chat box says that chat is recorded and who reads it.
-  // The server's full recording terms sit one disclosure below it, so they
+  // The server's full recording terms are linked from here to Account and
   // are at hand in every world, with or without a participation notice.
   // A world that does not collect chat says so in the server's own sentence.
   const CHAT_RECORDED = 'Chat is recorded and operators can read it.';
@@ -57,7 +57,7 @@
   function chatNoticeLine(metadata) {
     return collectsChat(metadata) ? CHAT_RECORDED : metadata?.chat?.notice || CHAT_UNAVAILABLE;
   }
-  // The full terms to disclose under the line, or '' when the line is all there is.
+  // The full terms to show on the privacy page, or '' when the line is all there is.
   function chatTerms(metadata) {
     if (!collectsChat(metadata)) return '';
     // Where to ask is said once, with the terms that promise deletion on request.

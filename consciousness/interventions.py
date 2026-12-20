@@ -58,18 +58,17 @@ QUESTIONS = {
 # Why a declined intention was declined, in authored words. The model picks a
 # category and writes none of the sentence. An answer without a known category
 # keeps the plain line.
-_DECLINED = 'That intention reaches beyond what this place can enact'
 REASONS = {
-    'creation': 'nothing new can be made or brought here; an attempt changes what this place already is',
-    'elsewhere': 'an attempt acts only on the place you stand in',
-    'another': 'no one can be made to act or to agree; every traveler chooses their own acts',
-    'other': 'none of the actions this place offers does that',
+    'creation': 'You can change what is here, but you cannot create or bring in new things.',
+    'elsewhere': 'You can act only where you stand. Travel to the other place first.',
+    'another': 'Every traveler chooses their own actions. You can only choose yours.',
+    'other': 'That request does not match any action here.',
 }
 
 
 def declined(reason=None):
     why = REASONS.get(reason) if isinstance(reason, str) else None
-    return f"{_DECLINED}{': ' + why if why else ''}. Revise it or choose an action."
+    return (why or REASONS['other']) + ' Revise your words or choose a listed action.'
 
 
 def propose(intention, context, *, user_key=None, voice_budget=False):

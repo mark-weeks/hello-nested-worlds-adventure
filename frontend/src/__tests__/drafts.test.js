@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { forgetDrafts, keepDraft, savedDraft } from "../drafts.js";
+import { forgetDrafts, keepDraft, keepSpeechDrafts, savedDraft, savedSpeechDrafts } from "../drafts.js";
 
 function storage(broken = false) {
   const data = new Map();
@@ -58,4 +58,23 @@ describe("unsent text kept for the tab", () => {
     forgetDrafts(tab);
     expect(tab.data.size).toBe(0);
   });
+});
+
+it("separates named drafts, upgrades a place draft and preserves chat without leaking to another invitation", () => {
+  const tab = storage();
+  keepDraft(tab, "speak", "Where am I?", "a");
+  keepDraft(tab, "chat", "Hello all", "a");
+  const drafts = savedSpeechDrafts(tab, "a");
+  expect(drafts.get("node")).toBe("Where am I?");
+  drafts.set("Tessera", "Hello Tessera");
+  drafts.set("Halden", "What news?");
+  keepSpeechDrafts(tab, drafts, "a", "a");
+  expect(savedSpeechDrafts(tab, "a")).toEqual(drafts);
+  expect(savedSpeechDrafts(tab, "b").size).toBe(0);
+  expect(savedDraft(tab, "chat", "a")).toBe("Hello all");
+  keepSpeechDrafts(tab, new Map(), "a", "b");
+  expect(savedSpeechDrafts(tab, "a")).toEqual(drafts);
+  keepDraft(tab, "chat", "", "a");
+  keepSpeechDrafts(tab, new Map(), "a", "a");
+  expect(tab.data.size).toBe(0);
 });

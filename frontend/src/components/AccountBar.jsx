@@ -88,7 +88,7 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
   };
 
   // Only the avatar is sent, so a bio, goals or visibility saved on the
-  // Journal page meanwhile stays as it is.
+  // Identity page meanwhile stays as it is.
   const choose = async (avatar) => {
     if (busy || !profile || avatar === profile.avatar) return;
     if (!sameInvitation()) { setStatus(SWITCHED); return; }
@@ -143,8 +143,9 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
         aria-disabled={reading === "loading"} onClick={() => { if (reading === "failed") { setRetried(true); load(); } }}>
         {reading === "loading" ? "Loading your avatar…" : "Your avatar could not be loaded. Try again"}</button>}
       <p className="quiet account-status" role="status">{reading === "switched" ? SWITCHED : status}</p>
-      <a role="menuitem" href={`${journal}#identity`}>Identity <small>Name and public profile</small></a>
+      <a role="menuitem" href="/identity">Identity <small>Name and public profile</small></a>
       <a role="menuitem" href={journal}>Journal</a>
+      <a role="menuitem" href="/privacy">Privacy &amp; recording</a>
       <a role="menuitem" href="/guide">Player's Guide ↗</a>
       <a role="menuitem" href="/ideas">Ideas</a>
     </div>}

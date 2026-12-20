@@ -1,0 +1,19 @@
+.conversation-switch { display:flex; align-items:stretch; gap:8px; }
+.conversation-switch button { flex:1; min-width:0; font-size:.875rem; overflow-wrap:anywhere; }
+.conversation-switch button[aria-pressed=true] {
+  color:var(--accent); font-weight:650; border-color:var(--accent); box-shadow:inset 0 -2px var(--accent);
+}
+.speech-thread, #chat-log { max-height:min(18rem,36vh); overflow:auto; overflow-wrap:anywhere; }
+.speech-thread:empty { display:none; }
+.speech-turn { white-space:pre-wrap; line-height:1.55; }
+.speech-turn + .speech-turn { border-top:1px solid var(--line); padding-top:12px; margin-top:12px; }
+.speech-turn p { margin:0 0 4px; }
+.speech-error { color:var(--attention); }
+#speech-audience, .group-chat p { margin:0; }
+.group-chat { display:flex; flex-direction:column; gap:12px; }
+.group-chat .chat-log p + p { margin-top:8px; }
+.group-chat .roster { overflow:auto; max-height:16rem; padding:4px; }
+.group-chat .roster .traveler { flex-wrap:wrap; gap:4px; }
+.group-chat .roster .traveler > span { min-width:0; }
+.group-chat .chat-row { flex-wrap:wrap; }
+.group-chat .chat-row input { flex:1 1 8rem; }

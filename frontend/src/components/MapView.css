@@ -7,6 +7,11 @@
   color: var(--text);
 }
 .map-viewport {
+  /* Center the whole tree when it fits. Extra scrollable margins used to
+     leave the top cards behind the toolbar after a column change. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: safe center;
   overflow: auto;
   flex: 1;
   container-type: size;
@@ -20,7 +25,6 @@
   grid-template-rows: repeat(var(--map-rows), minmax(5.5rem, 1fr));
   width: min(100%, calc(var(--map-columns) * 15rem));
   margin-inline: auto;
-  margin-block: 30cqh;
 }
 .map-links {
   position: absolute;
@@ -52,6 +56,10 @@
   text-align: left;
 }
 /* Keep every level reachable in narrow or enlarged views. */
+.map-stacked {
+  scroll-snap-type: y proximity;
+  scroll-padding-block-start: .375rem;
+}
 .map-stacked .map-board {
   display: flex;
   flex-direction: column;
@@ -60,6 +68,7 @@
 }
 .map-stacked .map-links { display: none; }
 .map-stacked .map-place {
+  scroll-snap-align: start;
   top: auto;
   align-self: stretch;
   margin-inline-start: calc(var(--map-depth) * min(1.5rem, 25cqw / var(--map-columns)));

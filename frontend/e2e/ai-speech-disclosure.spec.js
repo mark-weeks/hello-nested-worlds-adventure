@@ -46,7 +46,7 @@ for (const entry of ['/']) {
         await target.click();
       };
       await address(targetAgent);
-      await expect(response).toBeEmpty();
+      await expect(response).toHaveCount(0);
       const speakToAgent = panel.getByRole('button', {name: 'Speak to Tessera'});
       await message.fill('What brought you here?');
       await speakToAgent.click();
@@ -63,9 +63,9 @@ for (const entry of ['/']) {
       await expect(response).toHaveText('…');
       await expect(disclosure).toBeHidden();
       await address(panel.getByRole('button', {name: 'This place', exact: true}));
-      await expect(response).toBeEmpty();
+      await expect(response).toHaveCount(0);
       await address(targetAgent);
-      await expect(response).toBeEmpty();
+      await expect(response).toHaveText('…');
       await message.fill('Are you human?');
       const [identityReply] = await Promise.all([
         page.waitForResponse(reply => agentEndpoint(new URL(reply.url()))),

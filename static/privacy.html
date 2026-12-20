@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Privacy &amp; recording · Enfolded</title>
+  <link rel="stylesheet" href="/account.css">
+  <link rel="stylesheet" href="/participation.css">
+</head>
+<body>
+  <nav aria-label="World navigation">
+    <a href="/app">Back to world</a><a href="/identity">Identity</a>
+    <a href="/journal">Journal</a><a href="/guide">Guide</a>
+  </nav>
+  <main>
+    <h1>Privacy &amp; recording</h1>
+    <section id="chat">
+      <h2>Traveler chat</h2>
+      <p id="chat-recording-terms" role="status">Loading recording terms…</p>
+      <button id="retry" type="button" hidden>Load recording terms again</button>
+    </section>
+    <section>
+      <h2>Speak and shared history</h2>
+      <p>What you say to places and AI travelers becomes part of shared world history, along with your actions and puzzle solves.</p>
+    </section>
+    <section>
+      <h2>Identity and Journal</h2>
+      <p>Publishing your profile shares your bio, goals and avatar with invited players. Your journal notes and home bookmark stay private.</p>
+    </section>
+    <section id="reports" hidden>
+      <h2>Reports and backups</h2>
+      <p id="report-terms"></p>
+      <p id="backups"></p>
+    </section>
+    <details id="notice">
+      <summary>Full participation notice</summary>
+      <div data-participation-notice hidden></div>
+    </details>
+  </main>
+  <script src="/participation.js"></script>
+  <script src="/reporting.js"></script>
+  <script src="/privacy.js"></script>
+</body>
+</html>
