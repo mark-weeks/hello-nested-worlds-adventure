@@ -13,11 +13,11 @@ export default function SpeechThread({viewer, draft, node, seed, playerName, tar
   const transcript = useRef(null);
   // Count a send still in flight as local, including when the player
   // returns before it lands. Older answers must come from the new read.
-  const [previous] = useState(() => new Map(draft.turns.map(t => [t.key, !!t.reply])));
-  const sent = draft.turns.filter(t => t.thread === thread && !previous.get(t.key));
+  const [answered] = useState(() => new Set(draft.turns.filter(t => t.reply).map(t => t.key)));
+  const sent = draft.turns.filter(t => t.thread === thread && !answered.has(t.key));
   const rows = joinedTurns(history, sent);
   const latest = rows.at(-1);
-  const loading = latest && !latest.reply && !previous.has(latest.key);
+  const loading = latest?.reply === null;
   const active = draft.invite === inviteMark();
 
   useEffect(() => {

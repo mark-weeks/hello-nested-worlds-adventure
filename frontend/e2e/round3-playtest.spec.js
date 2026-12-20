@@ -61,7 +61,7 @@ test('the words a place shows are explained where they are shown, and in the gui
     // Folded until asked for.
     await expect(terms.locator('dl')).toBeHidden();
     await terms.getByText('What these words mean', {exact: true}).click();
-    await expect(terms.locator('dt')).toHaveText(['Causal pressure', 'stabilized', 'disturbed', 'condition', 'danger level', '◈ and ✦']);
+    await expect(terms.locator('dt')).toHaveText(['Causal pressure', 'kindling', 'retained trace', 'stabilized', 'disturbed', 'condition', 'danger level', '◈ and ✦']);
     const shown = await terms.locator('dd').allTextContents();
     await page.goto(server.url + '/guide');
     const guide = page.locator('#terms + p + ul');

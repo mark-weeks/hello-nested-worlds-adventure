@@ -53,10 +53,10 @@ for (const entry of ['/']) {
       await expect(response.getByText(agentLine, {exact: true})).toBeVisible();
       await expect(disclosure).toBeVisible();
 
-      // The earlier agent reply is still in transit when the player changes
-      // addressees and starts a new exchange with the same agent.
+      // A pending reply still belongs to this agent after changing addressees.
+      // The next question can be drafted while waiting.
       await message.fill(delayedQuestion);
-      const [pending] = await Promise.all([
+      await Promise.all([
         page.waitForRequest(request => agentEndpoint(new URL(request.url()))),
         speakToAgent.click(),
       ]);
@@ -67,6 +67,11 @@ for (const entry of ['/']) {
       await address(targetAgent);
       await expect(response).toHaveText('…');
       await message.fill('Are you human?');
+      await expect(panel.getByRole('button', {name: '…', exact: true})).toBeDisabled();
+      releaseEarlierReply();
+      await expect(response.getByText(agentLine, {exact: true})).toBeVisible();
+      await expect(disclosure).toBeVisible();
+      await expect(message).toHaveValue('Are you human?');
       const [identityReply] = await Promise.all([
         page.waitForResponse(reply => agentEndpoint(new URL(reply.url()))),
         speakToAgent.click(),
@@ -76,12 +81,8 @@ for (const entry of ['/']) {
       await expect(response).toHaveText(identity.response);
       await expect(disclosure).toBeHidden();
 
-      releaseEarlierReply();
-      const obsolete = await pending.response();
-      if (obsolete) await obsolete.finished();
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      await expect(response).toHaveText(identity.response);
-      await expect(disclosure).toBeHidden();
+      // The earlier generated answer keeps its label, separate from this authored one.
+      await expect(panel.locator('.speech-turn').filter({hasText: delayedQuestion})).toContainText('AI-generated reply');
 
       await panel.getByRole('button', {name: 'Act', exact: true}).click();
       await disclose(page, 'Describe an intention');

@@ -49,7 +49,8 @@ export function useSpeech() {
     edit(target, "");
     restore.current.set(target, key);
     const sent = {key, thread, text, reply: null};
-    setTurns(lines => [...lines, sent].slice(-20));
+    // A busy recipient stays busy even if other conversations fill the log.
+    setTurns(lines => [...lines, sent].filter((line, i, all) => !line.reply || i >= all.length - 20));
     const agent = target !== "node";
     const heard = await globalThis.EnfoldedClient.hearSpeech(url => fetch(url, {
       method: "POST",

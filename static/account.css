@@ -47,7 +47,6 @@ label.row { flex-wrap: nowrap; min-height: 44px; cursor: pointer; }
 #identity, #visitor { max-width: 40rem; }
 #profile-name { color: var(--text); font-size: 1.25rem; }
 #published { flex-shrink: 0; width: 20px; height: 20px; }
-#notice:has([data-participation-notice][hidden]) { display: none; }
 #contributions .totals { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
 #contributions strong { font: 1.5rem Georgia, serif; color: var(--accent); }
 #contributions details { border-top: 0; padding: 0; }

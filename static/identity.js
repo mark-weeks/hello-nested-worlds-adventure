@@ -23,7 +23,9 @@ async function editIdentity() {
   status('');
   $('profile-form').onsubmit = async event => {
     event.preventDefault();
-    const button = event.submitter;
+    // An implicit submit or requestSubmit() can have no submitter.
+    const button = event.currentTarget.querySelector('button[type="submit"]');
+    if (button.disabled) return;
     button.disabled = true;
     try {
       const saved = await api('/profile/save', {

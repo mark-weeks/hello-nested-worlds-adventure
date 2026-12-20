@@ -19,6 +19,10 @@ export default function Constellation({ progress, justCompleted = false, here })
           </span>}
           <span>{solved} of {total} {name} solved now</span>
         </div>
+        {!complete && solved === total && <div>
+          All current questions are solved. No first lighting was recorded.
+          Solving a renewed question can light this set.
+        </div>}
         {complete && <div>
           First lit{completed_by && <> by <bdi>{completed_by}</bdi></>}
           {when && Number.isFinite(when.getTime()) && <> on <time dateTime={when.toISOString()}>{when.toLocaleDateString(undefined, {dateStyle: "medium"})}</time></>}.

@@ -97,7 +97,9 @@ export function uniqueTravelers(players) {
 // plain sentence. The Player's Guide carries the same sentences
 // (static/guide.html, "Words on the screen"); a test keeps the two in step.
 export const TERMS = [
-  ["Causal pressure", "How much the consequences of acts here and nearby have pressed on this place. A passage marked \u2248 pressure stands at 0.3 or more."],
+  ["Causal pressure", "How strongly actions here and nearby have affected this place, from 0 to 1. A reading of 0 is hidden. A passage marked \u2248 pressure stands at 0.3 or more."],
+  ["kindling", "A mark left by the Kindle action in a galaxy."],
+  ["retained trace", "A memory of an earlier interaction at this place."],
   ["stabilized", "An answered question, here or nearby, settled this place."],
   ["disturbed", "A consequence roughened this place. Fresh unrest also ends stabilized, and an answered question ends disturbed."],
   ["condition", "The state of its matter: pristine, worn, damaged, then corrupted. Strong consequences wear it down."],

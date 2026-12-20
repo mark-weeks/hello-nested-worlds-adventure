@@ -5,6 +5,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+// A stored UTC time can fall on the previous local day.
+test.use({ timezoneId: "America/Los_Angeles" });
+
 // The production bundle does not replay effects. Exercise the actual component
 // in React development StrictMode rather than approximating it with DOM calls.
 let dev, cache, url;
@@ -50,7 +53,7 @@ for (const closeWith of ['button', 'Escape']) {
 
 test("Chronicle folds arrivals across pages only within one era and retains every record", async ({ page }) => {
   const arrival = (id, era, receiver, source = 5) => ({
-    id, era, at: "2026-12-10 02:34:00",
+    id, era, at: "2026-12-10 02:34:56.123456",
     narration: { phase: "arrival", receiver, source_event_id: source,
       text: `A ripple from Fen reached ${receiver}. Source action #${source}.` },
   });
@@ -72,7 +75,9 @@ test("Chronicle folds arrivals across pages only within one era and retains ever
   await expect(dialog.locator("summary")).toHaveCount(3);
   await expect(current.locator("summary")).toContainText("It has reached 1 other place too.");
   await expect(current.locator("p")).toHaveCount(3);
-  await expect(current.locator("p").nth(1)).toHaveText("2026-12-10 02:34:00 UTC · Event #9 · A ripple from Fen reached Cove. Source action #5.");
+  await expect(current.locator("summary time")).toHaveText("12-09 18:34");
+  await expect(current.locator("p").nth(1)).toHaveText("12-09 18:34 · Event #9 · A ripple from Fen reached Cove. Source action #5.");
+  await expect(current.locator("p time").nth(1)).toHaveAttribute("datetime", "2026-12-10T02:34:56.123456Z");
   await expect(current.locator("p").nth(1)).toBeVisible();
   await expect(dialog.locator("summary").last()).toContainText("Hill.");
 });

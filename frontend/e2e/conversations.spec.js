@@ -131,3 +131,59 @@ test('a slow history read cannot duplicate a new answer, and unavailable history
     await expect(transcript).toContainText('Hello.');
   } finally { release(); await server.close(); }
 });
+
+test('a pending Speak blocks both send controls after a chat or recipient round trip, only in its own thread', async ({page}) => {
+  const server = await serveUX();
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const requests = [];
+  try {
+    await page.route(url => url.pathname === '/history' && url.searchParams.get('node_name') === orchard,
+      route => route.fulfill({json: {mutations: [{data: {agent: 'Tessera', persona: 'tender'}}]}}));
+    await page.route(url => url.pathname === '/speak', async route => {
+      const {message} = route.request().postDataJSON();
+      requests.push(message);
+      if (message === 'First question') await held;
+      return route.fulfill({json: {response: 'Answer to ' + message, ai: false}});
+    });
+    await page.route(url => url.pathname === '/agent/voice', route =>
+      route.fulfill({json: {response: 'Hello from Tessera.', ai: true}}));
+    await enterUX(page, server, '/app', orchard);
+    const panel = page.getByRole('region', {name: 'Interact here'});
+    const box = panel.getByLabel('Message to this place');
+    const change = panel.getByRole('button', {name: 'Change who you are speaking to'});
+    const busy = panel.getByRole('button', {name: '…', exact: true});
+    await box.fill('First question');
+    await box.press('Control+Enter');
+    await expect.poll(() => requests).toEqual(['First question']);
+    await disclose(page, 'Travelers & chat');
+    await expect(panel.getByLabel('Message to travelers')).toBeVisible();
+    await panel.getByRole('button', {name: 'Conversation with this place'}).click();
+    await expect(busy).toBeDisabled();
+    await box.fill('Second question');
+    await box.press('Control+Enter');
+    await expect(box).toHaveValue('Second question');
+
+    await change.click();
+    await panel.getByRole('button', {name: 'Tessera · tender'}).click();
+    await panel.getByLabel('Message to Tessera').fill('Hello');
+    await panel.getByRole('button', {name: 'Speak to Tessera'}).click();
+    await expect(panel.getByRole('status')).toContainText('Hello from Tessera.');
+    await change.click();
+    await panel.getByRole('button', {name: 'This place', exact: true}).click();
+    await expect(busy).toBeDisabled();
+    // aria-disabled keeps the button focusable. Its click handler must also refuse.
+    await busy.dispatchEvent('click');
+    await expect(box).toHaveValue('Second question');
+    expect(requests).toEqual(['First question']);
+    release();
+    await expect(panel.getByRole('status')).toHaveText('Answer to First question');
+    await box.press('Control+Enter');
+    await expect(panel.getByRole('status')).toHaveText('Answer to Second question');
+    expect(requests).toEqual(['First question', 'Second question']);
+  } finally {
+    release();
+    await page.unrouteAll({behavior: 'wait'});
+    await server.close();
+  }
+});

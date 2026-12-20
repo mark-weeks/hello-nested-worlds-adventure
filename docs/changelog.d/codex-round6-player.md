@@ -14,7 +14,15 @@ Section: Fixed
   fold sourced arrivals without losing their evidence, omit seal questions
   from the feed, show the pressure scale and redraw changed subjects locally.
   Grok Bot's clipped map card now fits at 1280 pixels.
-  **Verified:** 457 Vitest tests passed, along with 122 focused action tests in
+  Review follow-up keeps an in-flight conversation busy across switches,
+  hides the entire disclosure when no notice applies and supports keyboard
+  or programmatic saves on both account forms. Event summaries and details
+  use local time with the original UTC timestamp retained. The glossary now
+  matches Conditions, and fully solved sets missing a first lighting explain
+  how renewal can light them.
+  **Verified:** 49 focused Chromium cases passed after review. The three
+  account-form and notice cases also passed on the final code.
+  457 Vitest tests passed, along with 122 focused action tests in
   Python. Chromium at 390 pixels against the companion credit changes showed
   two solves, one finish and three dated Journal links. A delayed image after
   a repair triggered no extra generation request. Initial CI revealed early

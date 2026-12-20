@@ -97,23 +97,27 @@
   }
 
   async function decorate() {
-    const slots = [...document.querySelectorAll('[data-participation-notice]')];
+    // Hide the whole disclosure when there is no notice. Preserve its
+    // summary when replacing the notice text or offering a retry.
+    const slots = [...document.querySelectorAll('[data-participation-notice]')].map(slot => ({
+      slot, content: slot.querySelector('[data-participation-content]') || slot,
+    }));
     if (!slots.length) return;
     try {
       const notice = await request(undefined, true);
       temporaryCopy(notice.temporary === true);
-      for (const slot of slots) {
+      for (const {slot, content} of slots) {
         slot.hidden = !notice.required;
-        if (notice.required) noticeContents(slot, notice);
+        if (notice.required) noticeContents(content, notice);
       }
     } catch {
-      for (const slot of slots) {
+      for (const {slot, content} of slots) {
         slot.hidden = false;
-        slot.replaceChildren(element('p', UNREACHED));
+        content.replaceChildren(element('p', UNREACHED));
         const retry = element('button', 'Load the notice again');
         retry.type = 'button';
         retry.addEventListener('click', decorate);
-        slot.append(retry);
+        content.append(retry);
       }
     }
   }

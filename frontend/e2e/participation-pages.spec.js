@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import {serveBrowser} from './server.js';
 import {acknowledgeCurrentStudy} from './study-fixture.js';
 import {failFirstNotice} from './notice-fixture.js';
 
@@ -125,7 +126,10 @@ test('journal: a changed notice leaves a refused note draft in place and never s
     expect(writes).toBe(1);
     const beforeRetry = await (await page.request.get(server.url + '/journal/data', { headers: { 'X-Beta-Key': KEY } })).json();
     expect(beforeRetry.notes).toHaveLength(0);
-    await page.getByRole('button', { name: 'Save private note', exact: true }).click();
+    await page.locator('#note-form').evaluate(form => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
     await expect(page.locator('#status')).toHaveText('Private note saved.');
     expect(writes).toBe(2);
   } finally { await server.close(); }
@@ -158,6 +162,27 @@ test('a changed notice or invitation never automatically publishes a profile dra
   } finally { await server.close(); }
 });
 
+test('Identity saves once without a submitter and restores the save button', async ({ page }) => {
+  const server = await servePages(false);
+  try {
+    await holdKey(page);
+    await page.goto(server.url + '/identity');
+    const bio = page.getByLabel('Bio', { exact: true });
+    await bio.fill('Looking for a quiet place.');
+    let writes = 0;
+    page.on('request', request => { if (new URL(request.url()).pathname === '/profile/save') writes += 1; });
+    await page.locator('#profile-form').evaluate(form => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+    await expect(page.locator('#status')).toHaveText('Profile saved.');
+    await expect(page.getByRole('button', { name: 'Save profile' })).toBeEnabled();
+    expect(writes).toBe(1);
+    await page.reload();
+    await expect(bio).toHaveValue('Looking for a quiet place.');
+  } finally { await server.close(); }
+});
+
 test('an invitation changing during a profile read keeps the previous profile hidden', async ({ page }) => {
   const server = await servePages(false);
   try {
@@ -171,6 +196,22 @@ test('an invitation changing during a profile read keeps the previous profile hi
     await expect(page.locator('#status')).toContainText('different invitation');
     await expect(page.locator('#profile-name')).toBeEmpty();
     await expect(page.locator('#profile-form')).toBeHidden();
+  } finally { await server.close(); }
+});
+
+test('Privacy offers a notice retry and hides the whole disclosure when none is required', async ({ page }) => {
+  // An ordinary world must also have no invitations to waive the notice.
+  const server = await serveBrowser();
+  try {
+    await failFirstNotice(page, route => route.abort());
+    await page.goto(server.url + '/privacy');
+    const notice = page.locator('#notice');
+    await notice.getByText('Full participation notice', { exact: true }).click();
+    await expect(notice).toContainText('Participation information could not be reached.');
+    await notice.getByRole('button', { name: 'Load the notice again' }).click();
+    await expect(notice).toHaveJSProperty('hidden', true);
+    await expect(notice).toBeHidden();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   } finally { await server.close(); }
 });
 

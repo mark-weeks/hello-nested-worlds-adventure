@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { withKey } from "../auth.js";
 import { eventLine, foldRipples } from "../feed.js";
-import EventLine from "./EventLine.jsx";
-import { localWhen, mutationLine } from "../mutations.js";
+import EventLine, { EventTime } from "./EventLine.jsx";
+import { mutationLine } from "../mutations.js";
 
 // The world chronicle: the permanent record of everything every player and
 // agent has done in this world, paginated backward in time and grouped into
@@ -64,7 +64,7 @@ export default function Chronicle({ seed, onClose }) {
       rows.push(
         <div key={event.id} style={c.row}>
           <EventLine event={event}>
-            <span style={c.when} title="Your local time">{localWhen(event.at)}</span> {event.text}
+            <EventTime style={c.when} at={event.at} /> {event.text}
           </EventLine>
         </div>
       );

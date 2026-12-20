@@ -53,7 +53,10 @@ if (params.has('participant') || location.hash === '#identity') {
   }
   $('place').value = params.get('node') || localStorage.getItem('nw_last_node') || '';
   $('note-form').onsubmit = async event => {
-    event.preventDefault(); const button = event.submitter; button.disabled = true;
+    event.preventDefault();
+    const button = event.currentTarget.querySelector('button[type="submit"]');
+    if (button.disabled) return;
+    button.disabled = true;
     try { await api('/journal/note', {id: noteId, node: $('place').value, text: $('note').value});
       noteId = crypto.randomUUID(); $('note').value = ''; await load(); status('Private note saved.');
     } catch (e) { status(e.message); } finally { button.disabled = false; }

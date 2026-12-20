@@ -108,3 +108,17 @@ test('a renewed question leaves the first finish intact on return to a region', 
     await expect(interact.getByText(room + ' — unanswered')).toBeVisible();
   } finally { await server.close(); }
 });
+
+test('a fully solved set without a recorded lighting explains how it can still light', async ({page}) => {
+  const server = await serveUX();
+  try {
+    const interact = await open(page, server, region, {
+      constellation: {...progress, solved: 2,
+        members: progress.members.map(member => ({...member, solved: true}))},
+    });
+    await expect(interact.getByText('2 of 2 rooms solved now')).toBeVisible();
+    await expect(interact).toContainText('No first lighting was recorded.');
+    await expect(interact).toContainText('Solving a renewed question can light this set.');
+    await expect(interact.getByText('Constellation lit!')).toHaveCount(0);
+  } finally { await server.close(); }
+});

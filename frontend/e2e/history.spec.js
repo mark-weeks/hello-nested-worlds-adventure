@@ -72,7 +72,8 @@ for (const route of ["/app"]) {
         await expect(ripple).not.toContainText("Source action #");
         await expect(ripple).toContainText(/It has reached \d+ other places? too\./);
         const local = await (await request.get(`${server.url}/history?node_name=${encodeURIComponent(receiver.name)}`)).json();
-        expect(local.mutations.find(e => e.id === arrival.event_id).narration).toEqual(arrival.narration);
+        const storedArrival = local.mutations.find(e => e.id === arrival.event_id);
+        expect(storedArrival.narration).toEqual(arrival.narration);
         expect(reads.world).toBe(0);
         expect(reads.history).toBe(0); // notices already carry bounded provenance
 
@@ -108,7 +109,7 @@ for (const route of ["/app"]) {
         const evidence = group.locator("p").filter({hasText: arrival.narration.text})
           .filter({hasText: `Event #${arrival.event_id} ·`});
         await expect(evidence).toBeVisible();
-        await expect(evidence).toContainText(`UTC · Event #${arrival.event_id}`);
+        await expect(evidence.locator("time")).toHaveAttribute("datetime", storedArrival.at.replace(" ", "T") + "Z");
         await page.screenshot({ path: path.join(tmpdir(), `enfolded-m3-${"scene"}-${mode}.png`) });
         expect(errors).toEqual([]);
       } finally {
