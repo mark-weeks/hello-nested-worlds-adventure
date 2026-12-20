@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { betaKey, inviteMark, withKey } from "../auth.js";
+import { betaKey, inviteMark } from "../auth.js";
 import { joinedTurns } from "../speech.js";
 
 // Keyed by the recipient. History belongs to the current viewer, never
 // fetched by a display name. Switching recipients cancels an old read.
-export default function SpeechThread({draft, node, seed, playerName, target, box}) {
+export default function SpeechThread({viewer, draft, node, seed, playerName, target, box}) {
   const place = target === "node";
   const name = place ? "this place" : target;
   const thread = JSON.stringify([seed, place ? "place" : "agent", place ? node : target]);
@@ -21,10 +21,14 @@ export default function SpeechThread({draft, node, seed, playerName, target, box
   const active = draft.invite === inviteMark();
 
   useEffect(() => {
-    if (!active || !betaKey()) return;
+    // A saved position alone does not establish a participant. Wait for
+    // the authenticated welcome before asking for personal exchanges.
+    if (!active || !viewer || !betaKey()) return;
     const request = new AbortController();
     const recipient = place ? "node_name=" + encodeURIComponent(node) : "agent_name=" + encodeURIComponent(target);
-    fetch(withKey(`/speech/history?seed=${seed ?? 0}&${recipient}`), {signal: request.signal, cache: "no-store"})
+    fetch(`/speech/history?seed=${seed ?? 0}&${recipient}`, {
+      headers: {"X-Beta-Key": betaKey()}, signal: request.signal, cache: "no-store",
+    })
       .then(async r => {
         if (!r.ok) throw new Error("unavailable");
         const {turns} = await r.json();
@@ -34,7 +38,7 @@ export default function SpeechThread({draft, node, seed, playerName, target, box
       })
       .catch(() => { if (!request.signal.aborted) setUnavailable(true); });
     return () => request.abort();
-  }, [active, draft.invite, node, place, seed, target]);
+  }, [active, draft.invite, node, place, seed, target, viewer]);
 
   useLayoutEffect(() => {
     const log = transcript.current;

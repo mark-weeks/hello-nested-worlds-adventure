@@ -68,7 +68,7 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
     return () => document.removeEventListener("pointerdown", outside);
   }, [open, close]);
 
-  // The retry item leaves the menu when the read succeeds. If the keyboard
+  // The loading or retry item leaves the menu when the read succeeds. If the keyboard
   // was on it, hand it to the avatar now shown, so Escape and the arrow keys
   // still reach the menu.
   useEffect(() => {
@@ -133,6 +133,10 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
     </button>
     {open && <div id="account-menu" className="account-menu" role="menu" aria-label="Account" ref={menu} onKeyDown={onMenuKey}>
       <p className="account-who"><span aria-hidden="true">{glyph}</span> <b>{playerName}</b></p>
+      {/* Reserve the initial focus target until the profile arrives. If the
+          player has moved on, the active link keeps focus through the read. */}
+      {PAGE_KEY && !profile && !retried && (reading === "idle" || reading === "loading") &&
+        <span className="account-label" role="menuitem" tabIndex={-1} aria-disabled="true">Loading avatar…</span>}
       {profile && <div className="account-avatars" role="group" aria-label="Avatar">
         <span className="account-label" aria-hidden="true">Avatar</span>
         {AVATARS.map(([id, mark, label]) => <button key={id} role="menuitemradio" aria-checked={profile.avatar === id}

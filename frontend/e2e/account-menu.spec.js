@@ -102,6 +102,30 @@ test('the account menu works from the keyboard and closes without losing the pla
   }finally{await server.close();}
 });
 
+for (const move of [false, true]) test(`opening Account before the profile arrives keeps keyboard focus on ${move ? 'the chosen link' : 'the avatar'}`, async ({page}) => {
+  const server = await serveUX();
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  try {
+    await page.route('**/profile?*', async route => { await hold; await route.continue(); });
+    await enterUX(page, server, '/app', region);
+    await page.locator('#btn-account').press('ArrowDown');
+    const menu = page.getByRole('menu', {name: 'Account', exact: true});
+    await expect(menu.getByRole('menuitem', {name: 'Loading avatar…'})).toBeFocused();
+    const link = menu.getByRole('menuitem', {name: 'Ideas', exact: true});
+    if (move) {
+      await page.keyboard.press('End');
+      await expect(link).toBeFocused();
+    }
+    release();
+    const avatar = menu.getByRole('menuitemradio', {name: 'Lantern', exact: true});
+    await expect(avatar).toBeVisible();
+    await expect(move ? link : avatar).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#btn-account')).toBeFocused();
+  } finally { release(); await server.close(); }
+});
+
 test('choosing an avatar saves the avatar alone, keeps the keyboard in the menu and survives a reload',async({page})=>{
   const server=await serveUX();
   try{

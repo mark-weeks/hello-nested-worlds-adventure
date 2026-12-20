@@ -17,7 +17,10 @@ Section: Fixed
   **Verified:** 457 Vitest tests passed, along with 122 focused action tests in
   Python. Chromium at 390 pixels against the companion credit changes showed
   two solves, one finish and three dated Journal links. A delayed image after
-  a repair triggered no extra generation request. Real model quality untested.
+  a repair triggered no extra generation request. Initial CI revealed early
+  transcript requests for a position-only guest and an account focus race.
+  Seven focused Chromium cases passed after waiting for the participant and
+  preserving the keyboard selection during profile load. Real model quality untested.
   **Irreversibility check:** none — no migration, new history write path,
   birth or golden change, world-meta pin or era bank. The chat link points
   to the existing server policy. Participation and moderation remain in force.

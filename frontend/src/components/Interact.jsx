@@ -71,7 +71,7 @@ export default function Interact({ node, participantId, groupChat, seed, depth, 
         )}
       </div>
       {tab === "speak" &&
-        <Speak groupChat={groupChat} draft={speakDraft} key={`sp-${speakDraft.session}-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} met={met} initialTarget={speakTarget} onTarget={keepTarget} />}
+        <Speak viewer={participantId} groupChat={groupChat} draft={speakDraft} key={`sp-${speakDraft.session}-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} met={met} initialTarget={speakTarget} onTarget={keepTarget} />}
       {tab === "puzzle" &&
         <Puzzle viewer={participantId} key={`pz-${nodeKey}`} outside={!!sealed && !sealed.opened} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} answered={answered} />}
       {tab === "act" && verb &&
@@ -120,7 +120,7 @@ function Evidence({ seed, node, epoch, outside = false }) {
 
 // ── Speak to a place or a traveler (POST /speak, /agent/voice) ─────────────────────────────────────────────
 
-function Speak({ groupChat, draft, node, seed, playerName, agentsHere = [], met = [], initialTarget, onTarget }) {
+function Speak({ viewer, groupChat, draft, node, seed, playerName, agentsHere = [], met = [], initialTarget, onTarget }) {
   const [group, setGroup] = useState(false);
   // Who can be addressed here: the place itself, plus any agents whose
   // traces are in this node's history — the presences you found evidence of.
@@ -230,7 +230,7 @@ function Speak({ groupChat, draft, node, seed, playerName, agentsHere = [], met 
           </div>
         </div>
       )}
-      <SpeechThread key={target} draft={draft} node={node.name} seed={seed} playerName={playerName} target={target} box={box} />
+      <SpeechThread viewer={viewer} key={target} draft={draft} node={node.name} seed={seed} playerName={playerName} target={target} box={box} />
       </>}
     </div>
   );

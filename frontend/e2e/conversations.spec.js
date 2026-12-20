@@ -15,7 +15,8 @@ test('Speak keeps separate place and traveler threads, including authorized hist
       route => route.fulfill({json: {mutations: ['Halden', 'Tessera'].map(agent => ({data: {agent}}))}}));
     await page.route(history, route => {
       const params = new URL(route.request().url()).searchParams;
-      expect(params.get('key')).toBe(key);
+      expect(params.has('key')).toBe(false);
+      expect(route.request().headers()['x-beta-key']).toBe(key);
       expect(params.get('seed')).toBe('382');
       expect(params.has('agent_name')).not.toBe(params.has('node_name'));
       const name = params.get('agent_name') || params.get('node_name');
