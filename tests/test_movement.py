@@ -108,7 +108,8 @@ class TestSealGate:
         seal = seal_check(self.SEED, room)
         assert seal is not None
         assert seal["sealed_by"] == room.name
-        assert seal["keeper"] == room.parent.name
+        # The code is deduced at the seal; no other place holds a key.
+        assert seal["keeper"] is None
         _human_solve(self.SEED, room)
         assert seal_check(self.SEED, room) is None
 
@@ -270,7 +271,7 @@ class TestSealedMovesOverWs:
         denied = [f for f in frames if f.get("type") == "move_denied"]
         assert denied and denied[0]["reason"] == "sealed"
         assert denied[0]["sealed_by"] == room.name
-        assert denied[0]["keeper"] == room.parent.name
+        assert denied[0]["keeper"] is None
         assert not [m for m in persistence.get_mutations(seed, limit=50)
                     if m["node"] == room.name and m["type"] == "PLAYER_MOVE"]
 

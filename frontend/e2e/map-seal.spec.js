@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { displayName } from '../src/names.js';
 import { disclose } from './disclosures.js';
+import { tumblerCode } from './tumbler.js';
 import { enterUX, key, serveUX } from './ux-fixture.js';
 
 test('a map jump under a seal opens the room’s puzzle and a late refusal leaves later travel alone', async ({page}) => {
@@ -72,7 +73,7 @@ test('a map jump under a seal opens the room’s puzzle and a late refusal leave
     const feed = page.getByLabel('Recent events');
     // The room's own prompt now reads its name as the feed shows it, so the
     // notice is told apart by the line the client writes around that name.
-    const sealNotice = feed.getByText(/▦ Mossbound Orchard Alcove is sealed — its key is written in/);
+    const sealNotice = feed.getByText('▦ Mossbound Orchard Alcove is sealed — its question lists the tries that give its code', {exact: true});
     const sealPrompt = feed.getByText(denial.prompt, {exact: true});
     await expect(sealNotice).toHaveCount(1);
     await expect(sealPrompt).toHaveCount(1);
@@ -83,7 +84,7 @@ test('a map jump under a seal opens the room’s puzzle and a late refusal leave
     const interact = page.getByRole('region', {name: 'Interact here'});
     await expect(interact.getByRole('button', {name: 'Puzzle', exact: true})).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#seal-notice')).toHaveText(
-      `Mossbound Orchard Alcove is sealed. Type its key in the answer box below to enter. The key is written in ${displayName(denial.keeper)}. Lucent Thorn Loom lies beyond the seal.`);
+      'Mossbound Orchard Alcove is sealed. Type its key in the answer box below to enter. Its key is a code, worked out from the tries its question lists. Lucent Thorn Loom lies beyond the seal.');
     await expect(page.getByRole('region', {name: 'Interact here'}).getByText(denial.prompt, {exact: true})).toBeVisible();
     // Refused at the seal, the player reads that they are outside, not the room's interior.
     await expect(page.locator('#node-level')).toHaveText('Room · sealed · you are outside');
@@ -203,19 +204,19 @@ for (const route of ['/app']) {
     }
   });
 
-  test(`${route}: a lock shows the conditions it opened with beside the question, with no keyed link`, async ({page}) => {
+  test(`${route}: a seal's question carries its own clues and offers no conditions to read`, async ({page}) => {
     const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
     const keeper = samples[0].before.name;
     const server = await serveUX();
     try {
       await enterUX(page, server, route, keeper);
       await page.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/}).click();
-      const evidence = page.locator('#question-evidence');
-      await evidence.getByText('Conditions when this question opened', {exact: true}).click();
-      // The keeper's conditions as the question saw them, in the game's words.
-      await expect(evidence).toContainText('Emberlit Orchard Terraces');
-      await expect(evidence).toContainText('weather');
-      await expect(evidence).not.toContainText('has_');
+      const interact = page.getByRole('region', {name: 'Interact here'});
+      await expect(interact.getByText(/A tumbler seal keeps Mossbound Orchard Alcove\. Its code is three different digits/)).toBeVisible();
+      // The code is deduced from the listed tries, not read from the place
+      // above, so the question names no place to visit and no conditions.
+      await expect(page.locator('#seal-notice')).not.toContainText('written in');
+      await expect(page.locator('#question-evidence')).toHaveCount(0);
       await expect(page.locator('a[href*="puzzle/evidence"]')).toHaveCount(0);
     } finally {
       await server.close();
@@ -226,12 +227,9 @@ for (const route of ['/app']) {
 // Opens the Mossbound lock in the given page, as another session of the scene.
 async function solveIn(second, server, keeper) {
   await enterUX(second, server, '/app', keeper);
-  const held = await (await second.request.get(server.url + '/world?depth=8', {headers: {'X-Beta-Key': key}})).json();
-  const find = node => node.name === keeper ? node : (node.children || []).map(find).find(Boolean);
   await second.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/}).click();
-  const question = second.getByRole('region', {name: 'Interact here'}).getByText(/name its .+, and the way opens/);
-  const asked = /name its (.+), and the way opens/.exec(await question.textContent())[1].replaceAll(' ', '_');
-  await second.getByRole('textbox', {name: 'Puzzle answer', exact: true}).fill(String(find(held.world).properties[asked]));
+  const question = second.getByRole('region', {name: 'Interact here'}).getByText(/A tumbler seal keeps/);
+  await second.getByRole('textbox', {name: 'Puzzle answer', exact: true}).fill(tumblerCode(await question.textContent()));
   await second.getByRole('button', {name: 'Submit', exact: true}).click();
   await expect(second.locator('#puzzle-solved-line')).toContainText('This question is answered. It asked:');
 }

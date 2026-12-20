@@ -20,7 +20,6 @@ from multiverse.verbs import (
     MATURATION_SECONDS, VERBS, apply_verb, maturation_seconds,
 )
 from puzzles.engine import build_puzzle
-from puzzles.types import PuzzleKind
 from server import heartbeat
 
 
@@ -265,53 +264,3 @@ class TestEntanglement:
                   if n.level == "SubatomicParticle"
                   and _entangled_twin(n) is None]
         assert loners, "most particles must stay classical"
-
-
-class TestEnfoldPuzzles:
-    def _cosmic(self, seed=42):
-        root = generate_node_hierarchy(seed=seed)
-        return [n for n in _walk(root, [])
-                if n.level in ("Multiverse", "Universe", "Galaxy",
-                               "Planetary System")]
-
-    @staticmethod
-    def _is_enfold(p):
-        return p.name.startswith(("The Enfolding Count", "The Depth Within",
-                                  "The Fold Ordinal"))
-
-    def test_cosmic_scales_serve_enfolds(self):
-        served = [build_puzzle(n) for n in self._cosmic()]
-        enfolds = [p for p in served if self._is_enfold(p)]
-        assert len(enfolds) / len(served) >= 0.2
-        assert all(p.kind is PuzzleKind.NAVIGATION for p in enfolds)
-
-    def test_answers_derive_from_the_address_alone(self):
-        # Structural answers must be correct AND independent of whether the
-        # node came with children attached (pure function of identity).
-        from multiverse import naming, store
-        for n in self._cosmic():
-            p = build_puzzle(n)
-            if not self._is_enfold(p):
-                continue
-            suffix = naming.node_address(n)
-            assert suffix and suffix.isdigit(), n.name
-            assert p.answer in {str(len(suffix) - 1),
-                                str(len(LEVELS) - len(suffix)),
-                                suffix[-1]}, n.name
-            resolved = store.resolve_node_by_name(42, n.name)  # childless twin
-            q = build_puzzle(resolved)
-            assert (q.name, q.answer) == (p.name, p.answer), (
-                "an enfold must not depend on attached children")
-
-    def test_human_scales_never_serve_enfolds(self):
-        root = generate_node_hierarchy(seed=42, max_depth=8)
-        for n in _walk(root, []):
-            if n.level in ("Planet", "Region", "Room", "Object"):
-                assert not self._is_enfold(build_puzzle(n)), n.name
-
-    def test_enfolds_never_leak(self):
-        from puzzles.generators import _answer_leaks
-        for n in self._cosmic():
-            p = build_puzzle(n)
-            if self._is_enfold(p):
-                assert not _answer_leaks(p, n), n.name

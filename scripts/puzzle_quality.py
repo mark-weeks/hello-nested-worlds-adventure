@@ -34,7 +34,7 @@ def main() -> int:
         print(
             f"{status} seed={result['seed']} puzzles={result['puzzle_count']} "
             f"decode={metrics['decode_family_ratio']:.2%} "
-            f"world-reading={metrics['world_reading_family_ratio']:.2%} "
+            f"retired={metrics['retired_family_ratio']:.2%} "
             f"prompts={metrics['unique_prompt_ratio']:.2%} "
             f"answers={metrics['unique_answer_ratio']:.2%} "
             f"largest-family={metrics['largest_family_ratio']:.2%}"

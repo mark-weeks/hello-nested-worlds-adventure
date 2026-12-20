@@ -148,7 +148,7 @@ export default function App() {
       return next;
     });
   }, [agents]);
-  // The sealed room the server last refused us at, with where its key is written.
+  // The sealed room the server last refused us at.
   const [sealNotice, setSealNotice] = useState(null);
   // The last place whose question was announced as answered, so an open
   // Puzzle panel there reads its question again.
@@ -525,10 +525,10 @@ export default function App() {
         }
         // The refusal is the server's word. A place the player was heading
         // for beyond this room stays named.
-        setSealNotice(prior => ({ room, keeper: msg.keeper || "",
+        setSealNotice(prior => ({ room,
           beyond: msg.node !== room ? msg.node : prior?.room === room && !prior.opened ? prior.beyond || "" : "" }));
         pushEvent({ type: "system",
-                    text: `▦ ${displayName(room)} is sealed — its key is written in ${displayName(msg.keeper) || "the scale above"}` });
+                    text: `▦ ${displayName(room)} is sealed — its question lists the tries that give its code` });
         if (msg.prompt) pushEvent({ type: "system", text: msg.prompt });
         // The tree in hand may still call this room open (a seal renewed
         // since it was served): read the room again so its passage and its

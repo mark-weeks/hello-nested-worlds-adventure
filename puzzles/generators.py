@@ -6,7 +6,7 @@
 #
 #   * Non-trivial. The answer is never printed in the prompt, never spelled out
 #     in a hint, and never a bare value the node already ships in its /world
-#     properties. Anagrams and Caesar ciphers hide the answer behind a
+#     properties. Anagrams and carvings hide the answer behind a
 #     transform the player must reverse; sequences hide it behind a rule the
 #     player must infer.
 #   * Fair, never a wall. Every puzzle carries graduated hints (theme → shape →
@@ -38,8 +38,9 @@ from typing import Callable
 
 from multiverse import naming
 from multiverse.node import SpatialNode
-from puzzles.data import LEVEL_POOLS
-from puzzles.types import Puzzle, PuzzleKind
+from puzzles import boards, classics, originals
+from puzzles.classics import spell
+from puzzles.types import ATTEMPTS_BY_DIFFICULTY, Puzzle, PuzzleKind
 
 
 # ── Difficulty: a property of the puzzle, not the scale ──────────────────────
@@ -62,7 +63,7 @@ CANONICAL_LEVELS: tuple[str, ...] = (
 _MAX_DIFFICULTY = 4
 
 # Attempts scale with difficulty so a harder puzzle isn't also a stingier one.
-_ATTEMPTS_BY_DIFFICULTY = {1: 3, 2: 4, 3: 4, 4: 5}
+_ATTEMPTS_BY_DIFFICULTY = ATTEMPTS_BY_DIFFICULTY
 
 
 def node_difficulty(node: SpatialNode) -> int:
@@ -377,7 +378,10 @@ def _answer_leaks(puzzle: Puzzle, node: SpatialNode) -> bool:
         or any(contains_phrase(hint) for hint in puzzle.hints)
     ):
         return True
-    if ans in toks(puzzle.prompt):
+    # A question in "among" mode asks which of the things it names is the
+    # one: its answer is on show as one option among several by design, so
+    # only the hints are screened for it.
+    if puzzle.mode != "among" and ans in toks(puzzle.prompt):
         return True
     return any(ans in toks(h) for h in puzzle.hints)
 
@@ -416,34 +420,113 @@ def _make_anagram(node: SpatialNode, rng: random.Random, difficulty: int) -> Puz
 
 
 def _places(shift: int) -> str:
-    """The cipher's shift as the question states it. A question that hides
-    the shift is a search through the alphabet, not a reading (three agent
-    playtests left it unsolved); the word is still unknown until decoded."""
+    """A shift as a retired forward-shift cipher stated it. No generator
+    serves that cipher now; puzzles.instances still words the pinned ones
+    with this."""
     return f"{shift} place{'' if shift == 1 else 's'}"
 
 
-def _make_cipher(node: SpatialNode, rng: random.Random, difficulty: int) -> Puzzle:
+# ── THE CARVING: a word hidden by a method the fiction describes ────────────
+# The forward-shift cipher this replaces stated its shift, which left only
+# counting. A carving says how the carver worked and leaves the undoing to
+# the player; each method needs a different idea to reverse.
+
+def _mirror(word: str) -> str:
+    return "".join(chr(ord("z") - (ord(c) - ord("a"))) for c in word)
+
+
+def _swap_pairs(word: str) -> str:
+    letters = list(word)
+    for i in range(0, len(letters) - 1, 2):
+        letters[i], letters[i + 1] = letters[i + 1], letters[i]
+    return "".join(letters)
+
+
+def _rails(word: str, rails: int) -> str:
+    rows: list[list[str]] = [[] for _ in range(rails)]
+    row, step = 0, 1
+    for letter in word:
+        rows[row].append(letter)
+        if row == 0:
+            step = 1
+        elif row == rails - 1:
+            step = -1
+        row += step
+    return "".join("".join(r) for r in rows)
+
+
+# method → (transform, what the carver did, the hint that spells it out)
+_CARVINGS: dict[str, tuple[Callable[[str], str], str, str]] = {
+    "backward": (
+        lambda w: w[::-1],
+        "The carver began at the far end and worked back toward the door",
+        "Read the letters from last to first."),
+    "pairs": (
+        _swap_pairs,
+        "The carver's hand slipped at every step, so each pair of "
+        "neighbouring letters changed places (a last letter left without "
+        "a partner stayed put)",
+        "Swap the first letter with the second, the third with the "
+        "fourth, and so on."),
+    "mirror": (
+        _mirror,
+        "The carver knew the alphabet only from a mirror, its first "
+        "letter standing where its last should be",
+        "Count each letter's place from the start of the alphabet, then "
+        "take the letter that many places from the end: A for Z, B for Y."),
+    "rails": (
+        lambda w: _rails(w, 2),
+        "The carver wrote in a zigzag between two rails, one letter on "
+        "each in turn, then copied out the upper rail and after it the "
+        "lower",
+        "The first half of the carving (the larger half, if uneven) is "
+        "the word's odd letters; the rest is its even letters. Deal them "
+        "back alternately."),
+    "mirror-backward": (
+        lambda w: _mirror(w)[::-1],
+        "The carver knew the alphabet only from a mirror, and began at "
+        "the far end besides",
+        "Read from last to first, and trade each letter for its "
+        "opposite in the alphabet: A for Z, B for Y."),
+    "three-rails": (
+        lambda w: _rails(w, 3),
+        "The carver wrote in a zigzag down and up across three rails, "
+        "then copied the rails out from top to bottom",
+        "Letters one, five, nine sit on the top rail; every second "
+        "letter on the middle; letters three, seven, eleven on the "
+        "bottom. Rebuild the zigzag and read along it."),
+}
+_CARVINGS_BY_DIFFICULTY = {
+    1: ("backward", "pairs"),
+    2: ("pairs", "mirror", "rails"),
+    3: ("mirror", "rails", "mirror-backward"),
+    4: ("mirror-backward", "three-rails"),
+}
+
+
+def _make_carving(node: SpatialNode, rng: random.Random,
+                  difficulty: int) -> Puzzle | None:
     word, is_compound = _pick_cipher_word(node, rng, difficulty)
-    # Larger shift range with depth; never 0 (that would print the plaintext).
-    max_shift = {1: 3, 2: 5, 3: 7, 4: 9}[difficulty]
-    shift = rng.randint(1, max_shift)
-    cipher = "".join(
-        chr((ord(c) - ord("a") + shift) % 26 + ord("a")) for c in word
-    ).upper()
+    method = rng.choice(_CARVINGS_BY_DIFFICULTY[difficulty])
+    transform, deed, undo = _CARVINGS[method]
+    carved = transform(word)
+    if carved == word or not word.isalpha():
+        return None
     theme = ("two words of this scale, fused into one"
              if is_compound else _THEME_LABEL.get(node.level, "a word"))
     hints = [
-        f"It is {theme}, written in a shifted alphabet.",
-        f"Each letter was moved forward by {shift}; move it back by {shift}.",
+        f"The word is {theme}.",
+        undo,
         f"It begins with '{word[0]}'.",
     ]
     if difficulty >= 3:
-        hints.append(f"It has {len(word)} letters and ends with '{word[-1]}'.")
+        hints.append(f"It has {spell(len(word))} letters and ends with "
+                     f"'{word[-1]}'.")
     return Puzzle(
-        name=f"The {node.level} Inscription",
+        name=f"The {node.level} Carving",
         kind=PuzzleKind.CIPHER,
-        prompt=(f"An inscription at {node.name}, each letter turned forward "
-                f"{_places(shift)} through the alphabet: {cipher}. Read what it says."),
+        prompt=(f"A word is cut into {node.name}. {deed}: "
+                f"{carved.upper()}. Read the word as it was meant."),
         answer=word,
         hints=hints,
         max_attempts=_ATTEMPTS_BY_DIFFICULTY[difficulty],
@@ -451,60 +534,146 @@ def _make_cipher(node: SpatialNode, rng: random.Random, difficulty: int) -> Puzz
     )
 
 
+# ── THE RESONANT WORD: every miss is information ─────────────────────────────
+# Elsewhere a wrong answer costs an attempt and releases a canned hint. Here
+# the place answers each offered word with which letters ring true, which
+# belong elsewhere and which are silent (puzzles.judge.feedback), so each
+# attempt narrows the search and players sharing a room pool what they hear.
+
+_RESONANT_LENGTHS = {1: (4, 5), 2: (5, 6), 3: (6, 7), 4: (7, 9)}
+_RESONANT_ATTEMPTS = {1: 6, 2: 6, 3: 6, 4: 7}
+
+
+def _make_resonance(node: SpatialNode, rng: random.Random,
+                    difficulty: int) -> Puzzle | None:
+    low, high = _RESONANT_LENGTHS[difficulty]
+    forbidden = _property_values(node)
+    name = node.name.lower()
+    words = [w for w in _WORD_BANKS.get(node.level, [])
+             if low <= len(w) <= high and w.isalpha()
+             and w not in forbidden and w not in name]
+    if not words:
+        return None
+    word = rng.choice(words)
+    return Puzzle(
+        name=f"The Resonant Word of the {node.level}",
+        kind=PuzzleKind.DEDUCTION,
+        prompt=(f"{node.name} keeps a word of {spell(len(word))} letters: "
+                f"{_THEME_LABEL.get(node.level, 'a word')}. Offer any "
+                "word of that length and the place answers it, telling "
+                "which letters ring true where they stand, which ring "
+                "but belong elsewhere in the word, and which are silent. "
+                "Find the word."),
+        answer=word,
+        hints=[],
+        max_attempts=_RESONANT_ATTEMPTS[difficulty],
+        difficulty=difficulty,
+        mode="resonance",
+    )
+
+
+# ── THE PROGRESSION: a rule to infer ─────────────────────────────────────────
+
+def _look_and_say(term: str) -> str:
+    out, i = [], 0
+    while i < len(term):
+        j = i
+        while j < len(term) and term[j] == term[i]:
+            j += 1
+        out.append(f"{j - i}{term[i]}")
+        i = j
+    return "".join(out)
+
+
+_PRIMES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
+
+
 def _make_sequence(node: SpatialNode, rng: random.Random, difficulty: int) -> Puzzle:
     """A numeric pattern whose next term must be inferred. The answer (the next
-    term) is never shown, and the rule is only hinted, not stated up front."""
+    term) is never shown, and the rule is only hinted, not stated up front.
+    A plain run with one fixed step is never served: the gentlest rules
+    already alternate two steps."""
+    form = rng.randrange(2 if difficulty < 4 else 3)
     if difficulty <= 1:
-        # Gentle: arithmetic step or simple doubling.
-        if rng.random() < 0.5:
-            start = rng.randint(1, 6)
-            step = rng.randint(2, 5)
-            seq = [start + step * i for i in range(4)]
-            nxt = seq[-1] + step
-            rule_hint = "The gap between terms never changes."
-            last_hint = f"Add {step} to {seq[-1]}."
+        if form == 0:
+            start = rng.randint(1, 9)
+            a, b = rng.sample(range(1, 7), 2)
+            seq = [start]
+            for i in range(5):
+                seq.append(seq[-1] + (a if i % 2 == 0 else b))
+            # Five gaps are shown (a, b, a, b, a), so the sixth is b.
+            nxt = seq[-1] + b
+            rule_hint = "Two different gaps take turns."
+            last_hint = f"The gap that comes next is {spell(b)}."
         else:
-            start = rng.randint(1, 3)
-            seq = [start * (2 ** i) for i in range(4)]
-            nxt = seq[-1] * 2
-            rule_hint = "Each term is a multiple of the one before it."
-            last_hint = f"Double {seq[-1]}."
-    elif difficulty <= 3:
-        # Medium: geometric with a larger ratio, or squares.
-        if rng.random() < 0.5:
-            start = rng.randint(1, 4)
-            ratio = rng.randint(2, 3)
-            seq = [start * (ratio ** i) for i in range(4)]
-            nxt = seq[-1] * ratio
-            rule_hint = "Each term grows by the same factor."
-            last_hint = f"Multiply {seq[-1]} by {ratio}."
-        else:
-            base = rng.randint(1, 4)
+            base = rng.randint(2, 6)
             seq = [(base + i) ** 2 for i in range(4)]
             nxt = (base + 4) ** 2
-            rule_hint = "These are perfect squares of consecutive numbers."
-            last_hint = f"Square {base + 4}."
+            rule_hint = "Each term is a whole number multiplied by itself."
+            last_hint = f"Multiply {spell(base + 4)} by itself."
+    elif difficulty == 2:
+        if form == 0:
+            # Two runs dealt alternately.
+            a0, a_step = rng.randint(1, 9), rng.randint(2, 5)
+            b0, b_step = rng.randint(20, 40), rng.randint(2, 6)
+            seq = []
+            for i in range(3):
+                seq += [a0 + a_step * i, b0 - b_step * i]
+            nxt = a0 + a_step * 3
+            rule_hint = "Two separate runs are dealt in turn, one rising and one falling."
+            last_hint = "Read only the first, third and fifth terms, and continue them."
+        else:
+            start = rng.randint(1, 4)
+            gap = rng.randint(2, 4)
+            seq = [start]
+            for i in range(5):
+                seq.append(seq[-1] + gap + i * 2)
+            nxt = seq[-1] + gap + 10
+            rule_hint = "The gaps themselves form a simple run."
+            last_hint = "Each gap is two larger than the gap before it."
+    elif difficulty == 3:
+        if form == 0:
+            start, add = rng.randint(1, 4), rng.randint(1, 5)
+            seq = [start]
+            for _ in range(4):
+                seq.append(seq[-1] * 2 + add)
+            nxt = seq[-1] * 2 + add
+            rule_hint = "Each term is made from the one before by the same two steps."
+            last_hint = f"Double, then add {spell(add)}."
+        else:
+            k, offset = rng.randint(2, 4), rng.randint(0, 3)
+            first = rng.randint(0, 4)
+            seq = [_PRIMES[first + i] * k + offset for i in range(5)]
+            nxt = _PRIMES[first + 5] * k + offset
+            rule_hint = ("Beneath the terms lies a run of numbers that "
+                         "nothing divides but one and themselves.")
+            last_hint = (f"Subtract {spell(offset)} from each term and "
+                         f"divide by {spell(k)}: primes remain.")
     else:
-        # Hard: Fibonacci-like additive, or triangular numbers.
-        if rng.random() < 0.5:
-            a, b = rng.randint(1, 4), rng.randint(1, 5)
+        if form == 0:
+            a, b = rng.randint(2, 6), rng.randint(1, 7)
             seq = [a, b]
-            while len(seq) < 5:
+            while len(seq) < 6:
                 seq.append(seq[-1] + seq[-2])
             nxt = seq[-1] + seq[-2]
             rule_hint = "Each term is built from the two that came before it."
-            last_hint = f"Add {seq[-2]} and {seq[-1]}."
-        else:
-            start = rng.randint(1, 4)
-            seq, total = [], 0
-            n = start
+            last_hint = "Add the last two terms."
+        elif form == 1:
+            digit = str(rng.randint(1, 3))
+            terms = [digit]
             for _ in range(5):
-                total += n
-                seq.append(total)
-                n += 1
-            nxt = total + n
-            rule_hint = "The running total climbs by one more each step."
-            last_hint = f"Add {n} to {seq[-1]}."
+                terms.append(_look_and_say(terms[-1]))
+            seq = [int(t) for t in terms[:5]]
+            nxt = int(terms[5])
+            rule_hint = "Do not calculate. Read each term aloud, digit by digit."
+            last_hint = ("Each term describes the one before it: how many "
+                         "of each digit, in the order they appear.")
+        else:
+            start = rng.randint(1, 3)
+            seq = [(start + i) ** 3 - (start + i) for i in range(5)]
+            nxt = (start + 5) ** 3 - (start + 5)
+            rule_hint = "Each term is a little less than a perfect cube."
+            last_hint = "Cube the counting number, then take that number away."
     shown = ", ".join(str(x) for x in seq)
     hints = [rule_hint, "Work out the rule from term to term, then extend it once.", last_hint]
     return Puzzle(
@@ -519,47 +688,87 @@ def _make_sequence(node: SpatialNode, rng: random.Random, difficulty: int) -> Pu
     )
 
 
-def _clean_pool_puzzles(level: str, node: SpatialNode) -> list[Puzzle]:
-    """Static-pool puzzles for `level` that are safe to reuse: the answer must
-    not appear in the prompt or any hint, and must not be a value the node
-    already ships in its properties."""
-    forbidden = _property_values(node)
-    out: list[Puzzle] = []
-    for p in LEVEL_POOLS.get(level, []):
-        a = p.answer.lower()
-        if a in p.prompt.lower():
-            continue
-        if any(a in h.lower() for h in p.hints):
-            continue
-        if a in forbidden:
-            continue
-        out.append(p)
-    return out
+# ── BOARDS: a small board worked to its goal ─────────────────────────────────
+# The board is public and ships to the client as it is; a guess is a list of
+# moves, replayed by puzzles.judge. The question also prints the board as
+# text, so it can be worked in any client.
+
+def _make_lamps(node: SpatialNode, rng: random.Random,
+                difficulty: int) -> Puzzle:
+    board, answer, facts = boards.make_lamps(rng, difficulty)
+    return Puzzle(
+        name=f"The Lamps of the {node.level}",
+        kind=PuzzleKind.BOARD,
+        prompt=(f"A square of lamps is set into {node.name}; ● is lit and "
+                f"○ is dark. Rows from the top: {boards.as_text(board)}. "
+                "Pressing a lamp flips it and the lamps directly above, "
+                "below, left and right of it. Light every lamp. Answer "
+                "with the lamps to press, each as a column letter and a "
+                "row number; the top-left lamp is A1."),
+        answer=answer,
+        hints=[
+            "Pressing a lamp twice undoes it, and the order of presses "
+            "does not matter, so no lamp needs more than one press.",
+            f"It can be done with {spell(facts['presses'])} presses.",
+            f"One of them is {facts['one'].upper()}.",
+        ],
+        max_attempts=_ATTEMPTS_BY_DIFFICULTY[difficulty],
+        difficulty=difficulty,
+        mode="lamps",
+        board=board,
+    )
 
 
-# Keys a LOCK may listen for: generated Region categoricals that the
-# property overlay never mutates, so the answer is stable for the life of
-# the world (a danger_level key would change under the players mid-session).
-_LOCK_KEY_CANDIDATES = ("weather", "terrain", "faction_control")
+def _make_slide(node: SpatialNode, rng: random.Random,
+                difficulty: int) -> Puzzle:
+    board, answer, facts = boards.make_slide(rng, difficulty)
+    return Puzzle(
+        name=f"The Sliding Frame of the {node.level}",
+        kind=PuzzleKind.BOARD,
+        prompt=(f"Eight numbered tiles and one gap (·) sit in a frame at "
+                f"{node.name}. Rows from the top: {boards.as_text(board)}. "
+                "A tile beside the gap may slide into it. Restore reading "
+                "order: 1 to 8 with the gap last. Answer with the numbers "
+                "of the tiles you slide, in order."),
+        answer=answer,
+        hints=[
+            "Set the top row first, then the left column; the last four "
+            "squares can then be turned into place.",
+            f"It can be done in {spell(facts['slides'])} slides or fewer.",
+            f"A shortest way begins by sliding the {spell(facts['first'])}.",
+        ],
+        max_attempts=_ATTEMPTS_BY_DIFFICULTY[difficulty],
+        difficulty=difficulty,
+        mode="slide",
+        board=board,
+    )
 
 
-# Generated categorical readings that the property overlay never rewrites.
-# The two world-reading families below deliberately use only this allow-list:
-# their answers must remain stable after players act on a node.  Mutable keys
-# such as stability, condition, danger_level, and stabilized do not belong
-# here, even when their birth values are strings.
-_ANCESTRAL_READING_KEYS: dict[str, tuple[str, ...]] = {
-    "Multiverse": ("theme", "membrane"),
-    "Universe": ("laws_of_physics", "dominant_faction", "light_temper"),
-    "Galaxy": ("shape", "dust"),
-    "Planetary System": ("star_type",),
-    "Planet": ("biome", "sky"),
-    "Region": ("terrain", "faction_control", "weather"),
-    "Room": ("lighting", "air"),
-    "Object": ("material", "surface"),
-    "Molecule": ("compound_type", "geometry"),
-    "Atom": ("element", "glow"),
-}
+def _make_paths(node: SpatialNode, rng: random.Random,
+                difficulty: int) -> Puzzle:
+    board, answer, facts = boards.make_paths(rng, difficulty)
+    return Puzzle(
+        name=f"The Turning Channels of the {node.level}",
+        kind=PuzzleKind.BOARD,
+        prompt=(f"Channel tiles lie in a square at {node.name}. Rows from "
+                f"the top: {boards.as_text(board)}. Water enters the "
+                "top-left tile and must reach the bottom-right one "
+                "through joined channels. A press turns one tile a "
+                "quarter-turn clockwise. Answer with the tiles to press, "
+                "each as a column letter and a row number; the top-left "
+                "tile is A1, and a tile named twice turns twice."),
+        answer=answer,
+        hints=[
+            "Work back from the bottom-right tile: which neighbour could "
+            "feed it?",
+            "Tiles off the water's way can be left as they lie.",
+            f"The water's way runs through {spell(facts['route'])} tiles.",
+        ],
+        max_attempts=_ATTEMPTS_BY_DIFFICULTY[difficulty],
+        difficulty=difficulty,
+        mode="paths",
+        board=board,
+    )
 
 
 def _ancestors(node: SpatialNode) -> list[SpatialNode]:
@@ -583,413 +792,36 @@ def _living_name(node: SpatialNode) -> str:
     return node.name.strip().lower()
 
 
-def _edge_marks(value: str) -> str:
-    """First and last alphanumeric marks of a categorical reading."""
-    letters = re.findall(r"[a-z0-9]", value.lower())
-    return "" if not letters else letters[0] + letters[-1]
-
-
-# ── KEEPER WITNESS: readable names become gameplay ──────────────────────────
-# A node's three-word living name is not decorative filler: it is a memorable
-# landmark. Ancestor names deliberately remain visible in both clients so the
-# world stays orientable. Gentle witnesses reward recognizing one landmark;
-# hard witnesses preserve that visibility but compose a new phrase from two or
-# three of them, so a 3- or 4-star answer is never UI text that can be copied
-# whole. The family uses only the ancestor chain, which the materialized-store
-# resolver reconstructs for every node, so a full tree and a directly resolved
-# node always grow the same puzzle.
-
-_NAME_WORD_ORDINALS = ("first", "second", "third", "fourth", "fifth")
-
-
-def _keeper_mark(node: SpatialNode, rng: random.Random) -> tuple[str, str] | None:
-    """Return one living-name word and its human-readable ordinal."""
-    words = _living_name(node).split()
-    if not words:
-        return None
-    index = rng.randrange(len(words))
-    if len(words) == 1:
-        ordinal = "only"
-    elif index < len(_NAME_WORD_ORDINALS):
-        ordinal = _NAME_WORD_ORDINALS[index]
-    else:
-        ordinal = f"word {index + 1}"
-    return words[index], ordinal
-
-
-def _make_keeper_witness(node: SpatialNode, rng: random.Random,
-                         difficulty: int) -> Puzzle | None:
-    ancestors = _ancestors(node)
-    if not ancestors:
-        return None
-    nearby = ancestors[-min(3, len(ancestors)):]
-    # A world born under generator version 2 keeps the wording that refers
-    # to the digits its names end in (ADR-041 D4).
-    suffixed = naming.name_carries_address(node)
-
-    if difficulty <= 2:
-        # One-star witnesses use the nearest enclosure; two-star witnesses can
-        # ask the player to read as many as three folds outward.
-        keeper = nearby[-1] if difficulty == 1 else nearby[
-            rng.randrange(len(nearby))
-        ]
-        answer = _living_name(keeper)
-        if not answer:
-            return None
-        folds = len(ancestors) - ancestors.index(keeper)
-        fold_word = "fold" if folds == 1 else "folds"
-        prompt = (
-            f"{node.name} remembers a place that holds it. Climb "
-            f"{folds} {fold_word} to its enclosing {keeper.level}. "
-            "Return with that place's living name — the words "
-            + ("before its lineage mark." if suffixed
-               else "it is called by.")
-        )
-        hints = [
-            f"Travel outward until the scale reads {keeper.level}.",
-            ("Its living name is everything before the dash and digits."
-             if suffixed else
-             "Its living name is its name in full, every word."),
-            f"The first word begins with '{answer[0]}'.",
-        ]
-    else:
-        mark_count = 2 if difficulty == 3 else 3
-        if len(nearby) < mark_count:
-            return None
-        keepers = sorted(
-            rng.sample(nearby, mark_count),
-            key=ancestors.index,
-        )
-        marks: list[str] = []
-        readings: list[str] = []
-        for keeper in keepers:
-            mark = _keeper_mark(keeper, rng)
-            if mark is None:
-                return None
-            word, ordinal = mark
-            marks.append(word)
-            readings.append(
-                f"at the {keeper.level}, keep the {ordinal} word of its "
-                "living name"
-            )
-        answer = " ".join(marks)
-        route = "; then ".join(readings)
-        prompt = (
-            f"{node.name} is held by a constellation of keepers. Read "
-            f"outward in outer-to-inner order: {route}. Give those "
-            f"{mark_count} words as one phrase."
-        )
-        hints = [
-            "The ancestor tree keeps every landmark visible; read the named "
-            "scales in the order given.",
-            ("Strip each dash and lineage digits before counting its words."
-             if suffixed else
-             "Count the words of each living name exactly as it is written."),
-            f"The first gathered word begins with '{answer[0]}'.",
-        ]
-
-    return Puzzle(
-        name=f"The Keeper Witness of the {node.level}",
-        kind=PuzzleKind.NAVIGATION,
-        prompt=prompt,
-        answer=answer,
-        hints=hints,
-        max_attempts=_ATTEMPTS_BY_DIFFICULTY[difficulty],
-        difficulty=difficulty,
-    )
-
-
-# ── ANCESTRAL COMPASS: two scales held in mind ──────────────────────────────
-# The compass is a small piece of multi-hop reasoning: read one immutable
-# categorical at each of two enclosing scales, take the edge letters of each,
-# and keep them in outer-to-inner order.  The four-letter result is compact to
-# enter but can only be derived by engaging with this particular world's
-# properties; it is not a reusable answer-key word.
-
-def _make_ancestral_compass(node: SpatialNode, rng: random.Random,
-                            difficulty: int) -> Puzzle | None:
-    candidates: list[tuple[SpatialNode, str, str]] = []
-    for holder in _ancestors(node):
-        keys = [
-            key for key in _ANCESTRAL_READING_KEYS.get(holder.level, ())
-            if isinstance(holder.properties.get(key), str)
-            and len(_edge_marks(holder.properties[key])) == 2
-        ]
-        if keys:
-            key = keys[rng.randrange(len(keys))]
-            candidates.append((holder, key, holder.properties[key]))
-    if len(candidates) < 2:
-        return None
-    left_index, right_index = sorted(rng.sample(range(len(candidates)), 2))
-    outer, outer_key, outer_value = candidates[left_index]
-    inner, inner_key, inner_value = candidates[right_index]
-    answer = _edge_marks(outer_value) + _edge_marks(inner_value)
-    return Puzzle(
-        name=f"The Ancestral Compass of the {node.level}",
-        kind=PuzzleKind.LOGIC,
-        prompt=(f"Two enclosing scales set the compass at {node.name}. At "
-                f"the {outer.level}, read its {outer_key.replace('_', ' ')}; "
-                "keep that reading's first and last letter. Then, at the "
-                f"{inner.level}, do the same with its "
-                f"{inner_key.replace('_', ' ')}. Join the four marks in "
-                "that outer-to-inner order."),
-        answer=answer,
-        hints=[
-            f"The first pair comes from the {outer.level}; the second from "
-            f"the {inner.level}.",
-            "Ignore spaces and punctuation; each reading contributes only "
-            "its two edge letters.",
-            f"The first mark is '{answer[0]}'.",
-        ],
-        max_attempts=_ATTEMPTS_BY_DIFFICULTY[difficulty],
-        difficulty=difficulty,
-    )
-
-
-# ── ENFOLD: the nesting itself as puzzle content ─────────────────────────────
-# The cosmic scales get the mirror of the LOCK. A LOCK makes you look UP
-# ("the key is written in the place that holds you"); an ENFOLD makes you
-# think about what a cosmic node IS — a container of containers — and
-# about your own position inside the fold. Every answer derives from the
-# node's ADDRESS alone (its path encodes its whole lineage), so the
-# puzzle is a pure function of node identity like every other family, and
-# solving one teaches the world's deepest structural secret: addresses are
-# maps. The address is read from the node (ADR-041 D3); a name born under
-# generator version 2 ends in the same digits, and its hints say so.
-
-_ENFOLD_LEVELS = ("Multiverse", "Universe", "Galaxy", "Planetary System")
-
-# Total scale count, mirrored from multiverse.generator.LEVELS (imported
-# lazily below to keep this module free of a hard multiverse.generator
-# dependency at import time).
-_TOTAL_SCALES = 11
-
-_ENFOLD_CHILD_WORD = {
-    "Multiverse":       "universes",
-    "Universe":         "galaxies",
-    "Galaxy":           "systems",
-    "Planetary System": "worlds",
-}
-
-
-# ── LINEAGE: the enfolding, traveled ─────────────────────────────────────────
-# Deep nodes look UP through their whole fold. The answer is an acrostic
-# sigil assembled from the enclosing scales — the first letters of the
-# region's weather, the world's biome, the galaxy's shape — readable only
-# by traveling your own lineage and holding three scales in mind at once.
-# All three source keys are generated categoricals the overlay never
-# mutates, so a sigil is stable for the life of the world; and every node
-# (resolver-built included) carries its full parent chain, so the family
-# is a pure function of node identity.
-
-_LINEAGE_LEVELS = ("Object", "Molecule")
-_LINEAGE_SOURCES = (            # (level, property, spoken label)
-    ("Region", "weather", "the weather of the region that holds it"),
-    ("Planet", "biome", "the biome of the world beneath that"),
-    ("Galaxy", "shape", "the shape of the galaxy over everything"),
-)
-
-
-def _make_lineage(node: SpatialNode, rng: random.Random,
-                  difficulty: int) -> Puzzle | None:
-    ancestors: dict[str, SpatialNode] = {}
-    n = node.parent
-    while n is not None:
-        ancestors[n.level] = n
-        n = n.parent
-    letters, labels = [], []
-    for level, key, label in _LINEAGE_SOURCES:
-        holder = ancestors.get(level)
-        value = holder.properties.get(key) if holder is not None else None
-        if not isinstance(value, str) or not value:
-            return None  # lineage incomplete — another family serves
-        letters.append(value.strip()[0].lower())
-        labels.append(label)
-    answer = "".join(letters)
-    return Puzzle(
-        name=f"The Lineage Sigil of the {node.level}",
-        kind=PuzzleKind.LOCK,
-        prompt=(f"{node.name} is sealed by its whole lineage. Three marks "
-                f"open it — the first letter of {labels[0]}, of {labels[1]}, "
-                f"and of {labels[2]}. Give the three-letter sigil."),
-        answer=answer,
-        hints=[
-            "Every scale that enfolds this place has left one mark on it.",
-            "Climb: region, then world, then galaxy — read one word at each.",
-            f"The first mark is '{letters[0]}'.",
-        ],
-        max_attempts=_ATTEMPTS_BY_DIFFICULTY[difficulty],
-        difficulty=difficulty,
-    )
-
-
-# ── BOND: the middle scale looks up one step ─────────────────────────────────
-# An atom's puzzle is chemistry: name the thing that binds it. The answer
-# is a property of the MOLECULE that holds it — geometry or compound type,
-# both generated categoricals the overlay never mutates — the LOCK idea at
-# the scale where "the place that holds you" is a lattice.
-
-_BOND_KEYS = (("geometry", "geometry"), ("compound_type", "compound nature"))
-
-
-def _make_bond(node: SpatialNode, rng: random.Random,
-               difficulty: int) -> Puzzle | None:
-    if node.level != "Atom" or node.parent is None:
-        return None
-    molecule = node.parent
-    own_values = _property_values(node)
-    usable = [(key, label) for key, label in _BOND_KEYS
-              if isinstance(molecule.properties.get(key), str)
-              and molecule.properties[key].strip().lower() not in own_values]
-    if not usable:
-        return None
-    key, label = usable[rng.randrange(len(usable))]
-    answer = molecule.properties[key].strip().lower()
-    return Puzzle(
-        name=f"The Bond of the {node.level}",
-        kind=PuzzleKind.LOCK,
-        prompt=(f"{node.name} does not float free — a lattice holds it. "
-                f"Name the {label} of the molecule it is bound into, and "
-                "the bond will answer."),
-        answer=answer,
-        hints=[
-            f"The molecule that holds this atom is {molecule.name}.",
-            f"Step up one scale and read its {label}.",
-            f"It begins with '{answer[0]}'.",
-        ],
-        max_attempts=_ATTEMPTS_BY_DIFFICULTY[difficulty],
-        difficulty=difficulty,
-    )
-
-
-def _make_enfold(node: SpatialNode, rng: random.Random,
-                 difficulty: int) -> Puzzle | None:
-    suffix = naming.node_address(node)
-    if not suffix or not suffix.isdigit():
-        return None
-    suffixed = naming.name_carries_address(node)
-    depth = len(suffix)
-    forms: list[tuple[str, str, str, list[str]]] = []
-
-    enclosures = depth - 1
-    within = _TOTAL_SCALES - depth
-    ordinal = suffix[-1]
-
-    if enclosures > 0:
-        forms.append((
-            "The Enfolding Count",
-            f"Every place is held. Count the scales that enfold {node.name}, "
-            "from the whole of everything down to the one whose skin "
-            "touches it. How many hold it?",
-            str(enclosures),
-            ["Start from the largest thing there is and step inward.",
-             ("A name carries its whole lineage — read what follows the dash."
-              if suffixed else
-              "An address carries a whole lineage — one step for every scale."),
-             ("Count the digits after the dash, then subtract this place itself."
-              if suffixed else
-              "Count the steps in this place's address, then subtract this "
-              "place itself.")],
-        ))
-    if within > 0:
-        forms.append((
-            "The Depth Within",
-            f"Within {node.name} the folding continues — worlds inside "
-            "worlds, down to the smallest indivisible grain. How many "
-            "scales lie enfolded beneath this one?",
-            str(within),
-            ["Eleven scales run from the whole of everything to the "
-             "smallest particle.",
-             "Count how many of them are smaller than this place.",
-             "Eleven, minus every scale from here upward."],
-        ))
-    if depth > 1:
-        child_word = _ENFOLD_CHILD_WORD.get(node.level, "children")
-        forms.append((
-            "The Fold Ordinal",
-            f"Of all the {child_word} its holder keeps, which one is "
-            f"{node.name}? Give its number.",
-            ordinal,
-            [("Position in the fold is written where everything else is."
-              if suffixed else
-              "Position in the fold is written in this place's address."),
-             "The last step of the lineage is the newest one.",
-             ("Read the final digit after the dash." if suffixed else
-              "Read the final step of this place's address.")],
-        ))
-    if not forms:
-        return None
-    name, prompt, answer, hints = forms[rng.randrange(len(forms))]
-    return Puzzle(
-        name=f"{name} of the {node.level}",
-        kind=PuzzleKind.NAVIGATION,
-        prompt=prompt,
-        answer=answer,
-        hints=hints,
-        max_attempts=_ATTEMPTS_BY_DIFFICULTY[difficulty],
-        difficulty=difficulty,
-    )
-
+# ── THE SEAL: a sealed place asks for its code ───────────────────────────────
 
 def _make_lock(node: SpatialNode, rng: random.Random,
                difficulty: int) -> Puzzle | None:
-    """A travel-key lock: the answer is a property of the node that HOLDS
-    this one — readable in plain sight one scale up, not guessable here.
+    """The question a sealed place asks: a tumbler code to deduce.
 
-    This is the mechanic that makes the `locked` trait real: a locked Room
-    sends the player back out to its Region to learn something about where
-    they are. Deliberately knowledge-of-the-world, not word-decoding.
-    Returns None when the node isn't locked or has no suitable keeper.
+    This is the mechanic that makes the `locked` trait real (puzzles.gates
+    shuts the way until it is solved). The seal once asked for a property
+    of the place that holds it, so two sealed rooms in one region could ask
+    the same thing; a code is drawn from the sealed place's own identity.
+    The wording does not say where the reader stands: the seal never
+    imprisons, so the reader may already be inside. Returns None when the
+    node isn't locked.
     """
-    if not node.properties.get("locked") or node.parent is None:
+    if not node.properties.get("locked"):
         return None
-    parent = node.parent
-    own_values = _property_values(node)
-    keys = [k for k in _LOCK_KEY_CANDIDATES
-            if isinstance(parent.properties.get(k), str)
-            and parent.properties[k].strip().lower() not in own_values]
-    if not keys:
-        return None
-    key = rng.choice(keys)
-    answer = parent.properties[key].strip().lower()
-    key_label = key.replace("_", " ")
-    hints = [
-        f"The keeper is {parent.name} — the {parent.level} that holds this place.",
-        f"Stand in the keeper and read its {key_label}.",
-        f"It begins with '{answer[0]}'.",
-    ]
+    code, tries, length, symbols = classics.code_and_tries(rng, difficulty)
     return Puzzle(
         name=f"The Sealed {node.level}",
         kind=PuzzleKind.LOCK,
-        prompt=(f"{node.name} is sealed. The lock listens for a truth about "
-                f"the {parent.level.lower()} that holds it: name its "
-                f"{key_label}, and the way opens."),
-        answer=answer,
-        hints=hints,
+        prompt=(f"A tumbler seal keeps {node.name}. Its code is "
+                f"{spell(length)} different digits, each from 1 to "
+                f"{symbols}. Earlier hands left their tries and what the "
+                f"seal answered. {classics.code_clauses(tries)}. Give "
+                "the code."),
+        answer=code,
+        hints=classics.code_hints(code, difficulty),
         max_attempts=_ATTEMPTS_BY_DIFFICULTY[difficulty],
         difficulty=difficulty,
     )
-
-
-def _make_riddle(node: SpatialNode, rng: random.Random, difficulty: int) -> Puzzle | None:
-    """Reuse a hand-written static-pool riddle/cipher/pattern for this scale,
-    de-leaked and selected per node. Returns None if the pool has nothing
-    usable, so the caller can fall back to a generated family."""
-    usable = _clean_pool_puzzles(node.level, node)
-    if not usable:
-        return None
-    # Hand-written riddles are a tiny pool (3-6 per level) serving thousands
-    # of nodes — unthrottled they repeat hundreds of times across a full
-    # world (measured: one riddle answered 410 nodes). Decline in proportion
-    # to pool size so riddles stay rare hand-crafted treats; the caller
-    # falls through to a generated family.
-    if rng.random() > min(1.0, len(usable) / 24):
-        return None
-    chosen = copy.deepcopy(rng.choice(usable))
-    # Give it the same fair attempt budget as generated puzzles at this tier.
-    chosen.max_attempts = max(chosen.max_attempts, _ATTEMPTS_BY_DIFFICULTY[difficulty])
-    chosen.difficulty = difficulty
-    return chosen
 
 
 # ── CAUSAL AUGURY (ADR-010): the world's dynamics as puzzle content ─────────
@@ -1159,32 +991,47 @@ def _make_causal_augury(node: SpatialNode, rng: random.Random,
 # ── Selector ─────────────────────────────────────────────────────────────────
 
 # Which families each difficulty tier draws from, and their relative weights.
-# Ciphers only appear beyond the gentlest tier.  World-reading families are
-# deliberately prominent at every difficulty: transform complexity and the
-# attempt budget vary, but whether the world matters does not. Riddles are
-# offered everywhere a clean hand-written example exists.
+# No family is a staple: the largest weight is under a twelfth of the total,
+# so a player walking the world meets a different kind of thinking at most
+# places. The unscrambled word is a warm-up and stays in the gentle tiers.
+# Every family here states all that its question needs; none sends the
+# player to read a label somewhere else (the retired lookup families did).
+_COMMON_WEIGHTS: list[tuple[str, int]] = [
+    ("sequence", 3), ("carving", 3), ("resonance", 4),
+    ("code", 4), ("witnesses", 4), ("arrivals", 4),
+    ("measures", 3), ("cairns", 3), ("letter_sum", 3),
+    ("riddle", 4), ("rhyme", 2), ("thread", 3), ("waking", 3),
+    ("lamps", 4), ("slide", 2), ("paths", 3),
+]
 _FAMILY_WEIGHTS: dict[int, list[tuple[str, int]]] = {
-    1: [("anagram", 3), ("sequence", 2), ("riddle", 3),
-        ("keeper", 4), ("compass", 4)],
-    2: [("anagram", 3), ("cipher", 2), ("sequence", 2), ("riddle", 3),
-        ("keeper", 4), ("compass", 4)],
-    3: [("anagram", 2), ("cipher", 3), ("sequence", 3), ("riddle", 2),
-        ("keeper", 4), ("compass", 4)],
-    4: [("anagram", 2), ("cipher", 4), ("sequence", 3), ("riddle", 2),
-        ("keeper", 4), ("compass", 4)],
+    1: [("anagram", 3)] + _COMMON_WEIGHTS,
+    2: [("anagram", 2)] + _COMMON_WEIGHTS,
+    3: list(_COMMON_WEIGHTS),
+    4: list(_COMMON_WEIGHTS),
 }
 
 _FAMILY_FN: dict[str, Callable[[SpatialNode, random.Random, int], Puzzle | None]] = {
-    "anagram":  _make_anagram,
-    "cipher":   _make_cipher,
-    "sequence": _make_sequence,
-    "riddle":   _make_riddle,
-    "enfold":   _make_enfold,
-    "lineage":  _make_lineage,
-    "bond":     _make_bond,
-    "keeper":   _make_keeper_witness,
-    "compass":  _make_ancestral_compass,
+    "anagram":    _make_anagram,
+    "sequence":   _make_sequence,
+    "carving":    _make_carving,
+    "resonance":  _make_resonance,
+    "code":       classics.make_codebreaker,
+    "witnesses":  classics.make_witnesses,
+    "arrivals":   classics.make_ledger,
+    "measures":   classics.make_measures,
+    "cairns":     classics.make_cairns,
+    "letter_sum": classics.make_letter_sum,
+    "riddle":     originals.make_riddle,
+    "rhyme":      originals.make_rhyme,
+    "thread":     originals.make_thread,
+    "waking":     originals.make_waking,
+    "lamps":      _make_lamps,
+    "slide":      _make_slide,
+    "paths":      _make_paths,
 }
+
+
+_DEALT_FAMILIES = frozenset({"riddle", "rhyme"})
 
 
 def build_puzzle(node: SpatialNode, epoch: int = 0) -> Puzzle:
@@ -1205,16 +1052,16 @@ def build_puzzle(node: SpatialNode, epoch: int = 0) -> Puzzle:
         "big"))
     difficulty = node_difficulty(node)
     families = list(_FAMILY_WEIGHTS.get(difficulty, _FAMILY_WEIGHTS[2]))
-    # A locked Room has one coherent meaning: its puzzle IS the contextual
-    # travel key written in the Region that holds it. The earlier weighted
-    # selection left some locked doors serving generic word puzzles, and the
-    # legacy static "four-digit lock" could impersonate this upgraded family.
-    # The static duplicate is retired; when a keeper key exists, this path is
-    # authoritative at every renewal epoch.
-    if node.properties.get("locked") and node.parent is not None:
-        lock = _make_lock(node, rng, difficulty)
+    # A sealed place has one coherent meaning: its puzzle IS the seal, at
+    # every renewal epoch. The seal draws from its own RNG domain, so the
+    # code does not shift if the weighted families below change.
+    if node.properties.get("locked"):
+        lock_rng = random.Random(int.from_bytes(hashlib.sha256(
+            f"seal:{node.level}:{naming.node_key(node)}:{epoch}"
+            .encode()).digest()[:8], "big"))
+        lock = _make_lock(node, lock_rng, difficulty)
         if lock is not None and not _answer_leaks(lock, node):
-            return _finish(lock, node, rng, epoch)
+            return _finish(lock, node, lock_rng, epoch)
     # The Causal Augury (ADR-010): a seed-pure hash elects ~10% of the
     # inhabited scales to serve the dynamics-prediction family. The whole
     # augury path runs in its own deterministic RNG domain (the generator's
@@ -1229,28 +1076,24 @@ def build_puzzle(node: SpatialNode, epoch: int = 0) -> Puzzle:
         augury = _make_causal_augury(node, augury_rng, difficulty)
         if augury is not None and not _answer_leaks(augury, node):
             return _finish(augury, node, augury_rng, epoch)
-    # Cosmic scales often serve an ENFOLD — the nesting itself as content
-    # (the mirror of the LOCK: look into the fold instead of up out of it).
-    if node.level in _ENFOLD_LEVELS:
-        families.append(("enfold", 6))
-    # Deep scales travel their lineage; atoms read the lattice that binds
-    # them — the relational families that de-flatten the middle world.
-    if node.level in _LINEAGE_LEVELS and node.parent is not None:
-        families.append(("lineage", 6))
-    if node.level == "Atom" and node.parent is not None:
-        families.append(("bond", 6))
-
     # Try families in a node-seeded weighted-random order; the first that yields
-    # a non-leaking puzzle wins. A family can decline (`riddle` on an empty/leaky
-    # pool) or be rejected here if its answer happens to surface in the prompt —
-    # e.g. the node name coincides with a numeric sequence answer.
+    # a non-leaking puzzle wins. A family can decline (no instance with one
+    # answer was found for this draw) or be rejected here if its answer happens
+    # to surface in the prompt — e.g. the node name coincides with a numeric
+    # sequence answer, or an authored riddle's answer is one of this place's
+    # own properties.
     names = [n for n, _ in families]
     weights = [w for _, w in families]
     while names:
         pick = rng.choices(range(len(names)), weights=weights, k=1)[0]
         family = names.pop(pick)
         weights.pop(pick)
-        puzzle = _FAMILY_FN[family](node, rng, difficulty)
+        if family in _DEALT_FAMILIES:
+            # Dealt from an authored pool by position, not by the RNG, so
+            # the renewal epoch is what makes a renewed place ask anew.
+            puzzle = _FAMILY_FN[family](node, rng, difficulty, epoch)
+        else:
+            puzzle = _FAMILY_FN[family](node, rng, difficulty)
         if puzzle is not None and not _answer_leaks(puzzle, node):
             return _finish(puzzle, node, rng, epoch)
 
@@ -1268,7 +1111,9 @@ def _finish(puzzle: Puzzle, node: SpatialNode, rng: random.Random,
     re-screened for answer leaks (a numeric answer could collide with a
     danger figure) and dropped, not the puzzle, on collision.
     """
-    dressing = _dress(node, rng)
+    # A seal is read from its threshold, where the place's own conditions are
+    # withheld, so its question is not dressed in one of them.
+    dressing = "" if puzzle.kind is PuzzleKind.LOCK else _dress(node, rng)
     if dressing:
         dressed = copy.copy(puzzle)
         dressed.prompt = f"{dressing} {puzzle.prompt}"

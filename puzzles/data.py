@@ -68,13 +68,6 @@ _GALAXY_PUZZLES = [
         hints=["Each term doubles the previous.", "2^5 = ?"],
     ),
     Puzzle(
-        name="The Star Density Navigation",
-        kind=PuzzleKind.NAVIGATION,
-        prompt="You travel from the galactic core outward: 3 sectors north, 2 sectors east, 3 sectors south. How many sectors east of the core are you?",
-        answer="2",
-        hints=["North and south cancel each other.", "Only the east displacement remains."],
-    ),
-    Puzzle(
         name="The Galactic Shape Riddle",
         kind=PuzzleKind.RIDDLE,
         prompt="I have arms that spiral outward from my center, containing billions of stars. What shape describes me?",
@@ -161,32 +154,11 @@ _PLANET_PUZZLES = [
 
 _ROOM_PUZZLES = [
     Puzzle(
-        name="The Shifted Message",
-        kind=PuzzleKind.CIPHER,
-        prompt="Decode this Caesar-3 cipher: HQWHU WKH YDXOW",
-        answer="enter the vault",
-        hints=["Each letter is shifted by 3.", "Shift each letter back by 3 positions."],
-    ),
-    Puzzle(
         name="The Silent Guardian",
         kind=PuzzleKind.RIDDLE,
         prompt="I speak without a mouth and hear without ears. I have no body, but I come alive with wind. What am I?",
         answer="echo",
         hints=["Think of sound.", "It bounces back."],
-    ),
-    Puzzle(
-        name="The Directional Trial",
-        kind=PuzzleKind.NAVIGATION,
-        prompt="You enter a corridor facing north. You turn right, walk forward, then turn left, walk forward. What direction are you now facing?",
-        answer="north",
-        hints=["Right from north is east.", "Left from east is north again."],
-    ),
-    Puzzle(
-        name="The Return Path",
-        kind=PuzzleKind.NAVIGATION,
-        prompt="From the entrance: go north, then east, then south. What single direction returns you to the start?",
-        answer="west",
-        hints=["Track your position step by step.", "You ended up one step east of where you started."],
     ),
     Puzzle(
         name="The Paradox Box",
@@ -213,25 +185,11 @@ _OBJECT_PUZZLES = [
         hints=["It pulls things together across every scale.", "Seven letters. Shapes every planet."],
     ),
     Puzzle(
-        name="The Crystal Cipher",
-        kind=PuzzleKind.CIPHER,
-        prompt="A crystal terminal displays encoded text: FUBVWDO. Decode this Caesar-3 cipher.",
-        answer="crystal",
-        hints=["Each letter is shifted forward by 3.", "Shift back by 3 to reveal the material."],
-    ),
-    Puzzle(
         name="The Metal Anagram",
         kind=PuzzleKind.ANAGRAM,
         prompt="Unscramble this material found in ancient mechanisms: LATEM",
         answer="metal",
         hints=["Used in tools and armor.", "Five letters, rearranged."],
-    ),
-    Puzzle(
-        name="The Stone Cipher",
-        kind=PuzzleKind.CIPHER,
-        prompt="The rune stone bears a Caesar-3 cipher: VWRQH",
-        answer="stone",
-        hints=["Each letter shifted forward by 3.", "Shift back by 3."],
     ),
 ]
 

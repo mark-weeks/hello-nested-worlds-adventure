@@ -7,6 +7,7 @@ from typing import List
 from multiverse.node import SpatialNode
 from puzzles.data import DEFAULT_POOL, LEVEL_POOLS
 from puzzles.generators import CANONICAL_LEVELS, build_puzzle, node_rng
+from puzzles.judge import feedback
 from puzzles.types import Puzzle, PuzzleResult
 
 
@@ -102,7 +103,7 @@ class PuzzleEngine:
                 print("(You leave the puzzle for another traveler.)")
                 break
             result = puzzle.attempt(guess)
-            hint = puzzle.hint()
+            hint = feedback(puzzle, guess) or puzzle.hint()
 
             if result == PuzzleResult.SOLVED:
                 print("Correct!")

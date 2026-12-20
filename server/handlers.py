@@ -34,8 +34,10 @@ from multiverse.utils import (
 from multiverse.verbs import (
     verb_for_level,
 )
+from puzzles import boards as puzzle_boards
 from puzzles import gates
 from puzzles.engine import PuzzleEngine
+from puzzles.judge import feedback as puzzle_feedback, is_correct
 from server import guard, imageprompt, moderation, observability, participation
 from server.rooms import (
     agent_enter, agent_leave, agent_move, agent_persona, broadcast, company_at, get_room,
@@ -2182,6 +2184,14 @@ class Handler(BaseHTTPRequestHandler):
             # Difficulty is a per-node property (1 gentle … 4 hard), surfaced so
             # a player can pick their own challenge while exploring.
             "difficulty":   p.difficulty,
+            # A board puzzle's public starting state and how its answer is
+            # judged, so a client can draw the board and let the player
+            # work it. Neither carries the solution.
+            "mode":         p.mode,
+            "board":        p.board,
+            # The longest move list the judge reads, so a client can stop
+            # a player before a longer one is refused and costs an attempt.
+            "max_moves":    puzzle_boards.MAX_MOVES if p.mode in puzzle_boards.MODES else None,
             # Solves and pooled attempts are permanent world state, not a
             # client-session detail. Returning them here keeps revisiting a
             # puzzle from presenting a fresh input for something the world
@@ -2340,7 +2350,7 @@ class Handler(BaseHTTPRequestHandler):
         p              = puzzles[0]
         effective_node = target.name
         room           = get_room(seed)
-        correct        = answer.lower() == p.answer.lower()
+        correct        = is_correct(p, answer)
 
         changed = None
         secondary_notifications = []
@@ -2411,6 +2421,10 @@ class Handler(BaseHTTPRequestHandler):
                   if not correct and not failed
                   and session.attempts <= len(p.hints)
                   else None)
+        # A question that answers a miss (the resonant word) says what
+        # this guess rang, in place of a fixed hint.
+        if not correct and not failed:
+            hint = puzzle_feedback(p, answer) or hint
 
         contributors = sorted(session.contributors)
 

@@ -21,6 +21,7 @@ import persistence
 from multiverse.generator import generate_node_hierarchy
 from multiverse.store import GENERATOR_VERSION
 from puzzles.generators import build_puzzle
+from puzzles.types import PuzzleKind
 
 
 def _walk(node):
@@ -36,10 +37,11 @@ def _write_manifest(path: Path, seed: int) -> None:
         if node.level != "Region":
             continue
         puzzle = build_puzzle(node)
-        if puzzle.name.startswith(("The Keeper Witness", "The Ancestral Compass")):
+        # A plain typed answer, so the capture can enter it as one line.
+        if not puzzle.mode and puzzle.kind is not PuzzleKind.LOCK:
             candidates.append((node, puzzle))
     if not candidates:
-        raise RuntimeError("launch world has no world-reading Region puzzle")
+        raise RuntimeError("launch world has no typed-answer Region puzzle")
     node, puzzle = candidates[0]
     path.write_text(json.dumps({
         "seed": seed,

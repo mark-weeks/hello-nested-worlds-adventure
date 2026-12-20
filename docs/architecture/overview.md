@@ -129,9 +129,10 @@ Interactive terminal session (`run_session`) with three modes — spatial (`go`/
 ### `puzzles/` — Embedded Challenges
 - **`types.py`** — `Puzzle` dataclass (kind, attempts, hints, result)
 - **`engine.py`** — `PuzzleEngine` (attach, collect, run); puzzles live in the engine keyed by node name, never in `node.properties`
-- **`generators.py`** — per-node generation for all 11 scales: world-reading families (contextual seals, lineage/bond/enfold puzzles, Keeper Witnesses, Ancestral Compasses), the Causal Augury prediction family (ADR-010), and the decode families (anagrams, ciphers, sequences, riddles) as a minority. `node_difficulty` draws each node's 1–4 rating from its identity, never from depth
+- **`generators.py`** — per-node generation for all 11 scales: weighted selection among the reasoning families (`classics.py`: tumbler codes, witnesses, arrivals, measures, last stone, letter sums; `originals.py`: the Single Thread, the Waking, riddles and scale rhymes; the Resonant Word, hidden-method carvings and number patterns here), the three boards (`boards.py`: lamps, sliding frame, turning channels), the Causal Augury prediction family (ADR-010), and a small share of anagrams. `node_difficulty` draws each node's 1–4 rating from its identity, never from depth
+- **`judge.py`** — the one place an answer is decided: typed words, sets, orderings, board move lists replayed on the public board, and the Resonant Word's per-letter feedback
 - **`gates.py`** — sealed passages (the LOCK puzzle's fiction made mechanical); a seal never traps someone already inside
-- **`instances.py`** — durable first-use puzzle content: the definition a node first served is stored with its public evidence and an `epoch`; pure generators still describe future instances
+- **`instances.py`** — durable first-use puzzle content: the definition a node first served is stored with its public evidence and an `epoch`; pure generators still describe future instances. An unsolved stored question from a retired family is succeeded by a current one at read time; its row is not rewritten
 - **`quality.py`** — the executable ecology census behind `scripts/puzzle_quality.py`; **`data.py`** — static fallback pools for unknown levels
 - The server validates attempts so the answer never leaves the server; superseded questions are refused without consuming an attempt
 

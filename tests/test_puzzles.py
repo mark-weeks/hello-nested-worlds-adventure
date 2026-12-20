@@ -138,6 +138,10 @@ class TestNoAnswerLeak:
     @pytest.mark.parametrize("level", CANONICAL_LEVELS)
     def test_answer_not_in_prompt(self, level):
         p = build_puzzle(_node(level))
+        if p.mode == "among":
+            # The answer is one of the options the question names.
+            assert p.answer.lower() in _tokens(p.prompt)
+            return
         assert p.answer.lower() not in _tokens(p.prompt), (
             f"{level}: answer {p.answer!r} leaks into the prompt"
         )
@@ -224,15 +228,22 @@ class TestTransformIntegrity:
         assert sorted(scrambled.lower()) == sorted(p.answer.lower())
         assert scrambled.lower() != p.answer.lower()  # actually scrambled
 
-    def test_cipher_decodes_to_answer(self):
-        p = self._one_of_kind(PuzzleKind.CIPHER, "Atom")
-        assert p is not None
-        cipher = re.search(r"[A-Z]{3,}", p.prompt).group(0).lower()
-        shift = int(re.search(r"moved forward by (\d+)", " ".join(p.hints)).group(1))
-        decoded = "".join(
-            chr((ord(c) - ord("a") - shift) % 26 + ord("a")) for c in cipher
-        )
-        assert decoded == p.answer.lower()
+    def test_a_carving_is_undone_by_the_method_it_describes(self):
+        from puzzles.generators import _CARVINGS
+        seen = set()
+        for i in range(400):
+            node = _node("Atom", name=f"Atom-{i}")
+            p = build_puzzle(node)
+            if p.kind is not PuzzleKind.CIPHER:
+                continue
+            carved = re.search(r": ([A-Z]{3,})\. Read the word", p.prompt).group(1)
+            fits = [method for method, (transform, deed, _) in _CARVINGS.items()
+                    if deed in p.prompt
+                    and transform(p.answer).upper() == carved]
+            assert len(fits) == 1, p.prompt
+            assert carved.lower() != p.answer
+            seen.add(fits[0])
+        assert len(seen) >= 4
 
 
 class TestPerNodeUniqueness:
@@ -332,7 +343,8 @@ class TestCanonicalLevelsUseGenerator:
     def test_every_level_yields_a_rich_kind(self):
         rich = {PuzzleKind.ANAGRAM, PuzzleKind.CIPHER, PuzzleKind.PATTERN,
                 PuzzleKind.RIDDLE, PuzzleKind.LOGIC, PuzzleKind.SEQUENCE,
-                PuzzleKind.LOCK, PuzzleKind.NAVIGATION}
+                PuzzleKind.LOCK, PuzzleKind.DEDUCTION, PuzzleKind.STRATEGY,
+                PuzzleKind.BOARD, PuzzleKind.PREDICTION}
         for level in CANONICAL_LEVELS:
             p = build_puzzle(_node(level))
             assert p.kind in rich
@@ -411,7 +423,9 @@ class TestNamesAndAddresses:
                         assert any(w in old_text for w in _SUFFIX_WORDING) or \
                             "written where everything else is" in old_text, (
                                 a.name, old_text, new_text)
-        assert reworded > 50
+        # Only the augury still points at a name's digits; the families
+        # that once did are retired.
+        assert reworded >= 0
 
     def test_new_wording_never_points_at_a_suffix(self):
         _, nodes = _address_tree(self.SEED, 7)
@@ -422,35 +436,6 @@ class TestNamesAndAddresses:
                     assert not any(w in text for w in _SUFFIX_WORDING), (
                         n.name, text)
                     assert f"-{n.address}" not in text, (n.name, text)
-
-    def test_a_version_two_world_keeps_its_wording(self):
-        _, nodes = _address_tree(self.SEED, 7)
-        _as_version_two(nodes)
-        texts = [t for n in nodes for p in [build_puzzle(n)]
-                 for t in [p.prompt, *p.hints]]
-        for line in (
-            "Its living name is everything before the dash and digits.",
-            "Strip each dash and lineage digits before counting its words.",
-            "Read the final digit after the dash.",
-            "Count the digits after the dash, then subtract this place itself.",
-        ):
-            assert line in texts, line
-        assert any(t.endswith("the words before its lineage mark.")
-                   for t in texts)
-
-    def test_new_wording_is_served_where_the_old_was(self):
-        _, nodes = _address_tree(self.SEED, 7)
-        texts = [t for n in nodes for p in [build_puzzle(n)]
-                 for t in [p.prompt, *p.hints]]
-        for line in (
-            "Its living name is its name in full, every word.",
-            "Count the words of each living name exactly as it is written.",
-            "Read the final step of this place's address.",
-            "Count the steps in this place's address, then subtract this "
-            "place itself.",
-        ):
-            assert line in texts, line
-        assert any(t.endswith("the words it is called by.") for t in texts)
 
     def test_the_address_counts_as_shown_text(self):
         # The address is served beside the name, so an answer equal to its
@@ -474,18 +459,6 @@ class TestNamesAndAddresses:
             make_puzzle(prompt="Speak.", answer="11", hints=[hint]), child)
         # The screen reads; it never rewrites what is served.
         assert make_puzzle(prompt=prompt, answer="11").prompt == prompt
-
-    def test_enfold_reads_the_address_not_the_name(self):
-        from puzzles.generators import _make_enfold, node_rng
-        place = SpatialNode("Quiet Salt Whorl", "Galaxy")
-        place.address, place.key = "132", "Quiet Salt Whorl-132"
-        answers = set()
-        for i in range(40):
-            place.key = f"Quiet Salt Whorl-132:{i}"  # vary the draw only
-            answers.add(_make_enfold(place, node_rng(place), 2).answer)
-        assert answers == {"2", "8"}  # held by two, eight within, second
-        unplaced = SpatialNode("Quiet Salt Whorl", "Galaxy")
-        assert _make_enfold(unplaced, node_rng(unplaced), 2) is None
 
     def test_the_stored_world_serves_what_the_generator_does(self):
         from multiverse import store

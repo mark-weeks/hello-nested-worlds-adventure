@@ -3,6 +3,8 @@ import "../../../static/intents.js";
 import "../../../static/clientlogic.js";
 import { betaKey, withKey } from "../auth.js";
 import Interventions from "./Interventions.jsx";
+import PuzzleBoard from "./PuzzleBoard.jsx";
+import { isBoard } from "../board.js";
 import { changeLine, conditionRows } from "../panelRows.js";
 import { displayName } from "../names.js";
 import { speakGroups, speakTargets } from "../speakTargets.js";
@@ -47,7 +49,7 @@ export default function Interact({ node, seed, depth, playerName, onSolved, onNo
   return (
     <section id="interactions" aria-label="Interact here" tabIndex={-1} style={s.wrap}>
       {sealed && <p id="seal-notice" role="status" style={s.seal}>
-        {sealed.opened ? "The seal has opened. You are inside." : <>{displayName(sealed.room)} is sealed. {tab === "puzzle" ? "Type its key in the answer box below to enter." : "Choose Puzzle to type its key and enter. Anything typed under Speak is spoken, not tried as the key."}{sealed.keeper ? ` The key is written in ${displayName(sealed.keeper)}.` : ""}{sealed.beyond ? ` ${displayName(sealed.beyond)} lies beyond the seal.` : ""}</>}
+        {sealed.opened ? "The seal has opened. You are inside." : <>{displayName(sealed.room)} is sealed. {tab === "puzzle" ? "Type its key in the answer box below to enter." : "Choose Puzzle to type its key and enter. Anything typed under Speak is spoken, not tried as the key."} Its key is a code, worked out from the tries its question lists.{sealed.beyond ? ` ${displayName(sealed.beyond)} lies beyond the seal.` : ""}</>}
       </p>}
       <div className="interface-tabs" role="group" aria-label="Interaction mode">
         <button
@@ -97,7 +99,7 @@ function Evidence({ seed, node, epoch, outside = false }) {
     </div>
   );
   // From outside a sealed room, its own readings are part of what the seal
-  // withholds; the places that hold it, where the key is written, stay shown.
+  // withholds; the places that hold it stay shown.
   const rows = Array.isArray(state) ? state.filter(row => !(outside && row.node === node.name)) : null;
   return (
     <details id="question-evidence" onToggle={read} style={{fontSize: ".875rem"}}>
@@ -282,6 +284,8 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside
   const [result, setResult] = useState(null); // {correct,result,hint,solver}
   const [busy, setBusy] = useState(false);
   const [retryable, setRetryable] = useState(false);
+  // What the Resonant Word answered to each miss, kept while the question is open.
+  const [echoes, setEchoes] = useState([]);
 
   // Only the newest read of the question may write what is shown: an older
   // one answering late, with a result or an error, is ignored.
@@ -297,6 +301,7 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside
       if (!r.ok || data.error) { setStatus(data.error || "The question could not be reached. Try again."); setRetryable(true); return; }
       if (!data.found) { setStatus("No puzzle at this place."); return; }
       setPuzzle(data);
+      setAnswer(""); setEchoes([]);
       setAttempt(data.attempt ?? 0);
       setResult(data.solved ? {
         correct: true,
@@ -347,6 +352,7 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside
       setStatus("");
       setResult(data);
       right = !!data.correct;
+      if (!right && puzzle.mode === "resonance" && data.hint) setEchoes(heard => [...heard, { guess: a, echo: data.hint }]);
       setAttempt(data.attempt ?? attempt + 1);
       // If this node was sealed, the solve IS the key: tell App to walk
       // through the now-open door off the HTTP response itself — the same
@@ -376,6 +382,8 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside
   const solved = !!(result && result.correct);
   const remaining = Math.max(0, puzzle.max_attempts - attempt);
   const difficulty = Math.min(4, Math.max(1, puzzle.difficulty ?? 2));
+  const board = isBoard(puzzle);
+  const resonant = puzzle.mode === "resonance";
   return (
     <div style={s.panel}>
       <div style={s.pKind}>
@@ -390,8 +398,14 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside
       {/* A solved question is shown as what was asked, not as a standing claim. */}
       {solved && <div id="puzzle-solved-line" style={s.correct}>{node.sealed === false ? "This seal is open. " : ""}This question is answered. It asked:</div>}
       <div style={solved ? s.pAsked : s.pPrompt}>{puzzle.prompt}</div>
-      <Evidence key={`${node.name}-${puzzle.epoch}`} seed={seed} node={node} epoch={puzzle.epoch} outside={outside} />
+      {/* Only a forecast reads the world's conditions; the other questions carry all they need. */}
+      {puzzle.kind === "PREDICTION" && <Evidence key={`${node.name}-${puzzle.epoch}`} seed={seed} node={node} epoch={puzzle.epoch} outside={outside} />}
       {status && <div role="status">{status} <button onClick={find}>Reopen question</button></div>}
+      {/* A board is worked by its cells; the moves made are the answer. */}
+      {board && !solved && <PuzzleBoard key={`board-${node.name}-${puzzle.epoch}`} board={puzzle.board} limit={puzzle.max_moves || 400} disabled={!!done || busy} onMoves={setAnswer} />}
+      {echoes.length > 0 && !solved && <ol id="puzzle-echoes" aria-label="What the word answered" style={s.echoes}>
+        {echoes.map((heard, i) => <li key={i}>{heard.echo}</li>)}
+      </ol>}
       {/* An answered question offers no box to type in. */}
       <input
         aria-label="Puzzle answer"
@@ -400,13 +414,13 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside
         value={answer}
         maxLength={128}
         disabled={done}
-        hidden={solved}
+        hidden={solved || board}
         placeholder="Your answer…"
         onChange={e => setAnswer(e.target.value)}
         onKeyDown={e => { if (e.key === "Enter") submit(); }}
       />
       {!done && <div id="puzzle-attempts" style={s.attempts}>{remaining} of {puzzle.max_attempts} attempt{puzzle.max_attempts !== 1 ? "s" : ""} left.</div>}
-      {!done && <button style={s.btn} onClick={submit} disabled={busy}>Submit</button>}
+      {!done && <button style={s.btn} onClick={submit} disabled={busy || (board && !answer)}>{board ? "Submit these moves" : "Submit"}</button>}
       {result && result.correct && (
         <div style={s.correct}>
           {result.persisted ? "Already resolved" : "Correct"}
@@ -423,8 +437,8 @@ function Puzzle({ node, seed, depth, playerName, onSolved, answered = 0, outside
       )}
       {result && !result.correct && result.result === "UNSOLVED" && (
         <div style={s.wrong}>
-          Wrong. {remaining} attempt{remaining !== 1 ? "s" : ""} left.
-          {result.hint ? <div style={s.pHint}>Hint: {result.hint}</div> : null}
+          {board ? "These moves do not reach the goal." : resonant ? "Not the word." : "Wrong."} {remaining} attempt{remaining !== 1 ? "s" : ""} left.
+          {result.hint && !resonant ? <div style={s.pHint}>Hint: {result.hint}</div> : null}
         </div>
       )}
     </div>
@@ -461,5 +475,6 @@ const s = {
   failed: { color:"var(--attention)" },
   wrong: { color:"var(--attention)" },
   pHint: { color:"var(--muted)", marginTop:8 },
+  echoes: { margin:0, paddingLeft:"1.25rem", display:"flex", flexDirection:"column", gap:6, fontSize:".875rem" },
   reward: { color:"var(--muted)", marginTop:8 },
 };

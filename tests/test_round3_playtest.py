@@ -1,6 +1,5 @@
 """Round 3 agent playtest: question wording, refusal reasons and who a place says is here."""
 import json
-import re
 from types import SimpleNamespace
 
 import pytest
@@ -47,61 +46,17 @@ def _pin(node_name, puzzle, prompt):
 
 
 class TestCipherStatesItsShift:
-    def test_the_stated_shift_decodes_the_inscription(self):
-        seen = 0
-        for node in _walk(generate_node_hierarchy(seed=42, max_depth=6)):
-            puzzle = generators.build_puzzle(node)
-            if puzzle is None or puzzle.kind is not PuzzleKind.CIPHER or "turned forward" not in puzzle.prompt:
-                continue
-            stated = re.search(r"turned forward (\d+) places? through the alphabet: ([A-Z]+)\.", puzzle.prompt)
-            assert stated, puzzle.prompt
-            assert _decode(stated.group(2), int(stated.group(1))) == puzzle.answer
-            assert puzzle.answer not in puzzle.prompt.lower()
-            seen += 1
-        assert seen >= 3
-
     def test_one_place_is_singular(self):
         assert generators._places(1) == "1 place"
         assert generators._places(4) == "4 places"
 
 
 class TestPinnedQuestionsReadInCurrentWording:
-    @pytest.mark.parametrize("now, then", [
-        (": name its ", ": speak its "),
-        (". Give the three-letter sigil.", ". Speak the three-letter sigil."),
-        (". Give those ", ". Speak those "),
-        ("? Give its number.", "? Speak its number."),
-    ])
-    def test_an_old_question_no_longer_says_speak_and_keeps_its_stored_row(self, now, then):
-        node, puzzle = next((n, p) for n in _walk(generate_node_hierarchy(seed=42, max_depth=8))
-                            for p in [generators.build_puzzle(n)] if p is not None and now in p.prompt)
-        old = puzzle.prompt.replace(now, then)
-        _pin(node.name, puzzle, old)
-        served = instances.get_puzzle(382, node)
-        assert served.prompt == puzzle.prompt
-        assert instances.peek_puzzle(382, node).prompt == puzzle.prompt
-        assert served.answer == puzzle.answer and served.hints == puzzle.hints
-        # Read forward, never rewritten.
-        assert json.loads(puzzle_content.read(382, node.name, 0)[1])["prompt"] == old
-
     def test_no_generated_question_says_speak(self):
         for node in _walk(generate_node_hierarchy(seed=42, max_depth=7)):
             puzzle = generators.build_puzzle(node)
             if puzzle is not None and puzzle.kind is not PuzzleKind.RIDDLE:
                 assert "speak" not in puzzle.prompt.lower(), puzzle.prompt
-
-    def test_an_old_cipher_states_the_shift_its_answer_implies(self):
-        node, puzzle = _first(PuzzleKind.CIPHER)
-        old = re.sub(r"turned forward \d+ places? through", "turned forward through", puzzle.prompt)
-        assert old != puzzle.prompt
-        _pin(node.name, puzzle, old)
-        assert instances.get_puzzle(382, node).prompt == puzzle.prompt
-
-    def test_an_old_cipher_that_does_not_decode_evenly_is_left_as_pinned(self):
-        node, puzzle = _first(PuzzleKind.CIPHER)
-        old = "An inscription, each letter turned forward through the alphabet: ZZZQ. Read what it says."
-        _pin(node.name, puzzle, old)
-        assert instances.get_puzzle(382, node).prompt == old
 
     def test_other_wording_is_untouched(self):
         root = store.world_tree(382)
