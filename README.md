@@ -327,6 +327,7 @@ Environment variables (see `.env.example`):
 | `NESTED_WORLDS_ALLOW_HISTORY_PRUNE` | Explicit confirmation flag for the above. Do not set it casually. | unset |
 | `SENTRY_DSN` | Optional. `sentry-sdk` ships as a default dependency; set the DSN to forward unhandled handler exceptions to Sentry. | unset |
 | `SENTRY_ENVIRONMENT` | Tag for the Sentry environment field. | `production` |
+| `NESTED_WORLDS_POSTHOG_KEY` / `NESTED_WORLDS_POSTHOG_HOST` | Optional product analytics, meant for the staging twin. Set both, a PostHog project token (`phc_...`) and its https ingestion host, to send play events from the server and to let the `/app` client record sessions. With either one missing or malformed, nothing is sent and the page security policy is unchanged. See the [runbook](docs/infrastructure/fly-deployment.md#optional-product-analytics-on-staging). | unset |
 | `ENFOLDED_GITHUB_TOKEN` | Operator-only: lets `python main.py ideas publish` open a GitHub issue from a reviewed Ideas brief. Never set it on the server; see the [Ideas operator guide](docs/development/community-ideas.md#explicit-github-promotion). | unset |
 
 The browser frontend (`frontend/`) is a separate Vite project:

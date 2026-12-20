@@ -264,7 +264,7 @@ function Speak({ draft, node, seed, playerName, agentsHere = [], met = [], initi
         {loading ? "…" : (target === "node" ? "Speak to this place" : `Speak to ${target}`)}
       </button>
       {/* What was sent stays readable above its reply, outside the announced reply itself. */}
-      {response && said && <p id="speak-said" className="quiet" style={{margin: 0}}>You: {said}</p>}
+      {response && said && <p id="speak-said" className="quiet ph-no-capture" style={{margin: 0}}>You: {said}</p>}
       <div role="status" style={response && !loading && response.kind !== "reply" ? s.respError : s.resp}>
         {response?.disclosure && <p className="metadata">{response.disclosure}</p>}
         {response && <span>{response.line || "(no response)"}</span>}

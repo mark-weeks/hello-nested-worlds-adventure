@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import { withKey } from "./auth.js";
+import { startAnalytics } from "./analytics.js";
 import "../../static/participation.js";
 import "../../static/participation.css";
 import "../../static/reporting.js";
@@ -26,6 +27,8 @@ window.addEventListener("unhandledrejection", e =>
 // Read the current server notice before mounting gameplay. An earlier intro
 // preference never substitutes for this participant's affirmative choice.
 globalThis.EnfoldedParticipation.ensure().then(() => {
+  // Only after the notice: nothing is recorded for someone who has not agreed.
+  startAnalytics();
   createRoot(document.getElementById("root")).render(
     <StrictMode>
       <App />

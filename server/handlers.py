@@ -38,7 +38,7 @@ from puzzles import boards as puzzle_boards
 from puzzles import gates
 from puzzles.engine import PuzzleEngine
 from puzzles.judge import feedback as puzzle_feedback, is_correct
-from server import guard, imageprompt, moderation, observability, participation
+from server import guard, imageprompt, moderation, observability, participation, product_analytics
 from server.rooms import (
     agent_enter, agent_leave, agent_move, agent_persona, broadcast, company_at, get_room,
     puzzle_attempt, refresh_puzzle_session, will_store_guess,
@@ -819,9 +819,12 @@ class Handler(BaseHTTPRequestHandler):
                 "Content-Security-Policy",
                 "default-src 'self'; "
                 "script-src 'self'; "
-                "connect-src 'self' ws: wss:; "
+                # Only the app page may reach the operator's analytics host,
+                # and only while the operator has turned analytics on.
+                f"connect-src 'self' ws: wss:{product_analytics.csp_connect_sources()}; "
                 "style-src 'self' 'unsafe-inline'; "
-                "img-src 'self' blob: data: https://fal.media https://*.fal.media;",
+                "img-src 'self' blob: data: https://fal.media https://*.fal.media;"
+                f"{product_analytics.csp_worker_directive()}",
             )
         self.end_headers()
         self.wfile.write(body)
@@ -966,8 +969,8 @@ class Handler(BaseHTTPRequestHandler):
         if intervention_api.handle(self, path, qs) or ideas_api.handle(self, path, qs) or participant_api.handle(self, path, qs) or situation_api.handle(self, path, qs):
             return
 
-        from server import scene_image_api
-        if scene_image_api.handle(self, path):
+        from server import analytics_api, scene_image_api
+        if analytics_api.handle(self, path, qs) or scene_image_api.handle(self, path):
             return
         if path.startswith("/media/"):
             import mimetypes

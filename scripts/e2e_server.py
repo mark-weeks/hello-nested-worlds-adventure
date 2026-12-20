@@ -29,6 +29,8 @@ if __name__ == '__main__':
         if args.preseed is not None:
             from multiverse import store
             store.ensure_born(args.preseed)
+        from server import product_analytics
+        product_analytics.start()  # off unless a spec sets its two settings
         server = _ThreadedServer(('127.0.0.1', args.port), _Handler)
         if args.pump:
             heartbeat.start_pump()
