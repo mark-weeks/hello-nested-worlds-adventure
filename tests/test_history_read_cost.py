@@ -163,3 +163,18 @@ def test_puzzle_attempt_epoch_check_ignores_other_places(solved, monkeypatch):
         with puzzle_attempt(room, node, puzzle, 'Bob', False, expected_epoch=0):
             pytest.fail('An old epoch must never be accepted')
     assert len(epoch_reads) == 2
+
+
+def test_returning_to_speak_skips_unrelated_world_events(busy_place):
+    from persistence.speech import recent_exchanges
+
+    owner, node, _ = busy_place
+    actor = db._credential_digest('nw_' + 'b' * 32)[:16]
+    for kind in ('PLAYER_SPEAK', 'AGENT_VOICE'):
+        db.record_mutation(382, node, kind, 'History reader',
+                           {'agent': 'Sela', 'message': 'Hello', 'reply': 'Welcome'},
+                           actor_identity=actor)
+    with db.agent_work_budget(5_000):
+        for traveler, target in ((False, node), (True, 'Sela')):
+            turns = recent_exchanges(382, owner, target, traveler=traveler)
+            assert [t['response'] for t in turns] == ['Welcome']
