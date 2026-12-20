@@ -8,7 +8,11 @@ Section: Changed
   follow-up explains the two audiences, 20 recorded turns, local actions,
   renewal and first finishes. It separates the changes from proposals for
   keepsakes, private milestones and voluntary comparisons.
-  **Verified:** five Guide HTTP tests passed. Checked both decision links
-  and kept new instructions outside the temporary-world copy replacements.
+  The Guide now names both credit lists, links directly to contributions,
+  distinguishes starting an attempt from its effects and explains how a
+  temporary world can lose progress. The companion client PR #232 keeps
+  the Guide glossary and Conditions definitions together.
+  **Verified:** 43 Python and 12 panel tests passed, including Guide HTTP
+  and glossary checks. Checked both decision links.
   **Irreversibility check:** none — Guide and documentation only. No
   migration, write path, birth or golden change, world-meta pin or era bank.

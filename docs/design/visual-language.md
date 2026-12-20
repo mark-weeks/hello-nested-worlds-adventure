@@ -211,10 +211,10 @@ outside the map.
 
 Conditions and History are disclosed when needed. Speak switches between
 the place or named inhabitant and Travelers & chat. The group composer
-identifies its audience and links to recording terms. Mute,
-volume and the account menu (avatar, Identity, Journal, Privacy & recording,
-Player's Guide, Ideas)
-sit in the page corner on both views. The map keeps its existing Observe capability inside Travelers.
+identifies its audience and links to recording terms. Both views keep mute,
+volume and the account menu in the page corner. The menu includes the
+avatar, Identity, Journal, Privacy & recording, Player's Guide and Ideas.
+The map keeps its existing Observe capability inside Travelers.
 Player presence uses a diamond and solid ring; inhabitants use a star and dashed
 ring. Presence below the visible horizon uses sparser patterns. Names and personas
 remain available; color supplements these cues. Observation meters keep both their
