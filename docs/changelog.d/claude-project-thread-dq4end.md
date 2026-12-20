@@ -81,7 +81,7 @@ Status: checklist "On puzzles" note: "world-reading" no longer describes the puz
   After the review fixes the affected checks were rerun, not the whole suite: Ruff clean, 354 Python in the
   puzzle, seal, pin, contract and fragment files, 438 Vitest, bundle rebuilt and fresh, and the 17 tests of
   `puzzle-boards.spec.js` and `map-seal.spec.js` (two of them new: keyboard focus and the move limit).
-  After the second review: Ruff clean, 333 Python in the same files (57 in `test_puzzle_families.py`), 438
+  After the second review: Ruff clean, 333 Python in the same files (56 in `test_puzzle_families.py`), 438
   Vitest, bundle rebuilt and committed, and 20 browser tests in the board, seal and round 5 specs.
   **Irreversibility check:** golden re-pin, intentional and owner-approved for this change on 2026-12-19 (the
   proposal card stated that picking a build option approves it): the eight puzzle digests in
