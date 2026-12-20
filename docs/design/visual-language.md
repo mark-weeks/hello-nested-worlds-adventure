@@ -209,8 +209,11 @@ The name, scale, position and description remain in the single identity block.
 Resizing keeps the current pan and zoom unless the selected marker would fall
 outside the map.
 
-Conditions, History and Travelers & chat are disclosed when needed. Mute,
-volume and the account menu (avatar, identity, Journal, Player's Guide, Ideas)
+Conditions and History are disclosed when needed. Speak switches between
+the place or named inhabitant and Travelers & chat. The group composer
+identifies its audience and links to recording terms. Mute,
+volume and the account menu (avatar, Identity, Journal, Privacy & recording,
+Player's Guide, Ideas)
 sit in the page corner on both views. The map keeps its existing Observe capability inside Travelers.
 Player presence uses a diamond and solid ring; inhabitants use a star and dashed
 ring. Presence below the visible horizon uses sparser patterns. Names and personas
