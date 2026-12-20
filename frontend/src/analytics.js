@@ -11,6 +11,8 @@
 //     carries `ph-no-capture`, so it is neither replayed nor read on a click;
 //   - the invitation key and invited name, should either ever appear in a URL;
 //   - console output and network requests, which can carry both.
+// Lines the player sent to a place or traveler are blocked the same way.
+// Recording also stops whenever the participation notice reopens.
 // The page's security policy allows scripts from this server only, so the
 // recorder is bundled here and nothing is loaded from PostHog at run time.
 
@@ -34,7 +36,7 @@ export function scrubUrl(value) {
 // PostHog's before_send hook: every string property passes through scrubUrl,
 // whichever property a future SDK version puts an address in.
 export function scrubEvent(event) {
-  if (!event) return event;
+  if (!event || paused) return null;
   for (const bag of [event.properties, event.$set, event.$set_once]) {
     if (!bag) continue;
     for (const [name, value] of Object.entries(bag)) {
@@ -68,6 +70,32 @@ export function analyticsOptions(config) {
 }
 
 let started = false;
+let paused = false;
+let client = null;
+let ask = null;
+
+// While the participation notice is in front of the player nothing is
+// recorded or sent: they have not agreed to the text they are reading. When
+// it closes, the server is asked again, and only an answer that says
+// `enabled` (it refuses until the notice is accepted) resumes recording.
+export async function noticeChanged(open) {
+  if (!client) return;
+  if (open) {
+    paused = true;
+    client.stopSessionRecording();
+    return;
+  }
+  try {
+    const response = await ask(withKey("/analytics/config"));
+    const config = response.ok ? await response.json() : null;
+    if (!config || config.enabled !== true || !paused) return;
+    paused = false;
+    client.startSessionRecording();
+  } catch { /* still paused */ }
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("enfolded:notice", event => { noticeChanged(event.detail?.open === true); });
+}
 
 // Called once the participation notice has been answered. Never throws and
 // never delays the app: every failure leaves analytics off.
@@ -87,6 +115,8 @@ export async function startAnalytics(fetcher = globalThis.fetch,
     const posthog = await load();
     if (started) return false;
     started = true;
+    client = posthog;
+    ask = fetcher;
     posthog.init(config.key, analyticsOptions(config));
     posthog.identify(config.distinct_id);
     return true;
@@ -95,4 +125,4 @@ export async function startAnalytics(fetcher = globalThis.fetch,
   }
 }
 
-export function resetAnalyticsForTests() { started = false; }
+export function resetAnalyticsForTests() { started = false; paused = false; client = null; ask = null; }

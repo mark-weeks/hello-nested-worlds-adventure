@@ -78,7 +78,11 @@ _worker: threading.Thread | None = None
 
 def _read_host(raw: str) -> str:
     """Return a bare https origin, or "" when the value is not one."""
-    parsed = urlparse(raw.strip())
+    try:
+        parsed = urlparse(raw.strip())
+        number = parsed.port  # raises on a port that is not a number in range
+    except ValueError:
+        return ""
     if parsed.scheme != "https" or not parsed.hostname:
         return ""
     if parsed.username or parsed.password or parsed.path not in ("", "/"):
@@ -87,7 +91,7 @@ def _read_host(raw: str) -> str:
         return ""
     if not re.fullmatch(r"[a-z0-9.-]+", parsed.hostname) or "." not in parsed.hostname:
         return ""
-    port = f":{parsed.port}" if parsed.port else ""
+    port = f":{number}" if number else ""
     return f"https://{parsed.hostname}{port}"
 
 
@@ -234,6 +238,38 @@ def _drain(pending: queue.Queue) -> None:
             _log.warning("Product analytics batch failed", exc_info=True)
 
 
+def _retry_after(value: str | None, fallback: float) -> float:
+    """Seconds PostHog asked us to wait, capped so the queue keeps moving."""
+    try:
+        return min(max(float(value), 0.0), 30.0)
+    except (TypeError, ValueError):
+        return fallback
+
+
+def _unaccepted(batch: list[dict], answer: bytes) -> list[dict]:
+    """Read a 200's per-event results: log what was dropped, return retries.
+
+    The capture API answers `{"results": {uuid: {"result": ...}}}` with
+    `ok`, `warning`, `drop` or `retry` for each event. An answer in any other
+    shape is taken as accepted, since nothing in it asks for anything back.
+    """
+    try:
+        results = json.loads(answer or b"{}").get("results")
+    except (ValueError, AttributeError):
+        return []
+    if not isinstance(results, dict):
+        return []
+    verdict = {}
+    for item in batch:
+        entry = results.get(item["uuid"])
+        verdict[item["uuid"]] = entry.get("result") if isinstance(entry, dict) else None
+    dropped = sum(1 for result in verdict.values() if result == "drop")
+    if dropped:
+        _log.warning("Product analytics: PostHog dropped %d of %d events",
+                     dropped, len(batch))
+    return [item for item in batch if verdict[item["uuid"]] == "retry"]
+
+
 def _send(batch: list[dict]) -> bool:
     """POST one batch to PostHog's capture API. True when it was accepted."""
     key, host = _key, _host
@@ -253,18 +289,26 @@ def _send(batch: list[dict]) -> bool:
                 "PostHog-Attempt": str(attempt),
                 "PostHog-Request-Timestamp": _now(),
             })
+        wait = float(attempt)
         try:
             with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
-                response.read()
-            return True
+                answer = response.read()
+            again = _unaccepted(batch, answer)
+            if not again:
+                return True
+            # Only the events PostHog asked for again go back, under the
+            # same request id and their own uuids.
+            batch = again
+            body = json.dumps({"created_at": _now(), "batch": batch}).encode("utf-8")
         except urllib.error.HTTPError as exc:
             if exc.code not in _RETRY_STATUS:
                 _log.warning("Product analytics refused a batch: HTTP %s", exc.code)
                 return False
+            wait = _retry_after(exc.headers.get("Retry-After"), wait)
         except (urllib.error.URLError, TimeoutError, OSError):
             pass
         if attempt < _ATTEMPTS:
-            time.sleep(attempt)
+            time.sleep(wait)
     _log.warning("Product analytics dropped a batch of %d after %d attempts",
                  len(batch), _ATTEMPTS)
     return False

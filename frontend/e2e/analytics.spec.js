@@ -12,7 +12,7 @@ const samples=JSON.parse(await readFile(new URL('./fixtures/visual-language.json
 const region=samples[0].before.name;
 const TOKEN='phc_'+'E2eToken'.repeat(4);
 const HOST='https://analytics.enfolded.invalid'; // never resolves: the server's own events go nowhere
-const TYPED='typed-only-by-this-player',LOGGED='logged-only-to-the-console';
+const TYPED='typed-only-by-this-player',LOGGED='logged-only-to-the-console',SPOKEN='spoken-once-to-this-place';
 // posthog-js sends nothing from a browser it takes for a bot, so this one
 // presents as an ordinary Chrome.
 test.use({userAgent:'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'});
@@ -83,6 +83,12 @@ test('analytics on: the bundled recorder runs under the page policy and keeps pr
     await ordinary(page);
     await enterUX(page,server,'/app',region);
     await expect(page.locator('#node-name')).toBeVisible();
+    // Say something to the place: the line stays on screen above its reply.
+    await page.getByLabel('Message to this place',{exact:true}).fill(SPOKEN);
+    await page.getByRole('button',{name:'Speak to this place',exact:true}).click();
+    await expect(page.locator('#speak-said')).toHaveText('You: '+SPOKEN);
+    const reply=(await page.locator('#speak-said + [role=status] span').first().textContent()).trim();
+    expect(reply.length).toBeGreaterThan(8);
     await disclose(page,'Travelers & chat');
     await expect(page.locator('#chat-log')).toContainText('No lines in this tab yet');
     const input=page.getByRole('textbox',{name:'Message to travelers'});
@@ -97,6 +103,8 @@ test('analytics on: the bundled recorder runs under the page policy and keeps pr
     // The recording really holds the page: a label nobody clicked is in it.
     const recorded=()=>sent.filter(entry=>new URL(entry.url).pathname.startsWith('/s')).map(entry=>entry.body).join('\n');
     await expect.poll(()=>recorded().includes('Conditions here'),{timeout:20000}).toBe(true);
+    // The place's reply reached the recording, so the line above it would have too.
+    await expect.poll(()=>recorded().includes(reply),{timeout:20000}).toBe(true);
 
     const everything=all();
     // The player is the chronicle's credential hash, never the invitation.
@@ -106,6 +114,7 @@ test('analytics on: the bundled recorder runs under the page policy and keeps pr
     expect(everything).not.toContain(key);
     // Typed text is masked and the chat log is blocked out of the recording.
     expect(everything).not.toContain(TYPED);
+    expect(everything).not.toContain(SPOKEN);
     expect(everything).not.toContain('No lines in this tab yet');
     // Console output and the app's own requests are not recorded.
     expect(everything).not.toContain(LOGGED);

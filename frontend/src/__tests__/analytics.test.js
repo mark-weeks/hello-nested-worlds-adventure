@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { analyticsOptions, resetAnalyticsForTests, scrubEvent, scrubUrl, startAnalytics } from "../analytics.js";
+import { analyticsOptions, noticeChanged, resetAnalyticsForTests, scrubEvent, scrubUrl, startAnalytics } from "../analytics.js";
 
 const config = { enabled: true, key: "phc_test", host: "https://us.i.posthog.com", distinct_id: "0123456789abcdef" };
 const answer = (body, ok = true) => async () => ({ ok, json: async () => body });
 
 function fakeSdk() {
   const calls = [];
-  return { calls, init: (...args) => calls.push(["init", ...args]), identify: id => calls.push(["identify", id]) };
+  return { calls, init: (...args) => calls.push(["init", ...args]), identify: id => calls.push(["identify", id]),
+    stopSessionRecording: () => calls.push(["stop"]), startSessionRecording: () => calls.push(["start"]) };
 }
 
 describe("product analytics start", () => {
@@ -34,6 +35,43 @@ describe("product analytics start", () => {
 
   it("stays off when the SDK cannot be loaded", async () => {
     expect(await startAnalytics(answer(config), async () => { throw new Error("blocked"); })).toBe(false);
+  });
+});
+
+describe("recording follows the participation notice", () => {
+  beforeEach(() => resetAnalyticsForTests());
+  const event = () => ({ event: "$autocapture", properties: {} });
+
+  it("stops and sends nothing while the notice is open, and resumes once the server agrees", async () => {
+    const sdk = fakeSdk();
+    let answerNow = config;
+    await startAnalytics(async () => ({ ok: true, json: async () => answerNow }), async () => sdk);
+    expect(scrubEvent(event())).not.toBe(null);
+
+    await noticeChanged(true);
+    expect(sdk.calls.at(-1)).toEqual(["stop"]);
+    expect(scrubEvent(event())).toBe(null);
+
+    await noticeChanged(false);
+    expect(sdk.calls.at(-1)).toEqual(["start"]);
+    expect(scrubEvent(event())).not.toBe(null);
+  });
+
+  it("stays stopped when the notice closes without agreement", async () => {
+    const sdk = fakeSdk();
+    let refuse = false;
+    await startAnalytics(async () => (refuse ? { ok: false, status: 428 } : { ok: true, json: async () => config }), async () => sdk);
+    refuse = true;
+    await noticeChanged(true);
+    await noticeChanged(false);
+    expect(sdk.calls.at(-1)).toEqual(["stop"]);
+    expect(scrubEvent(event())).toBe(null);
+  });
+
+  it("does nothing before analytics has started", async () => {
+    await noticeChanged(true);
+    await noticeChanged(false);
+    expect(scrubEvent(event())).not.toBe(null);
   });
 });
 

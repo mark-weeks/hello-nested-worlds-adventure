@@ -111,6 +111,8 @@ class TestOffByDefault:
         (KEY, "http://us.i.posthog.com"), (KEY, "us.i.posthog.com"),
         (KEY, "https://us.i.posthog.com/path"), (KEY, "https://user@us.i.posthog.com"),
         (KEY, "https://localhost"), (KEY, "https://us.i.posthog.com; script-src *"),
+        (KEY, "https://us.i.posthog.com:abc"), (KEY, "https://us.i.posthog.com:99999"),
+        (KEY, "https://[us.i.posthog.com"),
     ])
     def test_a_bad_setting_leaves_it_off_without_stopping_the_boot(
             self, monkeypatch, key, host):
@@ -218,15 +220,18 @@ class TestChronicleEvents:
 class _Ingest(BaseHTTPRequestHandler):
     received: list = []
     statuses: list = []
+    answers: list = []
 
     def do_POST(self):  # noqa: N802 - http.server naming
         body = self.rfile.read(int(self.headers["Content-Length"]))
         type(self).received.append((self.path, self.headers, json.loads(body)))
         status = type(self).statuses.pop(0) if type(self).statuses else 200
+        answer = json.dumps(
+            type(self).answers.pop(0) if type(self).answers else {}).encode()
         self.send_response(status)
-        self.send_header("Content-Length", "2")
+        self.send_header("Content-Length", str(len(answer)))
         self.end_headers()
-        self.wfile.write(b"{}")
+        self.wfile.write(answer)
 
     def log_message(self, *_args):
         pass
@@ -234,7 +239,7 @@ class _Ingest(BaseHTTPRequestHandler):
 
 @pytest.fixture()
 def ingest(on, monkeypatch):
-    _Ingest.received, _Ingest.statuses = [], []
+    _Ingest.received, _Ingest.statuses, _Ingest.answers = [], [], []
     server = HTTPServer(("127.0.0.1", 0), _Ingest)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setattr(analytics, "_host", f"http://127.0.0.1:{server.server_address[1]}")
@@ -266,6 +271,27 @@ class TestSending:
         first, second = ingest.received
         assert first[1]["PostHog-Request-Id"] == second[1]["PostHog-Request-Id"]
         assert [first[1]["PostHog-Attempt"], second[1]["PostHog-Attempt"]] == ["1", "2"]
+
+    def test_only_events_posthog_asks_for_again_are_resent(self, ingest, caplog):
+        batch = [dict(self._batch()[0], uuid=f"00000000-0000-4000-8000-00000000000{n}")
+                 for n in (1, 2, 3)]
+        ok, dropped, again = (item["uuid"] for item in batch)
+        ingest.answers[:] = [
+            {"results": {ok: {"result": "ok"}, dropped: {"result": "drop"},
+                         again: {"result": "retry"}}},
+            {"results": {again: {"result": "ok"}}},
+        ]
+        with caplog.at_level("WARNING", logger="nested_worlds.analytics"):
+            assert analytics._send(batch) is True
+        first, second = ingest.received
+        assert [event["uuid"] for event in second[2]["batch"]] == [again]
+        assert first[1]["PostHog-Request-Id"] == second[1]["PostHog-Request-Id"]
+        assert "dropped 1 of 3" in caplog.text
+
+    def test_an_answer_in_another_shape_counts_as_accepted(self, ingest):
+        ingest.answers[:] = [["unexpected"]]
+        assert analytics._send(self._batch()) is True
+        assert len(ingest.received) == 1
 
     def test_a_refusal_is_not_retried(self, ingest):
         ingest.statuses[:] = [401]

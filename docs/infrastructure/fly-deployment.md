@@ -928,20 +928,24 @@ What is sent, and what is not:
   `actor_identity`. No speech, chat, answers, display names or invite keys.
   Rows written by the world's own agents are skipped.
 - **From the browser, `/` and `/app` only:** page and click events and a
-  session recording, identified by the same hash. Every input is masked, the
-  traveler chat log and chat lines in the event feed are blocked out
-  (`ph-no-capture`), console output and network requests are not recorded,
+  session recording, identified by the same hash. Every input is masked; the
+  traveler chat log, chat lines in the event feed and the line the player
+  just sent to a place or traveler are blocked out (`ph-no-capture`);
+  console output and network requests are not recorded,
   and an invite key or name in any address is removed before sending. The
   scene canvas is recorded at two small frames a second. The registration,
   journal, guide and Ideas pages load no analytics code.
 - **Still visible in a recording:** everything else the player sees,
-  including place names, their own display name, and their exchanges with
-  places and inhabitants, which are already world history.
+  including place names, their own display name, what places and inhabitants
+  answer, and history views that quote earlier exchanges, which are already
+  world history.
 
 While it is on, the app page's security policy gains the PostHog hosts in
 `connect-src` and `worker-src 'self' blob:` for the recorder's worker.
 Scripts still load from this server only. Nothing is requested before the
-player has answered the participation notice.
+player has answered the participation notice, and whenever the notice
+reopens (a revision, for example) recording and events stop until the
+player has agreed again.
 
 The notice must say so before the settings go on. Add a line to
 `NESTED_WORLDS_TEST_DATA_USE`; changing that text is a notice revision, so

@@ -130,6 +130,10 @@
     document.body.style.overflow = 'hidden';
     document.body.append(overlay);
     overlay.showModal();
+    // Anything that records the page listens for this and stops while the
+    // notice is in front of the player (frontend/src/analytics.js).
+    const announce = open => document.dispatchEvent(new CustomEvent('enfolded:notice', { detail: { open } }));
+    announce(true);
     overlay.addEventListener('cancel', event => { event.preventDefault(); event.stopPropagation(); });
     overlay.addEventListener('keydown', event => {
       if (event.key !== 'Tab') return;
@@ -145,6 +149,7 @@
         overlay.remove();
         document.body.style.overflow = overflow;
         if (previousFocus?.isConnected) previousFocus.focus();
+        announce(false);
       },
     };
   }

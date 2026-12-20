@@ -73,6 +73,22 @@ Status: README standing counts: `server/` gains two modules (`product_analytics.
   headless shell names itself in its client-hint brands, which the test's
   disguise did not cover. Reproduced locally with the headless shell (failed),
   the test now presents ordinary brands, and both local browsers pass 2 of 2.
+  A review asked for by the owner (a fresh pass by Claude Code, not the
+  cross-agent review) found five things, all fixed here. A mistyped port in
+  the host setting raised `ValueError` and stopped the boot, against this
+  entry's own claim; it now leaves analytics off (three values added to the
+  test). The line a player just sent to a place stayed on screen unblocked
+  while the draft notice said typed text is left out; it is now blocked and
+  the browser test asserts it. Recording kept running while a revised notice
+  was in front of the player; the notice dialog now announces itself
+  (`static/participation.js`), recording and events stop, and they resume
+  only when the server again answers that analytics is on.
+  `THIRD_PARTY_NOTICES.txt` lacked the eleven packages `posthog-js` brings
+  into the bundle (2,409 lines added, none lost). And a 200 from PostHog was
+  taken as delivery although its body can mark events `drop` or `retry`;
+  drops are now logged and retries resent. After these: Ruff clean, 39
+  tests in the server suite, 447 Vitest, bundle rebuilt, and the suites
+  named in the pull request's verification record.
   **Irreversibility check:** none — no migration, no golden re-pin, no
   generator or era-bank change, no world-meta pin, and no new
   `world_mutations` write path: the three existing writers in
