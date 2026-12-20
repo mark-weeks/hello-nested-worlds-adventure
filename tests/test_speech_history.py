@@ -80,3 +80,32 @@ def test_ambiguous_actor_cannot_recover_another_participants_speech(http, accoun
                      actors)
     for key in accounts:
         assert http(url, key)[1] == {"turns": []}
+
+
+def test_traveler_history_follows_the_spelling_accepted_by_voice(hosted, accounts):
+    variant = " ｔＥＳＳＥＲＡ\u200b "
+    status, answer, _ = hosted.http("/agent/voice", body=dict(
+        node_name=hosted.root.name, message="Are you human?", agent_name=variant,
+        include_turn_id=True))
+    assert status == 200 and answer["agent"] == "Tessera"
+    for name in (variant, "Tessera", "tessera", " TESSERA ", "Tessera\u200b", " " * 40 + "Tessera"):
+        status, data, _ = hosted.http("/speech/history?agent_name=" + quote(name))
+        assert status == 200
+        assert [turn["id"] for turn in data["turns"]] == [answer["turn_id"]]
+    assert hosted.http("/speech/history?agent_name=Unknown")[1] == {"turns": []}
+
+
+@pytest.mark.parametrize("kind,recipient", [
+    ("PLAYER_SPEAK", "node_name=Room"),
+    ("AGENT_VOICE", "agent_name=Tessera"),
+])
+def test_keyless_name_matching_a_credential_is_not_a_personal_exchange(http, accounts, kind, recipient):
+    actor = persistence._credential_digest(accounts[0])[:16]
+    data = {"message": "Hello", "reply": "Welcome", "agent": "Tessera"}
+    owned = persistence.record_mutation(382, "Room", kind, "Ada", data, actor_identity=actor)
+    # Keyless writers store the display name itself as the actor. The
+    # resulting value can be identical to a participant's credential prefix.
+    persistence.record_mutation(382, "Room", kind, actor, data, actor_identity=actor)
+    status, result, _ = http("/speech/history?" + recipient)
+    assert status == 200
+    assert [turn["id"] for turn in result["turns"]] == [owned]

@@ -7,7 +7,10 @@ Section: Fixed
   linked credentials across rotation and excludes ambiguous owners, redacted
   turns and live chat. Opt-in turn IDs let the client reconcile a reply arriving
   during a read. The Journal and conversation reads use partial owner indexes.
-  **Verified:** 19 focused tests passed, including both reads within a shared
+  On review, traveler lookups now use the same canonical spelling as voice.
+  Both reads reject a keyless display name identical to a credential prefix.
+  **Verified:** three regression cases failed before the fix. All 66 focused
+  tests passed after it, including both history reads within a shared
   5,000-step SQL budget among 100,000 unrelated events. Ruff passed.
   **Irreversibility check:** migration 0035 adds three partial indexes to existing
   history. Allow disk space and build time on upgrade. No data rewrite, new
