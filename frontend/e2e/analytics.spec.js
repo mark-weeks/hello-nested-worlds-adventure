@@ -16,7 +16,13 @@ const TYPED='typed-only-by-this-player',LOGGED='logged-only-to-the-console';
 // posthog-js sends nothing from a browser it takes for a bot, so this one
 // presents as an ordinary Chrome.
 test.use({userAgent:'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'});
-const ordinary=page=>page.addInitScript(()=>Object.defineProperty(Navigator.prototype,'webdriver',{get:()=>false}));
+const ordinary=page=>page.addInitScript(()=>{
+  Object.defineProperty(Navigator.prototype,'webdriver',{get:()=>false});
+  // The headless shell also names itself in its client-hint brands.
+  const brands=[{brand:'Chromium',version:'140'},{brand:'Google Chrome',version:'140'}];
+  Object.defineProperty(Navigator.prototype,'userAgentData',{get:()=>({brands,mobile:false,platform:'Linux',
+    getHighEntropyValues:async()=>({brands,mobile:false,platform:'Linux',model:''}),toJSON:()=>({brands,mobile:false,platform:'Linux'})})});
+});
 const serve=(env={})=>serveBrowser({preseed:382,invite:key,player:'UX traveler',env:{NESTED_WORLDS_MATURATION_SCALE:'0',...env}});
 
 // The recorder gzips parts of what it sends (and the SDK may gzip the whole

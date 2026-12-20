@@ -68,6 +68,11 @@ Status: README standing counts: `server/` gains two modules (`product_analytics.
   `analytics`, `smoke`, `participation`, `chat-restore` and `account-menu`;
   the full browser suite was not run. The new server suite is 34 tests, the
   Vitest file 6, the browser file 2.
+  CI's first browser run then failed the new recording test (215 of 216):
+  `posthog-js` sends nothing from a browser it takes for a bot, and CI's
+  headless shell names itself in its client-hint brands, which the test's
+  disguise did not cover. Reproduced locally with the headless shell (failed),
+  the test now presents ordinary brands, and both local browsers pass 2 of 2.
   **Irreversibility check:** none — no migration, no golden re-pin, no
   generator or era-bank change, no world-meta pin, and no new
   `world_mutations` write path: the three existing writers in
