@@ -20,15 +20,39 @@ from server.rooms import broadcast
 CONSTELLATION_LEVELS = {"Galaxy": "systems", "Region": "rooms"}
 
 
+def _constellation(seed: int, container: SpatialNode) -> dict:
+    """Only each child's current solve credit. Never pin a sibling's question."""
+    members = []
+    for child in container.children:
+        epoch = persistence.count_rearms_by_node(seed, child.name).get(child.name, 0)
+        puzzle = peek_puzzle(seed, child, epoch)
+        solve = persistence.get_puzzle_solve(seed, child.name, puzzle.name)
+        solver = solve["solver"] if solve else None
+        members.append({"node": child.name, "solved": bool(solve),
+                        "solver": None if solver == "anonymous" else solver})
+    # The first lighting outlives a renewal. Today's solvers may be
+    # different, so never infer that historical credit from current names.
+    completion = persistence.constellation_completion(seed, container.name)
+    return {"node": container.name, "of": CONSTELLATION_LEVELS[container.level],
+            "members": members, "total": len(members),
+            "solved": sum(m["solved"] for m in members),
+            "complete": bool(completion),
+            "completed_at": None, "completed_by": None, **(completion or {})}
+
+
 def constellation_progress(seed: int, container: SpatialNode) -> tuple[int, int]:
     """Return (children with a human solve for the current puzzle, total)."""
-    solved = 0
-    for child in container.children:
-        epoch = persistence.count_node_mutations(seed, child.name, "PUZZLE_REARM")
-        puzzle = peek_puzzle(seed, child, epoch)
-        if persistence.get_puzzle_solve(seed, child.name, puzzle.name):
-            solved += 1
-    return solved, len(container.children)
+    progress = _constellation(seed, container)
+    return progress["solved"], progress["total"]
+
+
+def constellation_fields(seed: int, target: SpatialNode) -> dict:
+    """Show the same progress on a container and each direct child."""
+    if target.level in CONSTELLATION_LEVELS and target.children:
+        return {"constellation": _constellation(seed, target)}
+    if target.parent and target.parent.level in CONSTELLATION_LEVELS:
+        return {"parent_constellation": _constellation(seed, target.parent)}
+    return {}
 
 
 def check_constellation(
@@ -38,19 +62,18 @@ def check_constellation(
     solver: str | None,
     actor_identity: str | None,
     notifications: list | None = None,
-) -> None:
-    """Light a container when all of its current child puzzles are solved."""
+) -> dict | None:
+    """Light once and return the same progress snapshot used to decide."""
     messages = [] if notifications is None else notifications
     with room.lock, persistence.transaction():
         if container is None or container.level not in CONSTELLATION_LEVELS:
             return
         if not container.children:
             return
-        if persistence.count_node_mutations(seed, container.name, "CONSTELLATION_COMPLETE"):
-            return
-        solved, total = constellation_progress(seed, container)
-        if solved < total:
-            return
+        progress = _constellation(seed, container)
+        total = progress["total"]
+        if progress["complete"] or progress["solved"] < total:
+            return progress
         display = solver if solver != "anonymous" else None
         word = CONSTELLATION_LEVELS[container.level]
         # One atomic write (ADR-009): the CONSTELLATION_COMPLETE row now carries
@@ -68,6 +91,7 @@ def check_constellation(
             actor_identity=actor_identity,
         )
         source = persistence.latest_event_id()
+        progress.update(complete=True, **persistence.constellation_completion(seed, container.name))
         bus = wire_world_handlers(CausalityBus(), seed, record=False)
         bus.emit(container, EventKind.CONSTELLATION_COMPLETE, {"by": display})
         stage_cascade(
@@ -90,6 +114,7 @@ def check_constellation(
     if notifications is None:
         for message in messages:
             broadcast(room, message)
+    return progress
 
 
 def entangled_twin(node: SpatialNode) -> SpatialNode | None:

@@ -15,8 +15,9 @@ import pytest
 import persistence
 from multiverse.generator import generate_node_hierarchy
 from puzzles.engine import build_puzzle
-from server.handlers import (
-    _check_constellation, _constellation_progress,
+from server.world_mechanics import (
+    check_constellation as _check_constellation,
+    constellation_progress as _constellation_progress,
 )
 from server.rooms import get_room
 from tests.test_heartbeat import _FakeSock, _decode_frames

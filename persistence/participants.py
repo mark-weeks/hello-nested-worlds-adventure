@@ -1,8 +1,10 @@
 """Participant ownership separate from credentials and immutable world history."""
 from __future__ import annotations
 
+from contextlib import closing
 import json
 import secrets
+import sqlite3
 
 import persistence as db
 
@@ -285,3 +287,59 @@ def has_visited(participant, seed, node):
             ON c.actor_identity=m.actor_identity WHERE c.participant_id=? AND m.world_seed=?
             AND m.node_name=? AND m.mutation_type IN ('PLAYER_MOVE','PLAYER_JOIN') LIMIT 1""",
             (participant, seed, node, participant, seed, node)).fetchone())
+
+
+# Keep a Journal request bounded even with a long history or a restored
+# schema lacking the actor index. Never turn a partial count into a badge.
+_ACHIEVEMENT_SQL_STEPS = 2_000_000
+
+
+def achievements(participant: str, seed: int) -> dict | None:
+    """Direct answers and first lightings by this participant in this world.
+
+    Only the answer that solved a question is a solve. A renewal is a new
+    question, a mirrored twin is not. The finisher owns the lighting receipt.
+    Use all explicitly linked credentials, excluding ambiguous actor keys.
+    Counts and the newest eight receipts come from one read snapshot.
+    """
+    db.init_db()
+    steps = 0
+
+    def exhausted():
+        nonlocal steps
+        steps += 1000
+        return steps >= _ACHIEVEMENT_SQL_STEPS
+
+    with closing(db._connect()) as conn:
+        conn.set_progress_handler(exhausted, 1000)
+        try:
+            rows = conn.execute(f"""
+                SELECT id, node_name, mutation_type, recorded_at,
+                       SUM(mutation_type='PUZZLE_SOLVED') OVER (),
+                       SUM(mutation_type='CONSTELLATION_COMPLETE') OVER ()
+                FROM world_mutations
+                WHERE world_seed=?
+                  AND mutation_type IN ('PUZZLE_SOLVED','CONSTELLATION_COMPLETE')
+                  AND actor_identity IN (
+                      SELECT mine.actor_identity FROM participant_credentials AS mine
+                      WHERE mine.participant_id=? AND NOT EXISTS (
+                          SELECT 1 FROM participant_credentials AS other
+                          WHERE other.actor_identity=mine.actor_identity
+                            AND other.participant_id<>mine.participant_id))
+                  AND {db._ORIGIN_HERE}
+                  AND json_extract(data, '$.agent') IS NULL
+                  AND json_extract(data, '$.entangled_with') IS NULL
+                  AND ((mutation_type='PUZZLE_SOLVED' AND json_type(data, '$.puzzle')='text')
+                    OR (mutation_type='CONSTELLATION_COMPLETE' AND json_extract(data, '$.children') IS NOT NULL))
+                ORDER BY id DESC LIMIT 8""", (seed, participant)).fetchall()
+        except sqlite3.OperationalError as exc:
+            if steps >= _ACHIEVEMENT_SQL_STEPS and str(exc) == "interrupted":
+                return None
+            raise
+    return {
+        "solved": rows[0][4] if rows else 0,
+        "constellations": rows[0][5] if rows else 0,
+        "recent": [{"id": row_id, "node": node, "recorded_at": date,
+                    "kind": "solve" if kind == "PUZZLE_SOLVED" else "constellation"}
+                   for row_id, node, kind, date, *_ in rows],
+    }

@@ -35,6 +35,7 @@ def handle(handler, path, qs, body=None):
                 data = {'seed': seed, 'participant': me,
                         'profile': participants.profile(me['id'], owner=True),
                         'notes': participants.notes(me['id'], seed),
+                        'achievements': participants.achievements(me['id'], seed),
                         'recap': participants.recap(me['id'], seed)}
                 # Each place the journal links to, with its address: the
                 # client cannot read a position out of a name (ADR-041 D3).
@@ -42,7 +43,8 @@ def handle(handler, path, qs, body=None):
                 data['addresses'] = node_addresses(seed, [
                     home['node'] if home and home.get('seed') == seed else None,
                     *(note['node'] for note in data['notes']),
-                    *(change['node'] for change in data['recap'])])
+                    *(change['node'] for change in data['recap']),
+                    *(item['node'] for item in (data['achievements'] or {}).get('recent', []))])
             else:
                 raise ValueError('This action requires a submission.')
         elif path == '/profile/save':

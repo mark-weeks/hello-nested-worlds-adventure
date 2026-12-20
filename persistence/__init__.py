@@ -692,11 +692,29 @@ def pending_causal_hops(world_seed: int | None = None) -> int:
 # origin strength. Rows written before strengths were kept have none, and
 # hop rows from the first days of staged delivery (4 to 7 July 2026) carry
 # only the origin's name.
-_SOLVED_HERE = ("mutation_type = 'PUZZLE_SOLVED'"
-                " AND json_extract(data, '$.delivery') IS NULL"
+_ORIGIN_HERE = ("json_extract(data, '$.delivery') IS NULL"
                 " AND json_extract(data, '$._hop') IS NULL"
                 " AND json_extract(data, '$._origin') IS NULL"
                 " AND (strength IS NULL OR strength >= 1.0)")
+_SOLVED_HERE = "mutation_type = 'PUZZLE_SOLVED' AND " + _ORIGIN_HERE
+
+
+@_with_db
+def constellation_completion(world_seed: int, node_name: str) -> dict | None:
+    """First lighting at this container, never a ripple from another one.
+
+    Even before deltas were recorded, the originating row carried its
+    child count. No actor identity or solver data is needed on the wire.
+    """
+    with _connection() as conn:
+        row = conn.execute(
+            f"""SELECT recorded_at, player_name FROM world_mutations
+                WHERE world_seed=? AND node_name=?
+                  AND mutation_type='CONSTELLATION_COMPLETE' AND {_ORIGIN_HERE}
+                  AND json_extract(data, '$.children') IS NOT NULL
+                ORDER BY id LIMIT 1""",
+            (world_seed, node_name)).fetchone()
+    return {"completed_at": row[0], "completed_by": row[1]} if row else None
 
 
 @_with_db
