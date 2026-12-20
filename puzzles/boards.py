@@ -83,6 +83,10 @@ def _lamps_solved(board: dict, guess: str) -> bool:
     if moves is None:
         return False
     grid = [[int(ch) for ch in row] for row in board.get("lit", [])]
+    # A board that is not a full square has no goal to reach: an empty one
+    # would otherwise count as all lit.
+    if size < 1 or len(grid) != size or any(len(row) != size for row in grid):
+        return False
     for row, col in moves:
         _press(grid, row, col)
     return all(all(row) for row in grid)
@@ -138,6 +142,8 @@ def _slide_solved(board: dict, guess: str) -> bool:
     if not moves or len(moves) > MAX_MOVES:
         return False
     tiles = [int(t) for t in board.get("tiles", [])]
+    if size < 1 or sorted(tiles) != list(range(size * size)):
+        return False
     for tile in moves:
         if not _slide(tiles, size, tile):
             return False
@@ -224,6 +230,8 @@ def _paths_solved(board: dict, guess: str) -> bool:
     if moves is None:
         return False
     tiles = [int(t) for t in board.get("tiles", [])]
+    if size < 1 or len(tiles) != size * size:
+        return False
     for row, col in moves:
         tiles[row * size + col] = turn(tiles[row * size + col])
     return _flows(tiles, size, int(board.get("source", 0)),

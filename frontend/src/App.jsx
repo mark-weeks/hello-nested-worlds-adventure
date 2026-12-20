@@ -525,7 +525,7 @@ export default function App() {
         }
         // The refusal is the server's word. A place the player was heading
         // for beyond this room stays named.
-        setSealNotice(prior => ({ room, keeper: msg.keeper || "",
+        setSealNotice(prior => ({ room,
           beyond: msg.node !== room ? msg.node : prior?.room === room && !prior.opened ? prior.beyond || "" : "" }));
         pushEvent({ type: "system",
                     text: `▦ ${displayName(room)} is sealed — its question lists the tries that give its code` });

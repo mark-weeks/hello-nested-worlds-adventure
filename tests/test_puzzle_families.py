@@ -161,8 +161,9 @@ def _arrival_orders(prompt: str) -> set[str]:
     return found
 
 
-def _fewest_acts(small: int, large: int, target: int) -> int:
-    seen, queue = {(0, 0)}, deque([((0, 0), 0)])
+def _fewest_acts(small: int, large: int, target: int,
+                 start: tuple[int, int] = (0, 0)) -> int:
+    seen, queue = {start}, deque([(start, 0)])
     while queue:
         (a, b), acts = queue.popleft()
         if target in (a, b):
@@ -276,6 +277,31 @@ class TestClassics:
             small, large, target = (_num(m[1]), _num(m[2]), _num(m[3]))
             assert str(_fewest_acts(small, large, target)) == puzzle.answer
             assert int(puzzle.answer) >= 4
+
+    def test_the_measures_hint_about_which_vessel_to_fill_first_is_true(self):
+        """Worked for every option a place can be dealt, not a sample: the
+        hint may say one start is shorter only where the other is longer."""
+        ties = 0
+        for difficulty in (1, 2, 3, 4):
+            for small, large, target, acts, first, _tie in classics._measure_options(difficulty):
+                by_small = 1 + _fewest_acts(small, large, target, (small, 0))
+                by_large = 1 + _fewest_acts(small, large, target, (0, large))
+                assert min(by_small, by_large) == acts
+                node = SpatialNode(name="Quiet Hall", level="Room")
+
+                class Fixed(random.Random):
+                    def choice(self, options, pick=(small, large, target)):
+                        return next(o for o in options if o[:3] == pick)
+                hint = classics.make_measures(node, Fixed(0), difficulty).hints[1]
+                if by_small == by_large:
+                    ties += 1
+                    assert "Either vessel may be filled first" in hint
+                    assert "takes longer" not in hint
+                else:
+                    shorter = small if by_small < by_large else large
+                    assert f"filling the vessel of {classics.spell(shorter)}." in hint
+                    assert "Starting with the other vessel takes longer." in hint
+        assert ties == 6
 
     def test_last_stone_openings_are_the_only_winning_ones(self, census):
         for node, puzzle in _each(census, "last_stone", 2):
@@ -409,6 +435,18 @@ class TestOriginals:
 # ── Boards ───────────────────────────────────────────────────────────────────
 
 class TestBoards:
+    @pytest.mark.parametrize("board, mode, guess", [
+        ({"type": "lamps", "size": 3, "lit": []}, "lamps", "a1"),
+        ({"type": "lamps", "size": 3, "lit": ["111", "111"]}, "lamps", "a1 a1"),
+        ({"type": "lamps", "size": 2, "lit": ["11", "1"]}, "lamps", "a1 a1"),
+        ({"type": "slide", "size": 3, "tiles": []}, "slide", "1"),
+        ({"type": "slide", "size": 3, "tiles": [1, 2, 3, 4, 5, 6, 7, 7, 0]}, "slide", "7"),
+        ({"type": "paths", "size": 3, "tiles": [5, 5]}, "paths", "a1"),
+        ({"type": "paths", "size": 0, "tiles": []}, "paths", "a1"),
+    ])
+    def test_a_malformed_board_is_never_solved(self, board, mode, guess):
+        assert boards.solves(board, mode, guess) is False
+
     def test_a_move_list_is_read_up_to_the_served_limit_and_not_past_it(self, census):
         """The app stops a player at this limit, so a list of exactly that
         length must still be judged and one pair of moves more must not be."""
@@ -736,6 +774,32 @@ def patterns():
             if puzzle.name.endswith("Progression"):
                 found.append(puzzle)
     return found
+
+
+class TestRenewalAsksAnew:
+    def test_a_renewed_riddle_or_rhyme_is_never_the_one_just_answered(self):
+        """Riddles are dealt by position, not by the RNG, so only the
+        renewal epoch can move a place along the pool."""
+        compared = 0
+        for node in _walk(generate_node_hierarchy(seed=382), []):
+            asked = [build_puzzle(node, epoch) for epoch in range(6)]
+            for before, after in zip(asked, asked[1:]):
+                if puzzle_family(before) in ("riddle", "scale_rhyme") and (
+                        puzzle_family(after) == puzzle_family(before)):
+                    compared += 1
+                    assert (after.prompt, after.answer) != (
+                        before.prompt, before.answer), node.name
+        assert compared >= 100
+
+    @pytest.mark.parametrize("pool", [riddles.RIDDLES, riddles.SCALE_RHYMES])
+    def test_a_place_goes_through_the_whole_pool_before_repeating(self, pool):
+        from puzzles import originals
+        parent = SpatialNode(name="Fen", level="Region")
+        node = SpatialNode(name="Quiet Hall", level="Room")
+        node.parent = parent
+        dealt = [originals._dealt(node, pool, "riddle", epoch)
+                 for epoch in range(len(pool))]
+        assert len(set(dealt)) == len(pool)
 
 
 class TestNumberPatterns:

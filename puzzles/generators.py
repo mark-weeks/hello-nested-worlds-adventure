@@ -6,7 +6,7 @@
 #
 #   * Non-trivial. The answer is never printed in the prompt, never spelled out
 #     in a hint, and never a bare value the node already ships in its /world
-#     properties. Anagrams and Caesar ciphers hide the answer behind a
+#     properties. Anagrams and carvings hide the answer behind a
 #     transform the player must reverse; sequences hide it behind a rule the
 #     player must infer.
 #   * Fair, never a wall. Every puzzle carries graduated hints (theme → shape →
@@ -1031,6 +1031,9 @@ _FAMILY_FN: dict[str, Callable[[SpatialNode, random.Random, int], Puzzle | None]
 }
 
 
+_DEALT_FAMILIES = frozenset({"riddle", "rhyme"})
+
+
 def build_puzzle(node: SpatialNode, epoch: int = 0) -> Puzzle:
     """Generate this node's puzzle: fair, non-leaking, difficulty-tuned to the
     scale, and unique to the node. Deterministic in (node identity, epoch).
@@ -1085,7 +1088,12 @@ def build_puzzle(node: SpatialNode, epoch: int = 0) -> Puzzle:
         pick = rng.choices(range(len(names)), weights=weights, k=1)[0]
         family = names.pop(pick)
         weights.pop(pick)
-        puzzle = _FAMILY_FN[family](node, rng, difficulty)
+        if family in _DEALT_FAMILIES:
+            # Dealt from an authored pool by position, not by the RNG, so
+            # the renewal epoch is what makes a renewed place ask anew.
+            puzzle = _FAMILY_FN[family](node, rng, difficulty, epoch)
+        else:
+            puzzle = _FAMILY_FN[family](node, rng, difficulty)
         if puzzle is not None and not _answer_leaks(puzzle, node):
             return _finish(puzzle, node, rng, epoch)
 

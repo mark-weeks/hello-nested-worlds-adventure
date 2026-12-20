@@ -67,6 +67,12 @@ Status: checklist "On puzzles" note: "world-reading" no longer describes the puz
   `max_moves` and the board stops there, with Undo and Start over left on. (4) Sliding a tile from the
   keyboard dropped focus to the page; focus now follows the tile, and returns to the board when Undo
   switches itself off.
+  A second review of `c57d234` added four findings, all reproduced and fixed. Riddles and scale rhymes are
+  dealt by position, not by the RNG, so a renewed place asked the same riddle again (102 of 213 renewals in
+  seed 382 by the reviewer's count); a place now moves 11 along its pool at each renewal and goes through the
+  whole pool before repeating. The measuring-vessels hint said the other vessel "takes longer" in 6 options
+  where both starts tie; it now says so. The judge refuses a board that is not a full square, where an empty
+  lamp grid had counted as all lit. Two stale references went. The renewal change moved four puzzle digests.
   **Verified:** on the merged branch (main `ef934ac`): Ruff clean; 4,819 Python passed and 4 skipped, run in
   three parts because one run outlives this container; 438 Vitest passed (6 new in `board.test.js`); bundle
   rebuilt, committed and fresh; installed-wheel smoke passed; Playwright 212 passed and 1 failed, the failure
@@ -75,6 +81,8 @@ Status: checklist "On puzzles" note: "world-reading" no longer describes the puz
   After the review fixes the affected checks were rerun, not the whole suite: Ruff clean, 354 Python in the
   puzzle, seal, pin, contract and fragment files, 438 Vitest, bundle rebuilt and fresh, and the 17 tests of
   `puzzle-boards.spec.js` and `map-seal.spec.js` (two of them new: keyboard focus and the move limit).
+  After the second review: Ruff clean, 333 Python in the same files (57 in `test_puzzle_families.py`), 438
+  Vitest, bundle rebuilt and committed, and 20 browser tests in the board, seal and round 5 specs.
   **Irreversibility check:** golden re-pin, intentional and owner-approved for this change on 2026-12-19 (the
   proposal card stated that picking a build option approves it): the eight puzzle digests in
   `tests/test_continuity_freeze.py` change because new places are born with different questions; world, name,

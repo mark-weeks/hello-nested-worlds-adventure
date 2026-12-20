@@ -278,8 +278,8 @@ class TestIdentityKeysAreFrozen:
             "names": "f4599db11c7d63eee140752131ce773c042caa906fa5991f82be83b23cc429d9",
             "world": "8dcbf080140908d064950b5db32eceed0a91a93da0844db7479ab0ca74789680",
             0: "211ec9552d8694d33822aa98dda8cc9886ef76a8dd478fc6a854ce8528bc9c16",
-            1: "0e4c6ef281a0346e70b6ee6bcff3cd1d2129297548577b474a38f44c09baf7f0",
-            2: "f38ddca0429088b9873f8b7217b0ace79d71bcc942d4aff3cbe7c370d0eb54d1",
+            1: "1af405f5ddee07c9f3f11b5541bfe9de5878ec5169126bd7e0f9ce698fb10cd9",
+            2: "6519b2d5685ec1ccb0ede45290f3a553b5da8fb2bc658dc4c7b4a9012e2611a2",
         },
         _REF_FULL_DEPTH: {
             "names": "8df05af32f51a62679419e193e771258298e166af31e6b684ab3f02b593347a8",
@@ -349,8 +349,8 @@ class TestRenewalEpochPuzzlesArePinned:
         from puzzles.engine import build_puzzle
         nodes = _walk(generate_node_hierarchy(seed=_REF_SEED, max_depth=6), [])
         pinned = {
-            1: "860b2656ea93e4dfdce50780cf68ec6f1518f82d5a6c0b2d5e6f4db24fac495e",
-            2: "f1a54833c2d4dda9c3b72a76d68ab7231e98cce1d18fe0ce80d86b2d7d2af5ef",
+            1: "25cef5deb5471b8d92688a9357ec51afda73f882a38f8689e04441cb7063478c",
+            2: "c3d2dcf63c0b50478af5fedc0791cc4734f35470a03284f06d39ef99541c9154",
         }
         for epoch, expected in pinned.items():
             blob = "\n".join(

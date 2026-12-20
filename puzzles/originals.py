@@ -146,10 +146,19 @@ def make_waking(node: SpatialNode, rng: random.Random,
 
 # ── Authored riddles ─────────────────────────────────────────────────────────
 
-def _dealt(node: SpatialNode, pool: tuple, salt: str) -> tuple:
+# How far along its pool a place moves at each renewal. It shares no factor
+# with either pool's length, so a place does not meet the same riddle again
+# until it has been through the whole pool, and it is larger than any gap
+# between siblings (at most nine), so in the larger pool a renewed place
+# does not land on a sibling's.
+_RENEWAL_STRIDE = 11
+
+
+def _dealt(node: SpatialNode, pool: tuple, salt: str, epoch: int = 0) -> tuple:
     """Deal from `pool` so that the places one holder keeps never share a
     riddle: each child takes the next one along from a start its holder
     fixes. The last address digit is the child's place among its siblings.
+    A renewed place moves on along the pool, so renewal asks anew.
     """
     holder = node.parent
     base = int.from_bytes(hashlib.sha256(
@@ -157,7 +166,7 @@ def _dealt(node: SpatialNode, pool: tuple, salt: str) -> tuple:
     ).digest()[:4], "big")
     address = naming.node_address(node) or "0"
     step = int(address[-1]) if address[-1].isdigit() else 0
-    return pool[(base + step) % len(pool)]
+    return pool[(base + step + epoch * _RENEWAL_STRIDE) % len(pool)]
 
 
 def _authored(node: SpatialNode, difficulty: int, row: tuple,
@@ -175,14 +184,14 @@ def _authored(node: SpatialNode, difficulty: int, row: tuple,
 
 
 def make_riddle(node: SpatialNode, rng: random.Random,
-                difficulty: int) -> Puzzle:
+                difficulty: int, epoch: int = 0) -> Puzzle:
     return _authored(node, difficulty,
-                     _dealt(node, riddles.RIDDLES, "riddle"),
+                     _dealt(node, riddles.RIDDLES, "riddle", epoch),
                      PuzzleKind.RIDDLE)
 
 
 def make_rhyme(node: SpatialNode, rng: random.Random,
-               difficulty: int) -> Puzzle:
+               difficulty: int, epoch: int = 0) -> Puzzle:
     return _authored(node, difficulty,
-                     _dealt(node, riddles.SCALE_RHYMES, "rhyme"),
+                     _dealt(node, riddles.SCALE_RHYMES, "rhyme", epoch),
                      PuzzleKind.RIDDLE)

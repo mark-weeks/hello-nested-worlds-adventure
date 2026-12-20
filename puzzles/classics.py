@@ -373,9 +373,9 @@ def make_ledger(node: SpatialNode, rng: random.Random,
 _MEASURE_SHAPE = {1: (7, 4, 6), 2: (9, 6, 8), 3: (12, 8, 12), 4: (15, 12, 30)}
 
 
-def _fewest_acts(small: int, large: int, target: int) -> tuple[int, str] | None:
+def _fewest_acts(small: int, large: int, target: int,
+                 start: tuple[int, int] = (0, 0)) -> tuple[int, str] | None:
     """Fewest fills, empties and pours to hold `target`, and the first act."""
-    start = (0, 0)
     seen = {start: (None, "")}
     queue = deque([start])
     while queue:
@@ -399,7 +399,7 @@ def _fewest_acts(small: int, large: int, target: int) -> tuple[int, str] | None:
 
 
 @functools.lru_cache(maxsize=None)
-def _measure_options(difficulty: int) -> tuple[tuple[int, int, int, int, str], ...]:
+def _measure_options(difficulty: int) -> tuple[tuple[int, int, int, int, str, bool], ...]:
     limit, low, high = _MEASURE_SHAPE[difficulty]
     options = []
     for large in range(4, limit + 1):
@@ -412,7 +412,11 @@ def _measure_options(difficulty: int) -> tuple[tuple[int, int, int, int, str], .
                     continue
                 solved = _fewest_acts(small, large, target)
                 if solved and low <= solved[0] <= high:
-                    options.append((small, large, target, *solved))
+                    # Does filling either vessel first do equally well?
+                    after = [_fewest_acts(small, large, target, first)
+                             for first in ((small, 0), (0, large))]
+                    tie = all(a and a[0] + 1 == solved[0] for a in after)
+                    options.append((small, large, target, *solved, tie))
     return tuple(options)
 
 
@@ -421,13 +425,18 @@ def make_measures(node: SpatialNode, rng: random.Random,
     options = _measure_options(difficulty)
     if not options:
         return None
-    small, large, target, acts, first = rng.choice(options)
+    small, large, target, acts, first, tie = rng.choice(options)
     first_hint = {
         "small": f"The shortest way begins by filling the vessel of "
                  f"{spell(small)}.",
         "large": f"The shortest way begins by filling the vessel of "
                  f"{spell(large)}.",
     }.get(first, "The shortest way begins with a fill.")
+    if tie:
+        first_hint = ("Either vessel may be filled first: both ways take "
+                      "the same number of acts.")
+    else:
+        first_hint += " Starting with the other vessel takes longer."
     return Puzzle(
         name=f"The Measures of the {node.level}",
         kind=PuzzleKind.STRATEGY,
@@ -444,7 +453,7 @@ def make_measures(node: SpatialNode, rng: random.Random,
         hints=[
             "Keep pouring in one direction only: fill one vessel, pour "
             "it into the other, and empty the other whenever it fills.",
-            first_hint + " Starting with the other vessel takes longer.",
+            first_hint,
             f"It takes more than {spell(acts - 2)} acts and fewer than "
             f"{spell(acts + 2)}.",
         ],
