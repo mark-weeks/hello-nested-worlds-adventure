@@ -87,8 +87,10 @@ test('analytics on: the bundled recorder runs under the page policy and keeps pr
     await page.getByLabel('Message to this place',{exact:true}).fill(SPOKEN);
     await page.getByRole('button',{name:'Speak to this place',exact:true}).click();
     await expect(page.locator('#speak-said')).toHaveText('You: '+SPOKEN);
-    const reply=(await page.locator('#speak-said + [role=status] span').first().textContent()).trim();
-    expect(reply.length).toBeGreaterThan(8);
+    // The line shows at once, over a placeholder; wait for the place's own reply.
+    const answer=page.locator('#speak-said + [role=status] span').first();
+    await expect(answer).toHaveText(/\S.{8,}/);
+    const reply=(await answer.textContent()).trim();
     await disclose(page,'Travelers & chat');
     await expect(page.locator('#chat-log')).toContainText('No lines in this tab yet');
     const input=page.getByRole('textbox',{name:'Message to travelers'});
