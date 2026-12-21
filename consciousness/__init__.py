@@ -1009,7 +1009,12 @@ def _first_light(node: SpatialNode, world_seed: int | None) -> str:
 
     record = persistence.constellation_completion(world_seed, node.name, for_voice=True)
     if not record:
+        # A legacy ripple can leave a lit flag without a local finish.
+        if not node.properties.get("constellated"):
+            return ""
         return "\nThere is no first-light record available to this voice here. Never infer one."
+    if record.get("withheld"):
+        return "\nThe first-light record is withheld from this voice. Do not name or guess the finisher."
     name = record["completed_by"]
     credit = (f'first lit by {json.dumps(_quoted(name, 64), ensure_ascii=False)}'
               if name else "first lit by an unnamed traveler")
@@ -1062,7 +1067,7 @@ def _history_block(history: list[dict], *, traveler: bool = False,
                 line += f' — they asked: "{_quoted(data["message"], _MEM_MSG_CHARS)}"'
             # A visitor can ask several travelers the same question. Keep
             # the encounter, but don't supply a peer's answer as a template.
-            same_question = (traveler and agent_name != agent and question
+            same_question = (traveler and agent_name != data.get("agent") and question
                              and question.strip().casefold() == str(data.get("message")).strip().casefold())
             if data.get("reply") and not same_question:
                 line += f' — {agent} answered: "{_quoted(data["reply"], _MEM_REPLY_CHARS)}"'

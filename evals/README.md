@@ -19,6 +19,11 @@ The runner calls production task functions and validators. Node turns use the
 candidate's previous answers; inhabitant turns append witnessed speech to the
 synthetic history, matching that production prompt's memory shape. It never births
 a world, executes an action, writes a chronicle or opens a player's database.
+For a galaxy or region, either voice task can supply synthetic first-light
+credit with `"first_light": {"completed_by": "Vale", "completed_at": "2026-12-21 04:33:20"}`.
+Use `"first_light": {"withheld": true}` for a redacted record. Omit the
+field when no local lighting was recorded. The trial seed controls order
+and never selects a player's world.
 Routing overrides are process-local: do not import this tool into a running server.
 `task_routing` sends `get_provider` and `provider_for` through the candidate for the whole context, including a task selection that was already cached, and ignores `NESTED_WORLDS_*_PROVIDER` until the context ends. The candidate id is set on `NESTED_WORLDS_MODEL` (and `NESTED_WORLDS_MODERATION_MODEL`), and the per-task node, inhabitant, and intent model variables are blanked, so that provider is not asked for `default_model`.
 Every request must name the selected candidate model before budget reservation or

@@ -756,6 +756,29 @@ def test_same_question_keeps_the_record_without_echoing_other_travelers(captured
     assert "2026-12-21 UTC" in captured_speak_call["system"][1]["text"]
 
 
+def test_same_question_compares_travelers_before_rendering_their_names(captured_speak_call):
+    node = SpatialNode("Fields", "Region")
+    question = "Should we stay?"
+    history = [{"type": "AGENT_VOICE", "data": {"agent": name, "message": question, "reply": reply}}
+               for name, reply in [("River  Reed", "Look east."), ("River Reed", "Go west.")]]
+    for name, own, peer in [("River  Reed", "Look east.", "Go west."),
+                            ("River Reed", "Go west.", "Look east.")]:
+        consciousness.voice_agent(types.SimpleNamespace(name="wanderer"), name, node, question,
+                                  history=history)
+        context = captured_speak_call["system"][1]["text"]
+        assert own in context and peer not in context
+        assert context.count("spoke with River Reed here") == 2
+
+
+def test_unlit_place_omits_empty_credit_but_a_missing_flag_cannot_hide_a_record(captured_speak_call):
+    place = SpatialNode("Fields", "Galaxy", properties={})
+    consciousness.speak(place, "What can you see?", world_seed=382)
+    assert "first-light record" not in captured_speak_call["system"][1]["text"]
+    persistence.record_mutation(382, place.name, "CONSTELLATION_COMPLETE", "Vale", {"children": 3})
+    consciousness.speak(place, "Who finished first?", world_seed=382)
+    assert 'first lit by "Vale"' in captured_speak_call["system"][1]["text"]
+
+
 def test_first_lighting_credits_only_the_first_local_visible_record(captured_speak_call):
     place = SpatialNode("Old Fields", "Region", properties={"constellated": True})
 
@@ -782,6 +805,9 @@ def test_first_lighting_credits_only_the_first_local_visible_record(captured_spe
 
     persistence.redact_mutation(event, reason="private reason")
     assert persistence.constellation_completion(382, place.name)["completed_by"] == 'Bea\n"Northern"'
-    assert "Bea" not in ask() and "private reason" not in ask()
+    assert persistence.constellation_completion(382, place.name, for_voice=True) == {"withheld": True}
+    withheld = ask()
+    assert "first-light record is withheld" in withheld and "no first-light record" not in withheld
+    assert "Bea" not in withheld and "private reason" not in withheld
     persistence.redact_mutation(event, scrub_name=True)
-    assert "no first-light record" in ask()
+    assert "first-light record is withheld" in ask()

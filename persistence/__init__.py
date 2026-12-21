@@ -706,8 +706,8 @@ def constellation_completion(world_seed: int, node_name: str, *,
 
     Even before deltas were recorded, the originating row carried its
     child count. No actor identity or solver data is needed on the wire.
-    A redacted first row still counts in Puzzle. Exclude it from speech
-    after selecting the first row, so no later row can take its place.
+    A redacted first row still counts in Puzzle. Speech gets only the
+    withholding marker, so no later lighting can take its place.
     """
     with _connection() as conn:
         row = conn.execute(
@@ -718,8 +718,10 @@ def constellation_completion(world_seed: int, node_name: str, *,
                   AND json_extract(data, '$.children') IS NOT NULL
                 ORDER BY id LIMIT 1""",
             (world_seed, node_name)).fetchone()
-    if not row or (for_voice and row[2] is not None):
+    if not row:
         return None
+    if for_voice and row[2] is not None:
+        return {"withheld": True}
     return {"completed_at": row[0], "completed_by": row[1]}
 
 

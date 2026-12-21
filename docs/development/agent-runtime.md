@@ -402,7 +402,11 @@ what each speaker would do and why as well as how they phrase it.
 At galaxies and regions, both voices read the same first-light credit as
 Puzzle independently of the recent history window. This record establishes
 the credited name and UTC date, even after a renewal. It does not identify
-the last question solved. A redacted first lighting stays out of the prompt.
+the last question solved. For a redacted first lighting, the voice gets
+only a withholding instruction, without the name, date or reason. A lit
+flag alone can come from an old ripple. When it lacks a local record,
+the voice gets a warning against guessing. Unlit sets without a record
+need no extra prompt text.
 Dates in shared records are labeled UTC because the visitor’s local day can differ.
 
 When changing models or cache structure, verify the selected provider/model's
