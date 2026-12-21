@@ -1,56 +1,52 @@
-// Recent events, folded so one action's ripple reads as one line.
-//
-// Every place a consequence reaches reports its own arrival, so a single act
-// filled the feed with twenty near-identical lines (round 5 playtest). The
-// arrivals of one source are shown as the newest of them, with a count of
-// the other places it has reached. Nothing is dropped from the record: the
-// full chronicle lists every arrival.
+// Use the server's evidence, never a similarity of wording, to identify one
+// action's arrivals. A missing source is a gap in the record, not a shared ID.
+const recorded = id => Number.isSafeInteger(id) && id > 0;
 
-// What ties an arrival to its source: the recorded source action when the
-// server names one, otherwise the origin and the words before "reached".
 export function rippleOf(narration) {
-  if (!narration || narration.phase !== "arrival" || typeof narration.text !== "string") return null;
-  const source = Number.isInteger(narration.source_event_id) ? `#${narration.source_event_id}`
-    : `${narration.origin || ""}|${narration.text.split(" reached ")[0]}`;
-  return { key: source, receiver: narration.receiver || "" };
+  if (narration?.phase !== "arrival" || !recorded(narration.source_event_id)
+      || typeof narration.text !== "string" || !narration.receiver) return null;
+  return { key: "#" + narration.source_event_id, receiver: narration.receiver };
 }
 
-// Folding twice gives the same rows: a folded row keeps its own words and,
-// for each other place already counted, that place's own line. So rows folded
-// at backfill fold again with the live arrivals that come after them, and a
-// later fold that knows where the reader stands (`here`) can still show the
-// arrival at that place, whichever arrival the earlier fold had shown.
+// Compact only the verified final reference in an authored line. Chat,
+// unlinked records and anything within the player's own words stay verbatim.
+// A live notice may lack the stored timestamp. Never substitute browser time.
+export function eventLine(entry, text) {
+  const { narration } = entry;
+  if (!narration?.text || !text.endsWith(narration.text)) return { text };
+  const id = entry.event_id ?? entry.id;
+  const source = narration.source_event_id;
+  const prefix = narration.phase === "situation" ? "Source event" : "Source action";
+  const suffix = recorded(source) ? ` ${prefix} #${source}.`
+    : recorded(id) && ["accepted", "action"].includes(narration.phase) ? ` Action #${id}.` : null;
+  const ripple = rippleOf(narration);
+  if (!ripple && (!suffix || !text.endsWith(suffix))) return { text };
+  const base = suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
+  return { text: base, ripple, records: [{ id, at: entry.at, text: narration.text, base, receiver: ripple?.receiver }] };
+}
+
+// Backfill folds before the feed cap. Rendering can fold again with new live
+// arrivals, preferring the reader's place. Keep every individual record, even
+// multiple arrivals at one receiver. Only places in the summary are distinct.
 export function foldRipples(events, here = null) {
   const first = new Map();
   const out = [];
-  const count = (shown, receiver, text) => { if (receiver && !shown.others.has(receiver)) shown.others.set(receiver, text); };
   for (const event of events) {
-    const ripple = event.ripple;
-    if (!ripple) { out.push(event); continue; }
-    let shown = first.get(ripple.key);
-    if (!shown) {
-      shown = { event, base: ripple.base ?? event.text, others: new Map() };
-      first.set(ripple.key, shown);
-      out.push(shown);
-    } else {
-      count(shown, ripple.receiver, ripple.base ?? event.text);
+    if (!event.ripple) { out.push(event); continue; }
+    const key = event.ripple.key;
+    let group = first.get(key);
+    if (!group) {
+      group = { ...event, records: [] };
+      first.set(key, group);
+      out.push(group);
     }
-    for (const [place, text] of ripple.also || []) count(shown, place, text);
+    group.records.push(...event.records);
   }
-  return out.map(row => {
-    if (!row.others) return row;
-    const { event, others } = row;
-    let { base } = row;
-    let receiver = event.ripple.receiver;
-    if (here && receiver !== here && others.has(here)) {
-      if (receiver) others.set(receiver, base);
-      base = others.get(here);
-      receiver = here;
-    }
-    others.delete(receiver);
-    const n = others.size;
-    return { ...event,
-      text: n ? `${base} It has reached ${n} other place${n === 1 ? "" : "s"} too.` : base,
-      ripple: { ...event.ripple, receiver, base, also: [...others] } };
-  });
+  for (const group of first.values()) {
+    const places = new Set(group.records.map(record => record.receiver));
+    const lead = group.records.find(record => record.receiver === here) || group.records[0];
+    const n = places.size - 1;
+    group.text = lead.base + (n ? ` It has reached ${n} other place${n === 1 ? "" : "s"} too.` : "");
+  }
+  return out;
 }

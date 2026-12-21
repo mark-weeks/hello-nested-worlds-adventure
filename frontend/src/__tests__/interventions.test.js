@@ -166,11 +166,11 @@ describe("recent actions", () => {
 
 describe("a refused intention", () => {
   it("names what the place offers beside the refusal", async () => {
-    const { c } = composer([{ accepted: false, response: "That intention reaches beyond what this place can enact." }]);
+    const { c } = composer([{ accepted: false, response: "That request does not match any action here." }]);
     c.data = { choices: [{ op: "tend", label: "Tend" }, { op: "engrave", label: "Engrave" }], recent: [] };
     c.storageKey = "k";
     await c.commit({ intention: "fly to the moon", version: 3 });
-    expect(c.message).toBe("That intention reaches beyond what this place can enact. This place offers: Tend, Engrave.");
+    expect(c.message).toBe("That request does not match any action here. This place offers: Tend, Engrave.");
     expect(c.intentionOpen).toBe(true);
   });
 });
@@ -343,7 +343,7 @@ describe("resilience and accessibility", () => {
     c.ctx.ensure=vi.fn();
     await c.load();delete c.render;
     const nodes=rendered(c), input=nodes.find(n=>n.tag==="textarea");
-    const button=nodes.find(n=>n.tag==="button" && n.textContent==="Act on this intention");
+    const button=nodes.find(n=>n.tag==="button" && n.textContent==="Interpret and attempt");
     expect(button.disabled).toBe(true);
     input.value="  ";input.oninput();expect(button.disabled).toBe(true);
     const begin=vi.spyOn(globalThis.EnfoldedIntents,"begin");
@@ -352,6 +352,42 @@ describe("resilience and accessibility", () => {
     expect(c.request).toHaveBeenCalledTimes(1);
     input.value="engrave";input.oninput();expect(button.disabled).toBe(false);
     begin.mockRestore();
+  });
+
+  it("shows only a local example and a matching submit label, with no interpretation calls as you type", async () => {
+    const c = new Composer();
+    c.request = vi.fn();
+    c.commit = vi.fn();
+    c.data = { choices: [{ op:"shade", label:"Shade" }, { op:"illuminate", label:"Illuminate" }] };
+    const nodes = rendered(c);
+    const input = nodes.find(n => n.tag === "textarea");
+    const submit = nodes.find(n => n.attrs["data-focus-key"] === "submit-intention");
+    const guide = nodes.find(n => n.id === "intention-guide");
+    expect(guide.textContent).toContain("Only the actions listed here");
+    expect(guide.textContent).toContain("Please make it brighter here.");
+    const type = text => { input.value = text; input.oninput(); return submit.textContent; };
+    expect(type("Illuminate")).toBe("Attempt Illuminate");
+    const chain = " shade, ILLUMINATE then shade → Illuminate.";
+    expect(type(chain)).toBe("Attempt Shade → Illuminate → Shade → Illuminate");
+    expect(submit.disabled).toBe(false);
+    expect(type("shade, shade, shade, shade, illuminate")).toBe("Choose at most four actions");
+    expect(submit.disabled).toBe(true);
+    for (const text of ["do not shade", "shade, channel", "Mend", "shade the door", "shade,",
+      "Please make it brighter here.", "shade\uFEFF"]) {
+      expect(type(text)).toBe("Interpret and attempt");
+      expect(submit.disabled).toBe(false);
+    }
+    type(chain);
+    expect(c.request).not.toHaveBeenCalled();
+    expect(c.commit).not.toHaveBeenCalled();
+    await submit.onclick();
+    expect(c.commit).toHaveBeenCalledWith({ intention: chain, version: 3 });
+    // The same request, at the parent region, is no longer a named action.
+    c.data = { choices: [{ op:"channel", label:"Channel" }] };
+    const region = rendered(c);
+    expect(region.find(n => n.id === "intention-guide").textContent).toContain("Cut waterways");
+    expect(region.find(n => n.id === "intention-guide").textContent).not.toContain("Illuminate");
+    expect(region.find(n => n.attrs["data-focus-key"] === "submit-intention").textContent).toBe("Interpret and attempt");
   });
 });
 

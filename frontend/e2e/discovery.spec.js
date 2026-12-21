@@ -81,6 +81,8 @@ test('exploration has no quest controller; journals and profiles preserve privat
     await page.getByLabel('Question or observation').fill('Private: a different purpose for the instrument');
     await page.getByRole('button',{name:'Save private note'}).click();
     await expect(page.locator('#notes')).toContainText('Private:');
+    await page.getByRole('link',{name:'Identity',exact:true}).click();
+    await expect(page.locator('#profile-name')).toHaveText('Ada');
     await page.getByLabel('Bio',{exact:true}).fill('I follow echoes <script>bad()</script>');
     await page.getByLabel('Avatar',{exact:true}).selectOption('river');
     await page.getByLabel('Publish this profile to invited players').check();
@@ -91,10 +93,22 @@ test('exploration has no quest controller; journals and profiles preserve privat
     try {
       const visitor=await other.newPage();
       await visitor.addInitScript(key=>localStorage.setItem('nw_beta_key',key),otherKey);
-      await visitor.goto(server.url+await link.getAttribute('href'));
+      const shared=await link.getAttribute('href');
+      expect(shared).toMatch(/^\/identity\?participant=/);
+      await visitor.goto(server.url+shared);
+      await expect(visitor.locator('#profile-form, #journal')).toHaveCount(0);
       await expect(visitor.getByText('I follow echoes <script>bad()</script>',{exact:true})).toBeVisible();
       await expect(visitor.getByLabel('river avatar')).toBeVisible();
       await expect(visitor.locator('body')).not.toContainText('Private:');
+      await visitor.goto(server.url+shared.replace('/identity?', '/journal?'));
+      await expect(visitor).toHaveURL(server.url+shared);
+      await expect(visitor.getByLabel('river avatar')).toBeVisible();
+      await page.getByLabel('Publish this profile to invited players').uncheck();
+      await page.getByRole('button',{name:'Save profile',exact:true}).click();
+      await expect(link).toHaveCount(0);
+      await visitor.reload();
+      await expect(visitor.locator('#status')).toHaveText('This traveler has not published a profile.');
+      await expect(visitor.locator('body')).not.toContainText('I follow echoes');
       await visitor.goto(server.url+'/journal');
       await expect(visitor.locator('#notes')).not.toContainText('Private:');
     } finally {await other.close();}

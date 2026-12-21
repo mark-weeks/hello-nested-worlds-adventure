@@ -145,6 +145,7 @@ for (const route of ['/app']) {
       const accepted = notices.find(m => m.type === 'scale_act' && m.actor === 'Tessera');
       expect(accepted.flavor).toBeUndefined();
       expect(accepted.narration.phase).toBe('accepted');
+      await page.getByLabel("Recent events").locator("details").filter({hasText: accepted.narration.text}).locator("summary").click();
       await expect(page.getByText(accepted.narration.text, { exact: false }).first()).toBeVisible();
       // No inhabitant event installs an action draft on behalf of the viewer.
       await expect(page.getByRole('button',{name:'Act: Kindle',exact:true})).toHaveCount(0);
@@ -167,6 +168,7 @@ for (const route of ['/app']) {
       expect(outcome.narration.actor_label).toBe('Tessera');
       await page.goto(server.url + route);
       await disclose(page,"History");
+      await page.getByLabel("Recent events").locator("details").filter({hasText: outcome.narration.text}).locator("summary").click();
       await expect(page.getByText(outcome.narration.text, { exact: false }).first()).toBeVisible();
       const node = await (await request.get(`${server.url}/node?node_name=${encodeURIComponent(target.name)}`)).json();
       expect(node.node.pending_actions).toEqual([]);

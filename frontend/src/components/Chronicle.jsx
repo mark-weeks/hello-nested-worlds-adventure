@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { withKey } from "../auth.js";
-import { localWhen, mutationLine } from "../mutations.js";
+import { eventLine, foldRipples } from "../feed.js";
+import EventLine, { EventTime } from "./EventLine.jsx";
+import { mutationLine } from "../mutations.js";
 
 // The world chronicle: the permanent record of everything every player and
 // agent has done in this world, paginated backward in time and grouped into
@@ -48,19 +50,26 @@ export default function Chronicle({ seed, onClose }) {
 
   useEffect(() => { loadPage(null); }, [loadPage]);
 
-  // Group entries under era headers as we render.
-  let lastEra = null;
+  // Fold across loaded pages, but never across an era boundary.
   const rows = [];
-  for (const e of entries) {
-    if (e.era && e.era !== lastEra) {
-      lastEra = e.era;
-      rows.push(<div key={`era-${e.id}`} style={c.era}>{e.era}</div>);
+  for (let start = 0; start < entries.length;) {
+    const { era, id } = entries[start];
+    let end = start + 1;
+    while (end < entries.length && entries[end].era === era) end++;
+    if (era) rows.push(<div key={`era-${id}`} style={c.era}>{era}</div>);
+    const events = entries.slice(start, end).map(e => ({
+      id: e.id, at: e.at, ...eventLine(e, mutationLine(e)),
+    }));
+    for (const event of foldRipples(events)) {
+      rows.push(
+        <div key={event.id} style={c.row}>
+          <EventLine event={event}>
+            <EventTime style={c.when} at={event.at} /> {event.text}
+          </EventLine>
+        </div>
+      );
     }
-    rows.push(
-      <div key={e.id} style={c.row}>
-        <span style={c.when} title="Your local time">{localWhen(e.at)}</span> {mutationLine(e)}
-      </div>
-    );
+    start = end;
   }
 
   return (

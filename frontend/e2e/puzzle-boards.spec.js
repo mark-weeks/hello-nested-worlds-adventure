@@ -162,8 +162,18 @@ test('the Resonant Word keeps what it answered to each miss in view', async ({pa
     await box.fill('heap');
     await submit.click();
     await expect(echoes).toHaveCount(2);
+    // On return, the current traveler's echoes are still there. The draft
+    // itself is not restored.
+    await page.reload();
+    await interact.getByRole('button', {name: 'Puzzle', exact: true}).click();
+    await expect(echoes).toHaveCount(2);
+    await expect(echoes.first()).toContainText('HARP echoes.');
+    await expect(echoes.last()).toContainText('HEAP echoes.');
+    await expect(box).toHaveValue('');
     await box.fill('hasp');
     await submit.click();
     await solved(page);
+    await expect(echoes).toHaveCount(0);
+    expect(await page.evaluate(() => sessionStorage.getItem('nw_puzzle_echoes'))).toBeNull();
   } finally { await server.close(); }
 });

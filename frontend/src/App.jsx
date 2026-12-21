@@ -3,6 +3,7 @@ import "../../static/interface.js";
 import "../../static/interface.css";
 import SceneView from "./components/SceneView.jsx";
 import TextPanel from "./components/TextPanel.jsx";
+import { forgetEchoes } from "./puzzleEchoes.js";
 import AccountBar from "./components/AccountBar.jsx";
 import { rememberSound, soundWanted } from "./account.js";
 import useWorldSocket from "./ws.js";
@@ -13,8 +14,8 @@ import { firstWrapCrossing, wrapAffordance } from "./wrap.js";
 import { displayName, nodeAddress } from "./names.js";
 import { createNodeRefresher } from "./nodeRefresh.js";
 import { createChatDraft, createChatRestore } from "./chatDraft.js";
-import { keepDraft, savedDraft } from "./drafts.js";
-import { foldRipples, rippleOf } from "./feed.js";
+import { useSpeech } from "./speech.js";
+import { eventLine, foldRipples } from "./feed.js";
 import { rememberTravelers } from "./speakTargets.js";
 import { arrivalScreen, openWorld, WORLD_UNREACHED_LINE } from "./arrival.js";
 import { readChatLog, restoredFor, writeChatLog } from "./chatLog.js";
@@ -128,12 +129,8 @@ export default function App() {
   // unmounts the panel. Each choice is a new request, so choosing the same
   // traveler twice opens Speak again.
   const [speakTo, setSpeakTo] = useState(null);
-  // A journey can replace the entire panel while a deeper place loads.
-  // Keep the viewer's draft and the one send that may refill it across
-  // travel and tab switches. The reply itself stays in its original panel.
-  const [speakLine, setSpeakLine] = useState(() => savedDraft(sessionStorage, "speak", inviteMark()));
-  const speakExchange = useRef(null);
-  const [speakSession, setSpeakSession] = useState(0);
+  // Loading a deeper place can unmount the interaction panel mid-send.
+  const speech = useSpeech();
   // Travelers seen walking stay addressable after their walk ends.
   const [met, setMet] = useState(() => {
     try { const saved = JSON.parse(localStorage.getItem("nw_met_travelers")); return Array.isArray(saved) ? saved.filter(m => typeof m?.name === "string").slice(0, 8) : []; }
@@ -358,7 +355,7 @@ export default function App() {
           // Folded before the cut, so one action's ripple does not use up
           // the whole backfill.
           const past = foldRipples((history.mutations || [])
-            .map(m => ({ type: "history", text: describeMutation(m), ripple: rippleOf(m.narration) })))
+            .map(m => ({ type: "history", ...eventLine(m, describeMutation(m)) })))
             .slice(0, MAX_HISTORY).map(row => ({ ...row, id: ++eventIds.current }));
           if (past.length) setEvents(ev => [...ev, ...past].slice(0, MAX_EVENTS));
         }
@@ -472,14 +469,13 @@ export default function App() {
       liveViewerId.current = viewer;
       mySessionId.current = msg.session_id;
       if (previousViewer && previousViewer !== viewer) {
+        forgetEchoes();
         // A second welcome may arrive before the restore effect runs.
         savedChat.current.confirmed = "";
         chatDraft.clear();
         chatRestore.clear();
-        speakExchange.current = null;
-        setSpeakLine("");
+        speech.clear();
         setSpeakTo(null);
-        setSpeakSession(session => session + 1);
       }
       setParticipantId(viewer);
       reporting.setViewer(viewer);
@@ -529,7 +525,6 @@ export default function App() {
           beyond: msg.node !== room ? msg.node : prior?.room === room && !prior.opened ? prior.beyond || "" : "" }));
         pushEvent({ type: "system",
                     text: `▦ ${displayName(room)} is sealed — its question lists the tries that give its code` });
-        if (msg.prompt) pushEvent({ type: "system", text: msg.prompt });
         // The tree in hand may still call this room open (a seal renewed
         // since it was served): read the room again so its passage and its
         // seal reading say what the refusal just said.
@@ -566,18 +561,19 @@ export default function App() {
     },
     onCausalEvent:  (msg) => {
       const text = causalNoticeLine(msg);
-      if (text) pushEvent({ type: "causal", text, kind: msg.kind, node: msg.node, strength: msg.strength, ripple: rippleOf(msg.narration) });
+      if (text) pushEvent({ type: "causal", ...eventLine(msg, text), kind: msg.kind, node: msg.node, strength: msg.strength });
       if (msg.node === currentNodeName) {
         pushTransient({ kind: "ripple", strength: msg.strength ?? 1.0,
                         eventKind: msg.kind, duration: 1500 });
       }
     },
     onPuzzleSolved: (msg) => {
+      forgetEchoes(msg.node);
       const credit = msg.contributors?.length > 1
         ? ` (with ${msg.contributors.filter(c => c !== msg.solver).join(", ")})`
         : "";
       const by = msg.solver ? ` by ${msg.solver}${credit}` : "";
-      setAnswered(prior => ({ node: msg.node, count: prior.count + 1 }));
+      setAnswered(prior => ({ node: msg.node, count: prior.count + 1, parent: msg.parent_constellation }));
       pushEvent({ type: "puzzle",
                   text: msg.entangled_with
                     ? `⇄ ${displayName(msg.node)} resolves — entangled with ${displayName(msg.entangled_with)}`
@@ -615,7 +611,7 @@ export default function App() {
       }
     },
     onScaleAct: (msg) => {
-      pushEvent({ type: "system", text: `✦ ${scaleActLine(msg)}` });
+      pushEvent({ type: "system", ...eventLine(msg, `✦ ${scaleActLine(msg)}`) });
       if (msg.node === currentNodeName) {
         pushTransient({ kind: "ripple", strength: 0.8,
                         eventKind: "SCALE_ACT", duration: 1500 });
@@ -760,8 +756,6 @@ export default function App() {
     if (places.current.here !== currentNodeName) places.current = { here: currentNodeName, before: places.current.here };
     rememberThreshold(sessionStorage, sealNotice?.room === currentNodeName ? sealNotice : null, currentAddress, places.current.before, startedUnder.current, inviteMark());
   }, [sealNotice, currentNodeName, currentAddress]);
-  // Unsent Speak text returns after a reload of this tab (drafts.js).
-  useEffect(() => { keepDraft(sessionStorage, "speak", speakLine, startedUnder.current, inviteMark()); }, [speakLine]);
   // The seal line belongs to the refused room; walking away retires it, and
   // a later refusal there raises it again.
   useEffect(() => { setSealNotice(notice => notice && notice.room !== currentNodeName ? null : notice); }, [currentNodeName]);
@@ -837,7 +831,6 @@ export default function App() {
 
   const speakRequests = useRef(0);
   const speakWith = useCallback((name, traveler) => {
-    speakExchange.current = null;
     // A traveler who has walked on is addressed from where the player stands.
     if (!traveler.node) traveler = { ...traveler, node: currentNodeName };
     const here = traveler.node === currentNodeName;
@@ -1074,8 +1067,8 @@ export default function App() {
         onEnsurePosition={ensurePosition}
         onWaybackListen={previewWaybackSound}
         sealed={sealNotice?.room === currentNode.name ? sealNotice : null}
-        answered={answered.node === currentNode.name ? answered.count : 0}
-        speakDraft={{message: speakLine, setMessage: setSpeakLine, session: speakSession, exchange: speakExchange}}
+        answered={answered}
+        speakDraft={speech}
         speakTo={speakTo?.node === currentNode.name ? speakTo : null}
         onSpeakWith={speakWith}
         met={blocksKnown ? met.filter(m => !agents[m.name] && !blocks.some(b => b.name === m.name)) : []}

@@ -68,7 +68,7 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
     return () => document.removeEventListener("pointerdown", outside);
   }, [open, close]);
 
-  // The retry item leaves the menu when the read succeeds. If the keyboard
+  // The loading or retry item leaves the menu when the read succeeds. If the keyboard
   // was on it, hand it to the avatar now shown, so Escape and the arrow keys
   // still reach the menu.
   useEffect(() => {
@@ -88,7 +88,7 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
   };
 
   // Only the avatar is sent, so a bio, goals or visibility saved on the
-  // Journal page meanwhile stays as it is.
+  // Identity page meanwhile stays as it is.
   const choose = async (avatar) => {
     if (busy || !profile || avatar === profile.avatar) return;
     if (!sameInvitation()) { setStatus(SWITCHED); return; }
@@ -133,6 +133,10 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
     </button>
     {open && <div id="account-menu" className="account-menu" role="menu" aria-label="Account" ref={menu} onKeyDown={onMenuKey}>
       <p className="account-who"><span aria-hidden="true">{glyph}</span> <b>{playerName}</b></p>
+      {/* Reserve the initial focus target until the profile arrives. If the
+          player has moved on, the active link keeps focus through the read. */}
+      {PAGE_KEY && !profile && !retried && (reading === "idle" || reading === "loading") &&
+        <span className="account-label" role="menuitem" tabIndex={-1} aria-disabled="true">Loading avatar…</span>}
       {profile && <div className="account-avatars" role="group" aria-label="Avatar">
         <span className="account-label" aria-hidden="true">Avatar</span>
         {AVATARS.map(([id, mark, label]) => <button key={id} role="menuitemradio" aria-checked={profile.avatar === id}
@@ -143,8 +147,9 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
         aria-disabled={reading === "loading"} onClick={() => { if (reading === "failed") { setRetried(true); load(); } }}>
         {reading === "loading" ? "Loading your avatar…" : "Your avatar could not be loaded. Try again"}</button>}
       <p className="quiet account-status" role="status">{reading === "switched" ? SWITCHED : status}</p>
-      <a role="menuitem" href={`${journal}#identity`}>Identity <small>Name and public profile</small></a>
+      <a role="menuitem" href="/identity">Identity <small>Name and public profile</small></a>
       <a role="menuitem" href={journal}>Journal</a>
+      <a role="menuitem" href="/privacy">Privacy &amp; recording</a>
       <a role="menuitem" href="/guide">Player's Guide ↗</a>
       <a role="menuitem" href="/ideas">Ideas</a>
     </div>}

@@ -703,6 +703,11 @@
     if (status >= 200 && status < 300) {
       if (data.error) return { kind: "server", line: data.error };
       const reply = { kind: "reply", line: data.response };
+      if (Number.isSafeInteger(data.turn_id) && !data.held && !data.declined) reply.turnId = data.turn_id;
+      // Only an invited, authored answer without a receipt can survive a
+      // panel switch locally. A hold or decline must not bring its text back.
+      if (hasKey && data.ai === false && !("turn_id" in data) && !data.held && !data.declined
+          && typeof reply.line === "string" && reply.line.trim()) reply.temporary = true;
       if (data.ai === true && !data.held && !data.declined && typeof reply.line === "string" && reply.line.trim()) {
         reply.disclosure = "AI-generated reply";
       }

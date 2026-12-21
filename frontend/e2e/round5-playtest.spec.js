@@ -79,6 +79,7 @@ test('a page reload keeps an unsent Speak line and an unsent chat line, and a se
     if (chatting) {
       await disclose(page, 'Travelers & chat');
       await expect(chat).toHaveValue('anyone near the gallery?');
+      await page.getByRole('button', {name: 'Conversation with this place'}).click();
     }
 
     await speak.press('Control+Enter');

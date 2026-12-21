@@ -71,12 +71,11 @@ test('a map jump under a seal opens the room’s puzzle and a late refusal leave
     await expect(childMarker).toHaveAccessibleName(/Beyond a seal/);
     await disclose(page, 'History');
     const feed = page.getByLabel('Recent events');
-    // The room's own prompt now reads its name as the feed shows it, so the
-    // notice is told apart by the line the client writes around that name.
+    // The notice stays in history. The question belongs only at the seal.
     const sealNotice = feed.getByText('▦ Mossbound Orchard Alcove is sealed — its question lists the tries that give its code', {exact: true});
     const sealPrompt = feed.getByText(denial.prompt, {exact: true});
     await expect(sealNotice).toHaveCount(1);
-    await expect(sealPrompt).toHaveCount(1);
+    await expect(sealPrompt).toHaveCount(0);
     await expect(feed).not.toContainText('Lucent Thorn Loom is sealed');
 
     const puzzle = await puzzleRead;
@@ -116,7 +115,7 @@ test('a map jump under a seal opens the room’s puzzle and a late refusal leave
     // late refusal for a place they are no longer in does not raise it here.
     await expect(page.locator('#seal-notice')).toHaveCount(0);
     await expect(sealNotice).toHaveCount(1);
-    await expect(sealPrompt).toHaveCount(1);
+    await expect(sealPrompt).toHaveCount(0);
   } finally {
     await server.close();
   }

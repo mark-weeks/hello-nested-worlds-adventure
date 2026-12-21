@@ -121,6 +121,8 @@ def test_direct_attempts_accept_current_state_and_noops_have_observed_history(ht
     assert listed[second['id']]['lands_in'] is None
     assert second['changed'] == {} and second['pending_steps'] == 0
     assert 'No new material change' in second['flavor']
+    assert 'takes hold' not in second['flavor']
+    assert listed[second['id']]['arrivals'][0]['flavor'] == 'Engrave: No new material change remains.'
     records = [e for e in events() if e['data']['intervention'] == second['id']]
     assert {e['data']['phase'] for e in records} == {'accepted','observed'}
     assert not next(e for e in records if e['type']=='INTERVENTION_ARRIVED')['data']['materialized']

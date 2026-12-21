@@ -55,18 +55,20 @@ for(const route of ['/app','/']) test(`${route}: the corner holds sound and the 
     await expect(menu.getByRole('menuitemradio')).toHaveCount(4);
     await expect(menu.getByRole('menuitemradio',{name:'Lantern',exact:true})).toBeFocused();
     const links=menu.getByRole('menuitem');
-    await expect(links).toHaveText([/^Identity/,'Journal',"Player's Guide ↗",'Ideas']);
-    await expect(links.nth(0)).toHaveAttribute('href',/^\/journal\?seed=382&node=.+#identity$/);
+    await expect(links).toHaveText([/^Identity/,'Journal','Privacy & recording',"Player's Guide ↗",'Ideas']);
+    await expect(links.nth(0)).toHaveAttribute('href','/identity');
     await expect(links.nth(1)).toHaveAttribute('href',/^\/journal\?seed=382&node=[^#]+$/);
-    await expect(links.nth(2)).toHaveAttribute('href','/guide');
-    await expect(links.nth(3)).toHaveAttribute('href','/ideas');
+    await expect(links.nth(2)).toHaveAttribute('href','/privacy');
+    await expect(links.nth(3)).toHaveAttribute('href','/guide');
+    await expect(links.nth(4)).toHaveAttribute('href','/ideas');
 
     // Each of these now has one home: none is left in the right panel.
     const panel=page.locator('.world-panel');
     await expect(panel.getByText('Sound & help',{exact:true})).toHaveCount(0);
     await expect(panel.getByRole('link')).toHaveCount(0);
     await expect(panel.getByRole('slider')).toHaveCount(0);
-    await expect(panel.locator('summary').filter({hasText:/^(Conditions here|History|Travelers & chat)$/})).toHaveCount(3);
+    await expect(panel.locator('summary').filter({hasText:/^(Conditions here|History)$/})).toHaveCount(2);
+    await expect(panel.getByRole('button',{name:'Travelers & chat',exact:true})).toBeVisible();
     expect(errors).toEqual([]);
   }finally{await server.close();}
 });
@@ -100,13 +102,37 @@ test('the account menu works from the keyboard and closes without losing the pla
   }finally{await server.close();}
 });
 
+for (const move of [false, true]) test(`opening Account before the profile arrives keeps keyboard focus on ${move ? 'the chosen link' : 'the avatar'}`, async ({page}) => {
+  const server = await serveUX();
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  try {
+    await page.route('**/profile?*', async route => { await hold; await route.continue(); });
+    await enterUX(page, server, '/app', region);
+    await page.locator('#btn-account').press('ArrowDown');
+    const menu = page.getByRole('menu', {name: 'Account', exact: true});
+    await expect(menu.getByRole('menuitem', {name: 'Loading avatar…'})).toBeFocused();
+    const link = menu.getByRole('menuitem', {name: 'Ideas', exact: true});
+    if (move) {
+      await page.keyboard.press('End');
+      await expect(link).toBeFocused();
+    }
+    release();
+    const avatar = menu.getByRole('menuitemradio', {name: 'Lantern', exact: true});
+    await expect(avatar).toBeVisible();
+    await expect(move ? link : avatar).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#btn-account')).toBeFocused();
+  } finally { release(); await server.close(); }
+});
+
 test('choosing an avatar saves the avatar alone, keeps the keyboard in the menu and survives a reload',async({page})=>{
   const server=await serveUX();
   try{
     await enterUX(page,server,'/app',region);
     await expect(page.locator('#node-name')).toBeVisible();
     await expect(page.locator('#btn-account')).toHaveText('🏮');
-    // The Journal page publishes a bio after this tab read the profile.
+    // The Identity page publishes a bio after this tab read the profile.
     const saved=await fetch(server.url+'/profile/save',{method:'POST',headers:{'X-Beta-Key':key,'Content-Type':'application/json'},
       body:JSON.stringify({bio:'Walks the cold places.',goals:'Open every seal.',avatar:'lantern',published:true,seed:382})});
     expect(saved.ok).toBe(true);
@@ -260,15 +286,55 @@ for(const timing of ['before the world welcomed this tab','between a failed prof
   }finally{await server.close();}
 });
 
-test('Identity opens the public profile on the Journal page',async({page})=>{
+test('Identity and Journal open separate pages, including from old profile links',async({page})=>{
   const server=await serveUX();
   try{
-    await page.setViewportSize({width:1280,height:700});
+    await page.setViewportSize({width:320,height:740});
     await enterUX(page,server,'/app',region);
     const menu=await openAccount(page);
+    let journalReads=0;
+    page.on('request',r=>{if(new URL(r.url()).pathname==='/journal/data')journalReads++;});
     await menu.getByRole('menuitem',{name:/^Identity/}).click();
-    await expect(page).toHaveURL(url=>url.pathname==='/journal' && url.hash==='#identity');
+    await expect(page).toHaveURL(server.url+'/identity');
+    await expect(page).toHaveTitle('Identity · Enfolded');
     await expect(page.getByRole('heading',{name:'Your public identity',exact:true})).toBeInViewport();
+    await expect(page.locator('#profile-name')).toHaveText('UX traveler');
+    await expect(page.getByLabel('Bio',{exact:true})).toBeVisible();
+    await expect(page.locator('#journal, #notes')).toHaveCount(0);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.goto(server.url+'/journal?seed=382&node='+encodeURIComponent(region)+'#identity');
+    await expect(page).toHaveURL(server.url+'/identity');
+    await page.reload();
+    await expect(page.locator('#profile-name')).toHaveText('UX traveler');
+    expect(journalReads).toBe(0);
+    await page.getByRole('link',{name:'Journal',exact:true}).click();
+    await expect(page).toHaveTitle('Your journal · Enfolded');
+    await expect(page.getByLabel('Question or observation')).toBeVisible();
+    await expect(page.locator('#profile-form')).toHaveCount(0);
+    expect(journalReads).toBe(1);
+    await page.getByRole('link',{name:'Back to world'}).click();
+    await expect(page.locator('#node-name')).toHaveAttribute('title',region);
+  }finally{await server.close();}
+});
+
+test('Privacy shows the current recording terms, deletion contact and notice on a phone',async({page})=>{
+  const server=await serveUX();
+  try{
+    await page.setViewportSize({width:320,height:740});
+    await enterUX(page,server,'/',region);
+    const menu=await openAccount(page);
+    await menu.getByRole('menuitem',{name:'Privacy & recording'}).click();
+    await expect(page).toHaveTitle('Privacy & recording · Enfolded');
+    await expect(page.locator('#chat-recording-terms')).toContainText('private log that only operators can read');
+    await expect(page.locator('#chat-recording-terms')).toContainText('Where to ask for deletion: Test facilitator.');
+    await expect(page.locator('#report-terms')).toContainText('kept for 1 day');
+    await page.getByText('Full participation notice',{exact:true}).click();
+    await expect(page.locator('[data-participation-notice]')).toContainText('No remote model receives synthetic fixture data.');
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.reload();
+    await expect(page.locator('#chat-recording-terms')).toContainText('until you ask for deletion');
+    await page.getByRole('link',{name:'Back to world'}).click();
+    await expect(page.locator('#node-name')).toHaveAttribute('title',region);
   }finally{await server.close();}
 });
 

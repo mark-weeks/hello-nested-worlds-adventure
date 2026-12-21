@@ -11,6 +11,32 @@ globalThis.EnfoldedInterventions = {
   announce(message) { globalThis.dispatchEvent?.(new CustomEvent(INTERVENTION_EVENT, {detail: message})); },
 };
 const display = name => globalThis.EnfoldedClient.displayName(name || '');
+// Examples illustrate a local action, never a translation rule. Only an
+// action actually offered by the current place can supply its example.
+const EXAMPLES = new Map([
+  ['attune', 'Bring the membranes into phase.'],
+  ['condense', 'Draw the dark matter closer together.'],
+  ['kindle', 'Light up the stars along the dust lanes.'],
+  ['incline', 'Tilt the orbital plane.'],
+  ['rewild', 'Let the forest grow back.'],
+  ['channel', 'Cut waterways through the land.'],
+  ['illuminate', 'Please make it brighter here.'],
+  ['mend', 'Please repair this object.'],
+  ['fold', 'Fold the molecule into a sheet.'],
+  ['ionize', 'Remove an electron from the atom.'],
+  ['flip', 'Reverse the spin.'],
+]);
+
+// Recognize only the literal action notation in v3 parse_score. Don't guess
+// from substrings ("do not mend") or strip constraints. The server always
+// receives the original intention and remains responsible for interpretation.
+function namedActions(text, choices) {
+  if (/[^a-zA-Z.,;→ \t\n\r\f\v]/.test(text)) return [];
+  const words = text.trim().toLowerCase().replace(/\.+$/, '').split(/\s*(?:,|;|→|\bthen\b)\s*/);
+  const labels = words.map(word => choices.find(c => c.op === word)?.label);
+  return labels.every(Boolean) ? labels : [];
+}
+
 class InterventionComposer extends HTMLElement {
   constructor() { super(); this.attachShadow({mode:'open'}); this.steps = []; this.generation = 0; this.loadSequence = 0; }
   set context(value) {
@@ -173,7 +199,12 @@ class InterventionComposer extends HTMLElement {
         this.own=result.phase==='pending' ? result.id : null; this.receipt=this.own ? this.message : '';
         this.steps=[]; this.compose=false; this.intention='';
         ctx.changed?.(result); await this.load();
-      } else { this.intentionOpen=true; this.message=InterventionComposer.withOffers(this.message,this.data?.choices); }
+      } else {
+        this.intentionOpen=true;
+        this.message=InterventionComposer.withOffers(this.message,this.data?.choices);
+        // Only restore focus if it stayed in Act through the request.
+        this.focusKey='Your intention';
+      }
     } catch(error) {
       if(generation!==this.generation) return;
       if([400,409,403].includes(error.status)) {
@@ -300,6 +331,36 @@ class InterventionComposer extends HTMLElement {
       if(selection && target?.tagName==='TEXTAREA')target.setSelectionRange(...selection);
     }
   }
+  intentionEditor(blocked) {
+    const {choices} = this.data;
+    const natural = el('details', null, {open:!!this.intentionOpen, className:'intention'});
+    natural.ontoggle = () => this.intentionOpen = natural.open;
+    const sample = choices.find(c => EXAMPLES.has(c.op));
+    const example = sample ? ` Try “${sample.label}” or “${EXAMPLES.get(sample.op)}”` : '';
+    const guide = el('p', 'Only the actions listed here are possible. Name up to four in order, separated by commas.' + example,
+      {className:'quiet', id:'intention-guide'});
+    const input = el('textarea', null, {value:this.intention || '', maxLength:600, disabled:blocked,
+      placeholder:'Name an action or describe it in your own words.'});
+    input.setAttribute('aria-label','Your intention');
+    input.setAttribute('aria-describedby','intention-guide intention-help');
+    const help = el('p', 'AI can interpret other wording when enabled. Submitting starts the attempt if the actions match.',
+      {className:'quiet', id:'intention-help'});
+    const act = el('button');
+    act.setAttribute('data-focus-key','submit-intention');
+    act.onclick = () => this.commit({intention:this.intention, version:3});
+    const update = () => {
+      const names = namedActions(input.value, choices);
+      const tooMany = names.length > 4;
+      act.disabled = blocked || !input.value.trim() || tooMany;
+      act.textContent = tooMany ? 'Choose at most four actions'
+        : names.length ? `Attempt ${names.join(' → ')}` : 'Interpret and attempt';
+      input.setAttribute('aria-invalid', String(tooMany));
+    };
+    input.oninput = () => { this.intention = input.value; update(); };
+    update();
+    natural.append(el('summary','Describe an intention'), guide, input, help, act);
+    return natural;
+  }
   renderContent() {
     const root=this.shadowRoot; root.replaceChildren(el('style',STYLE));
     const section=el('section'); section.setAttribute('aria-label','Act here'); section.tabIndex=-1; root.append(section);
@@ -338,11 +399,7 @@ class InterventionComposer extends HTMLElement {
       const reset=el('button','Start over',{disabled:blocked});reset.onclick=()=>{this.steps=[];this.render();};
       section.append(act,reset);
     }
-    const natural=el('details',null,{open:!!this.intentionOpen,className:'intention'});natural.append(el('summary','Describe an intention'));
-    natural.ontoggle=()=>this.intentionOpen=natural.open;
-    const input=el('textarea',null,{value:this.intention,maxLength:600,placeholder:'What do you want to attempt here?'});input.setAttribute('aria-label','Your intention');input.disabled=blocked;input.oninput=()=>{this.intention=input.value;act.disabled=blocked || !this.intention.trim();};natural.append(input);
-    const act=el('button','Act on this intention',{disabled:blocked || !this.intention?.trim()});act.onclick=()=>this.commit({intention:this.intention,version:3});
-    natural.append(act,el('p','Submitting authorizes the attempt. You can name actions in order. AI can interpret other wording when enabled. If the action, target, scope or order is unclear, you can revise it here.',{className:'quiet'}));section.append(natural,combine);
+    section.append(this.intentionEditor(blocked), combine);
     if(this.pending) {
       const recover=el('button','Recover earlier attempt',{className:'primary',disabled:this.busy});
       recover.onclick=()=>this.commit();section.append(recover);

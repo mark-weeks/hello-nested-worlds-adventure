@@ -115,12 +115,12 @@ test('a failed Speak line stays out of a different recipient or viewer’s draft
     await expect.poll(() => welcome?.participant_id).toBeTruthy();
     const traveler = {name: 'Tessera', node: await page.locator('#node-name').getAttribute('title'), participant_id: 'e'.repeat(32)};
     send({...welcome, agents: [traveler]});
-    await disclose(page, 'Travelers & chat');
-    const choose = page.getByRole('button', {name: 'Speak to Tessera', exact: true});
-    await expect(choose).toBeVisible();
     const box = page.getByLabel('Message to this place', {exact: true});
     const holdSpeech = await interceptSpeech(page);
     const fail = await holdSpeech(box, 'A question for the orchard.');
+    await disclose(page, 'Travelers & chat');
+    const choose = page.getByRole('button', {name: 'Speak to Tessera', exact: true});
+    await expect(choose).toBeVisible();
     await choose.click();
     const addressed = page.getByLabel('Message to Tessera', {exact: true});
     await expect(addressed).toBeVisible();

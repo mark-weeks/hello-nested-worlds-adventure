@@ -222,7 +222,7 @@ for(const route of ['/app']) {
   test(`${route}: failed action loading can be retried and moot attempts are observed`,async({page})=>{
     const server=await start(); let reads=0, loaded;
     try {
-      // Leave a real surface change, so repeating Polish has a real refusal.
+      // Leave a real surface change, so repeating Polish has no material effect.
       expect((await page.request.post(server.url+'/position',{headers,data:{node:names.instrument,seed:382,depth:9}})).ok()).toBe(true);
       expect((await page.request.post(server.url+'/interventions/commit',{headers,data:{node:names.instrument,steps:[{op:'polish'}],version:3,request_id:'polished-surface'}})).ok()).toBe(true);
       await page.route('**/interventions?**',async request=>{
@@ -242,6 +242,7 @@ for(const route of ['/app']) {
       expect(loaded.choices).toHaveLength(4);
       await composer.getByRole('button',{name:'Polish',exact:true}).click();
       await expect(composer.getByRole('status')).toContainText('No new material change remains');
+      await expect(composer.getByRole('status')).not.toContainText('takes hold');
       await page.setViewportSize({width:390,height:844});
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       await composer.screenshot({path:capture(`enfolded-action-retry-${route==='/app'?'scene':'map'}.png`)});
@@ -298,14 +299,20 @@ for(const route of ['/app']) {
       await expect(act.locator('.choices button')).toHaveCount(4);
       await act.getByText('Describe an intention',{exact:true}).click();
       const input=act.getByRole('textbox',{name:'Your intention'});
-      const submit=act.getByRole('button',{name:'Act on this intention',exact:true});
+      const submit=act.getByRole('button',{name:'Interpret and attempt',exact:true});
+      await expect(input).toHaveAccessibleDescription(/Only the actions listed here.*Please repair this object.*Submitting starts/);
+      await input.fill('Mend, Polish');
+      await expect(act.getByRole('button',{name:'Attempt Mend → Polish'})).toBeEnabled();
+      expect(submissions).toEqual([]);
       await input.fill('change it');await submit.click();
       await expect(act.getByRole('status')).toContainText('Which action do you want to attempt?');
       await expect(input).toHaveValue('change it');await expect(input).toBeVisible();
       let current=await(await page.request.get(server.url+'/interventions?node='+encodeURIComponent(names.instrument),{headers})).json();
       expect(current.recent).toHaveLength(0);
       await input.fill('open it without destroying its pattern');await submit.click();
-      await expect(act.getByRole('status')).toContainText('beyond what this place can enact');
+      await expect(act.getByRole('status')).toContainText('does not match any action here');
+      await expect(input).toHaveValue('open it without destroying its pattern');
+      await expect(input).toBeFocused();
       current=await(await page.request.get(server.url+'/interventions?node='+encodeURIComponent(names.instrument),{headers})).json();
       expect(current.recent).toHaveLength(0);
       let dropped=false;
@@ -343,16 +350,18 @@ for (const route of ['/app']) {
       await expect(act.getByRole('button',{name:'Cultivate',exact:true})).toBeEnabled();
       await act.getByText('Describe an intention',{exact:true}).click();
       const entry=act.getByRole('textbox',{name:'Your intention'});
-      const submit=act.getByRole('button',{name:'Act on this intention',exact:true});
+      const submit=act.locator('.intention button');
       await expect(submit).toBeDisabled();
       const writes=[];page.on('request',r=>{if(r.method()==='POST')writes.push(new URL(r.url()).pathname);});
       await entry.fill('   ');await entry.press('Enter');
       await expect(submit).toBeDisabled();
       expect(writes).toEqual([]);
       await entry.fill('cultivate');await expect(submit).toBeEnabled();
+      await expect(submit).toHaveAccessibleName('Attempt Cultivate');
       const [response]=await Promise.all([
         page.waitForResponse(r=>new URL(r.url()).pathname==='/interventions/commit'),submit.click(),
       ]);
+      expect(response.request().postDataJSON()).toMatchObject({intention:'cultivate',version:3});
       const receipt=await response.json();expect(receipt.changed).toEqual({terrain:'terraced'});
       await expect(act.getByRole('status')).toContainText('Cultivate: The land settles into terraces.');
       await expect(act.getByRole('status')).not.toContainText('danger');

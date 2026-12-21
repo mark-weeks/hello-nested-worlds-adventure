@@ -51,11 +51,20 @@ function propertyReading(k, v) {
   return [label, unit && typeof v === "number" ? `${plain(v)} ${unit}` : plain(v)];
 }
 
-// What an answer changed, in the same labels and values as Conditions
-// (round 5: "Reward: stabilized → true · danger level → 6").
+// A solve can settle a disturbance, stabilize the place and lower danger
+// together. Tell only the changes the world actually recorded.
 export function changeLine(changed) {
-  const rows = Object.entries(changed || {}).map(([k, v]) => propertyReading(k, v));
-  return rows.length ? `Your answer changed this place: ${rows.map(([label, value]) => `${label} is now ${value}`).join(" · ")}.` : "";
+  const { disturbed, stabilized, danger_level: danger, ...other } = changed || {};
+  const lines = [];
+  if (disturbed === false) lines.push("You settled the disturbance here.");
+  if (stabilized === true) lines.push("This place is now stable.");
+  if (typeof danger === "number") lines.push(`The danger level fell to ${danger}.`);
+  // Keep unexpected future fields readable with the same units as Conditions.
+  for (const [k, v] of Object.entries(other)) {
+    const [label, value] = propertyReading(k, v);
+    lines.push(`The ${label} is now ${value}.`);
+  }
+  return lines.join(" ");
 }
 
 // Replay History is the one place to read the full state at the chosen step.
@@ -88,7 +97,9 @@ export function uniqueTravelers(players) {
 // plain sentence. The Player's Guide carries the same sentences
 // (static/guide.html, "Words on the screen"); a test keeps the two in step.
 export const TERMS = [
-  ["Causal pressure", "How much the consequences of acts here and nearby have pressed on this place. A passage marked \u2248 pressure stands at 0.3 or more."],
+  ["Causal pressure", "How strongly actions here and nearby have affected this place, from 0 to 1. A reading of 0 is hidden. A passage marked \u2248 pressure stands at 0.3 or more."],
+  ["kindling", "A mark left by the Kindle action in a galaxy."],
+  ["retained trace", "A memory of an earlier interaction at this place."],
   ["stabilized", "An answered question, here or nearby, settled this place."],
   ["disturbed", "A consequence roughened this place. Fresh unrest also ends stabilized, and an answered question ends disturbed."],
   ["condition", "The state of its matter: pristine, worn, damaged, then corrupted. Strong consequences wear it down."],

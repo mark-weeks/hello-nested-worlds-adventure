@@ -5,6 +5,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+// A stored UTC time can fall on the previous local day.
+test.use({ timezoneId: "America/Los_Angeles" });
+
 // The production bundle does not replay effects. Exercise the actual component
 // in React development StrictMode rather than approximating it with DOM calls.
 let dev, cache, url;
@@ -47,3 +50,34 @@ for (const closeWith of ['button', 'Escape']) {
     expect(errors).toEqual([]);
   });
 }
+
+test("Chronicle folds arrivals across pages only within one era and retains every record", async ({ page }) => {
+  const arrival = (id, era, receiver, source = 5) => ({
+    id, era, at: "2026-12-10 02:34:56.123456",
+    narration: { phase: "arrival", receiver, source_event_id: source,
+      text: `A ripple from Fen reached ${receiver}. Source action #${source}.` },
+  });
+  await page.route("**/chronicle?*", r => {
+    const back = new URL(r.request().url()).searchParams.get("before");
+    return r.fulfill({ json: {
+      total: 5, era_now: "Spring", next_before: back ? null : 10,
+      entries: back ? [arrival(9, "Spring", "Cove"), arrival(8, "Spring", "Mire"), arrival(7, "Winter", "Hill")]
+        : [arrival(11, "Spring", "Mire"), arrival(10, "Spring", "Lake", 6)],
+    } });
+  });
+  await page.goto(url);
+  await page.getByRole("button", { name: "View full chronicle" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("summary")).toHaveCount(2);
+  const current = dialog.locator("details").first();
+  await current.locator("summary").click();
+  await dialog.getByRole("button", { name: "further back" }).click();
+  await expect(dialog.locator("summary")).toHaveCount(3);
+  await expect(current.locator("summary")).toContainText("It has reached 1 other place too.");
+  await expect(current.locator("p")).toHaveCount(3);
+  await expect(current.locator("summary time")).toHaveText("12-09 18:34");
+  await expect(current.locator("p").nth(1)).toHaveText("12-09 18:34 · Event #9 · A ripple from Fen reached Cove. Source action #5.");
+  await expect(current.locator("p time").nth(1)).toHaveAttribute("datetime", "2026-12-10T02:34:56.123456Z");
+  await expect(current.locator("p").nth(1)).toBeVisible();
+  await expect(dialog.locator("summary").last()).toContainText("Hill.");
+});

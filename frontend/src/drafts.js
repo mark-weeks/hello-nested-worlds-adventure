@@ -31,11 +31,43 @@ export function keepDraft(storage, kind, text, invite = "", active = invite) {
     next.invite = invite || "";
     if (text) next[kind] = String(text).slice(0, LIMITS[kind]);
     else delete next[kind];
-    if (next.speak || next.chat) storage.setItem(KEY, JSON.stringify(next));
-    else storage.removeItem(KEY);
+    write(storage, next);
   } catch { /* memory only */ }
 }
 
 export function forgetDrafts(storage) {
   try { storage.removeItem(KEY); } catch { /* memory only */ }
+}
+
+function write(storage, next) {
+  if (next.speak || next.chat || next.travelers?.length) storage.setItem(KEY, JSON.stringify(next));
+  else storage.removeItem(KEY);
+}
+
+// Retain the existing place draft when upgrading. A list of pairs makes
+// traveler names data, even when they happen to match object keys.
+export function savedSpeechDrafts(storage, invite) {
+  const saved = read(storage);
+  const drafts = new Map();
+  if ((saved.invite || "") !== invite) return drafts;
+  if (typeof saved.speak === "string") drafts.set("node", saved.speak.slice(0, LIMITS.speak));
+  if (Array.isArray(saved.travelers)) for (const pair of saved.travelers.slice(-32)) {
+    if (!Array.isArray(pair)) continue;
+    const [name, text] = pair;
+    if (typeof name === "string" && name !== "node" && typeof text === "string")
+      drafts.set(name, text.slice(0, LIMITS.speak));
+  }
+  return drafts;
+}
+
+export function keepSpeechDrafts(storage, drafts, invite, active) {
+  if (active !== invite) return;
+  try {
+    const saved = read(storage);
+    const next = (saved.invite || "") === invite ? saved : {invite};
+    next.speak = drafts.get("node")?.slice(0, LIMITS.speak);
+    next.travelers = [...drafts].filter(([name]) => name !== "node").slice(-32)
+      .map(([name, text]) => [name, text.slice(0, LIMITS.speak)]);
+    write(storage, next);
+  } catch { /* memory only */ }
 }

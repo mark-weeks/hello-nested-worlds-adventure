@@ -276,10 +276,16 @@ test("/app restores a server-saved node below the initial horizon", async ({ pag
     localStorage.setItem("nw_player_name", "DeepAppTraveler");
   });
 
+  const histories = [];
+  page.on("request", req => {
+    if (new URL(req.url()).pathname === "/speech/history") histories.push(req.method());
+  });
   const errors = collectErrors(page);
   await page.goto("/app");
   await expect(page.getByText(position.node.replace(/-\d+$/, ""), { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Object", { exact: true })).toBeVisible();
+  await expect(page.getByText("● Connected to the shared world")).toBeVisible();
+  expect(histories).toEqual([]); // A position credential has no personal transcript.
   expect(errors).toEqual([]);
 });
 

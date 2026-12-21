@@ -18,8 +18,8 @@ class Malformed(ValueError):
     """A request-shape mistake: the client's 400, never a world conflict (409)."""
 
 
-_UNSHAPED = 'That intention needs a clearer shape. Choose actions below, or name them in order, separated by commas.'
-_UNSETTLED = 'The intention has not settled into a dependable shape. Try the actions below.'
+_UNSHAPED = 'This place can only follow action names right now. Type the names in order, separated by commas.'
+_UNSETTLED = 'This place could not make out your request. Try a listed action by name.'
 
 
 def _quiet(line, *, ai=False, declined=False, clarification=False):
