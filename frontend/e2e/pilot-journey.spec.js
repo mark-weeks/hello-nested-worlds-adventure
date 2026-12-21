@@ -266,9 +266,11 @@ test('an invited traveler explores, acts and returns through a private journal t
     // performer's name in the authored outcome line.
     const change = page.locator('#recap article').filter({hasText: `Source action #${polished.event_id}.`}).filter({hasText: 'Polish'}).first();
     await expect(change).toBeVisible();
+    await expect(change.locator(':scope > p')).not.toContainText(' — At ' + instrument);
     expect(await page.locator('#recap').innerText()).not.toMatch(/(?:Source action|Recorded event|Action) #/);
     await page.screenshot({path: path.join(tmpdir(), 'enfolded-pilot-return-journal.png'), fullPage: true});
     await change.locator('summary').click();
+    await expect(change.locator('details p').first()).toContainText('At ' + instrument + ', ');
     await expect(change.locator('details p').first()).toContainText(`Source action #${polished.event_id}.`);
     await change.getByRole('link', {name: /^Recorded event #/}).first().click();
     await expect(page.locator('#node-name')).toHaveAttribute('title', instrument);
@@ -360,7 +362,7 @@ test('the home bookmark renders a stored place name as text and encodes its scen
       const arrival = (event_id, node) => ({event_id, node, phase: 'arrival', source_event_id: 40,
         text: `An effect reached ${node}. Source action #40.`});
       data.recap = [arrival(54, 'Mire'), arrival(53, 'Fen'), arrival(52, 'Fen'),
-        {event_id: 49, node: 'Lake', text: 'A note says Source action #40.'}];
+        {event_id: 49, node: 'Lake', text: 'At Lake, a note says Source action #40.'}];
       data.addresses = {Mire: '114', Fen: '112'};
       await route.fulfill({response, json: data});
     });
@@ -374,7 +376,7 @@ test('the home bookmark renders a stored place name as text and encodes its scen
     await expect(changes).toHaveCount(2);
     await expect(changes.first().locator(':scope > p')).toHaveText(
       'Mire — An effect reached Mire. It has reached 1 other place too.');
-    await expect(changes.last().locator(':scope > p')).toContainText('A note says Source action #40.');
+    await expect(changes.last().locator(':scope > p')).toContainText('At Lake, a note says Source action #40.');
     await changes.first().locator('summary').click();
     const evidence = changes.first().locator('details a');
     await expect(evidence).toHaveText(['Recorded event #54', 'Recorded event #53', 'Recorded event #52']);

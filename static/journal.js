@@ -34,7 +34,12 @@ if (params.has('participant') || location.hash === '#identity') {
     for (const event of foldRipples(events)) {
       const row = document.createElement('article');
       const line = document.createElement('p');
-      line.append(link(event.node), ' — ', event.text);
+      const destination = link(event.node);
+      const lead = 'At ' + destination.textContent + ', ';
+      // An intervention already names this destination. Keep its full
+      // wording in the evidence and leave unverified prose untouched.
+      const compact = event.records && event.text.startsWith(lead);
+      line.append(destination, ' — ', compact ? event.text.slice(lead.length) : event.text);
       const details = document.createElement('details');
       const summary = document.createElement('summary');
       summary.textContent = 'Event details';
