@@ -9,6 +9,7 @@ import persistence
 from causality import CausalityBus, EventKind, ORIGIN_STRENGTH
 from causality.wiring import record_origin_event, record_verb_act, wire_world_handlers
 from multiverse import store
+from multiverse.utils import apply_property_patch
 
 
 _NOTIFY_BATCH_COMMITS = 8
@@ -116,7 +117,7 @@ def accept_verb(seed, node, verb, token, act_data, payload, *,
         born = store.resolve_node_by_name(seed, node.name)
         if born is None:
             raise ValueError("no such place in this world")
-        return persistence.json_merge_patch(
+        return apply_property_patch(
             born.properties, persistence.load_node_property_override(seed, node.name))
 
     result = {"changed": None, "matures_in": None, "action_status": "noop",

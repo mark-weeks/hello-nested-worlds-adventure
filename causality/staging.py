@@ -27,7 +27,7 @@ from causality.delivery import deliver_due
 from causality.wiring import wire_world_handlers
 from multiverse import naming, store
 from multiverse.node import SpatialNode
-from multiverse.utils import find_node
+from multiverse.utils import apply_property_patch, find_node
 
 HOP_DELAY_ENV = "NESTED_WORLDS_HOP_DELAY"
 _DEFAULT_HOP_DELAY = 12.0
@@ -104,7 +104,7 @@ def _live_hop_node(root: SpatialNode, seed: int, name: str) -> SpatialNode | Non
     node = child = None
     while born is not None:
         current = copy(born)
-        current.properties = persistence.json_merge_patch(
+        current.properties = apply_property_patch(
             born.properties, persistence.load_node_property_override(seed, born.name))
         if child is None:
             node = current

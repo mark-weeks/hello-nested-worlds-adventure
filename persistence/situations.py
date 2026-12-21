@@ -8,6 +8,7 @@ import persistence as db
 from persistence import intents
 from multiverse import store
 from multiverse.situation import definition, SLUG
+from multiverse.utils import apply_property_patch
 
 _log = logging.getLogger(__name__)
 FIELDS = 'id,world_seed,definition_version,definition,phase,deadline,branch,opened_event_id,commitment_event_id,outcome_event_id'
@@ -192,7 +193,7 @@ def _land(conn, work, situation):
         flavor = ('The gallery steadies around the enclosed signal.' if branch == 'preserve' else
                   'The gallery’s steady light gives way; the released signal passes outward.')
     elif step == 1:
-        live = db.json_merge_patch(node.properties, db.load_node_property_override(seed, node.name))
+        live = apply_property_patch(node.properties, db.load_node_property_override(seed, node.name))
         danger = live.get('danger_level')
         if type(danger) is not int:
             raise ValueError('The terraces cannot yet receive this change.')

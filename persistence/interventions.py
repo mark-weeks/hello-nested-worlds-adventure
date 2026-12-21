@@ -8,6 +8,7 @@ import persistence as db
 from persistence import intents
 from multiverse import interventions_v1, interventions_v2, interventions_v3, naming, store
 from multiverse.verbs import maturation_seconds
+from multiverse.utils import apply_property_patch
 
 INTERPRETERS = {1: interventions_v1, 2: interventions_v2, 3: interventions_v3}
 
@@ -34,7 +35,7 @@ def lineage(seed, name):
 
 
 def live(seed, node):
-    return db.json_merge_patch(node.properties, db.load_node_property_override(seed, node.name))
+    return apply_property_patch(node.properties, db.load_node_property_override(seed, node.name))
 
 
 def _record(seed, name, kind, performer, data, delta, actor_identity=None,

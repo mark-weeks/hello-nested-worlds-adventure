@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from merge_patch import json_merge_patch as apply_property_patch
+from merge_patch import json_merge_patch
 from multiverse.naming import legacy_address
 from multiverse.node import SpatialNode
 
@@ -70,6 +70,20 @@ def build_distance_map(origin: SpatialNode) -> dict[str, int]:
                 dist[n.id] = d + 1
                 frontier.append(n)
     return dist
+
+
+def apply_property_patch(properties: dict, patch: dict) -> dict:
+    """Hydrate a live place, including overlays written before #225.
+
+    An alert has always cleared stabilization. Old solves set stabilization
+    without clearing disturbance, so both true means the solve came last.
+    Resolve that pair on the live copy only. The cache, chronicle fold and
+    Wayback keep the exact patches recorded at the time.
+    """
+    current = json_merge_patch(properties, patch)
+    if current.get("stabilized") is True and current.get("disturbed") is True:
+        current["disturbed"] = False
+    return current
 
 
 def apply_property_overrides(root: SpatialNode, overrides: dict[str, dict]) -> None:

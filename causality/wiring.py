@@ -45,6 +45,7 @@ from causality import ORIGIN_STRENGTH, CausalEvent, CausalityBus, EventKind
 from persistence import RIPPLE_INCREMENT_PER_STRENGTH  # noqa: F401 — re-export
 
 from multiverse.effects import compute_event_effects
+from multiverse.utils import apply_property_patch
 
 if TYPE_CHECKING:
     from multiverse.node import SpatialNode
@@ -85,7 +86,7 @@ def make_substance_handler(seed: int):
         base = dict(node.properties)
 
         def compute(live_overlay: dict) -> dict | None:
-            current = persistence.json_merge_patch(base, live_overlay)
+            current = apply_property_patch(base, live_overlay)
             return compute_event_effects(current, event.kind, event.strength)
 
         changed = persistence.record_substance_transition(
@@ -143,7 +144,7 @@ def record_origin_event(seed: int, node: "SpatialNode", kind: EventKind,
     base = dict(node.properties)
 
     def compute(live_overlay: dict) -> dict | None:
-        current = persistence.json_merge_patch(base, live_overlay)
+        current = apply_property_patch(base, live_overlay)
         return compute_event_effects(current, kind, ORIGIN_STRENGTH)
 
     changed = persistence.record_substance_transition(
@@ -171,7 +172,7 @@ def record_verb_act(seed: int, node: "SpatialNode", verb: "Verb",
     the verb had nothing left to do — the act row still lands).
     """
     def compute(live_overlay: dict) -> dict | None:
-        current = persistence.json_merge_patch(dict(base_props), live_overlay)
+        current = apply_property_patch(dict(base_props), live_overlay)
         changed, _flavor = verb.effect(
             SimpleNamespace(properties=current, level=node.level), token)
         return changed

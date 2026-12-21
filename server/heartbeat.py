@@ -43,6 +43,7 @@ from causality.wiring import wire_world_handlers
 from multiverse import naming, store
 from multiverse.generator import DEFAULT_WORLD_SEED, LEVELS
 from multiverse.node import SpatialNode
+from multiverse.utils import apply_property_patch
 from server import guard, rooms as _rooms_module
 from server.history import narration_fields, broadcast_history_batch
 from server.rooms import (
@@ -412,7 +413,7 @@ def _run_tick(seed, rng, max_nodes, pace):
             batch = names[start:start + 550]
             overrides = persistence.load_node_property_overrides(seed, batch)
             for name in batch:
-                selected[name].properties = persistence.json_merge_patch(born[name], overrides.get(name, {}))
+                selected[name].properties = apply_property_patch(born[name], overrides.get(name, {}))
             result.update(persistence.agent_attention_signals(seed, batch, seals=True))
         return result
 
@@ -684,7 +685,7 @@ def _apply_maturation(row, notifications):
         return "missing_node"
     if row["semantics_version"] == 2:
         from multiverse import delayed_v2
-        current = persistence.json_merge_patch(
+        current = apply_property_patch(
             resolved.properties, persistence.load_node_property_override(seed, node_name))
         changed, outcome = delayed_v2.apply(
             row["verb"], resolved.level, current, row["operation"])
