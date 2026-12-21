@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 _MIGRATION_PREFIX = "persistence/migrations/"
-_SCHEMA_VERSIONS = list(range(1, 35))
+_SCHEMA_VERSIONS = list(range(1, 36))
 
 
 def _run(*args: str, cwd: Path | None = None, env: dict[str, str] | None = None) -> None:
@@ -49,7 +49,7 @@ def migration_versions(names: list[str]) -> list[int]:
 
 
 def assert_source_schema_inventory(source: dict[str, bytes]) -> None:
-    """Ship 0001 through 0034, retaining every operational schema step."""
+    """Ship 0001 through 0035, retaining every operational schema step."""
     retired = f"{_MIGRATION_PREFIX}0030_cost_budget_names.sql"
     if retired in source:
         raise RuntimeError(f"source contains a deleted migration: {retired}")
@@ -68,10 +68,13 @@ def assert_source_schema_inventory(source: dict[str, bytes]) -> None:
     names = f"{_MIGRATION_PREFIX}0034_world_node_names_unique.sql"
     if names not in source:
         raise RuntimeError(f"schema 34 must include {names}")
+    history = f"{_MIGRATION_PREFIX}0035_participant_history.sql"
+    if history not in source:
+        raise RuntimeError(f"schema 35 must include {history}")
     versions = migration_versions(list(source))
     if sorted(versions) != _SCHEMA_VERSIONS or len(versions) != len(_SCHEMA_VERSIONS):
         raise RuntimeError(
-            "source migrations must be exactly versions 0001 through 0034, "
+            "source migrations must be exactly versions 0001 through 0035, "
             f"found {sorted(versions)}"
         )
 
@@ -220,6 +223,9 @@ def main() -> None:
             "persistence/community.py",
             "persistence/migrations/0033_private_chat_reports.sql",
             "persistence/migrations/0034_world_node_names_unique.sql",
+            "persistence/migrations/0035_participant_history.sql",
+            "persistence/speech.py",
+            "server/speech_api.py",
             "server/community_policy.py",
             "server/community_api.py",
             "static/reporting.js",

@@ -1070,6 +1070,10 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._send_json({"mutations": persistence.get_mutations(seed)})
 
+        elif path == "/speech/history":
+            from server import speech_api
+            return speech_api.history(self, qs)
+
         elif path == "/chronicle":
             # The world's full lived history, paginated backward in time and
             # grouped into deterministically named eras — how a new arrival
@@ -1421,7 +1425,7 @@ class Handler(BaseHTTPRequestHandler):
                 if identity:
                     data["identity"] = identity
                 if recorded:
-                    persistence.record_mutation(
+                    turn_id = persistence.record_mutation(
                         seed, node.name, "PLAYER_SPEAK", player_name, data,
                         actor_identity=identity,
                         model_provider=getattr(response, "provider", None),
@@ -1468,7 +1472,10 @@ class Handler(BaseHTTPRequestHandler):
                 # Outside the classifying try: a player who hung up before
                 # the reply arrived is not a provider failure. The reply goes
                 # out before the counter write, so the write never delays it.
-                self._send_json({"response": response, "ai": not honest})
+                receipt = {"response": response, "ai": not honest}
+                if recorded and user_key and body.get("include_turn_id") is True:
+                    receipt["turn_id"] = turn_id
+                self._send_json(receipt)
                 if honest:
                     observability.identity_answer("speak", recorded=recorded)
                 else:
@@ -1820,7 +1827,7 @@ class Handler(BaseHTTPRequestHandler):
             # (and future replies can reference it via node history).
             player_name = _display_name(user_key, body.get("player_name"))
             if recorded:
-                persistence.record_mutation(
+                turn_id = persistence.record_mutation(
                     seed, node.name, "AGENT_VOICE", player_name,
                     # Full exchange stored; the prompt clips at render time. (ADR-004.)
                     {"agent": agent_name, "persona": persona.name,
@@ -1863,6 +1870,8 @@ class Handler(BaseHTTPRequestHandler):
                 "node":     node.name,
                 "response": response,
                 "ai":       not honest,
+                **({"turn_id": turn_id}
+                   if recorded and user_key and body.get("include_turn_id") is True else {}),
             })
             if honest:
                 observability.identity_answer("agent_voice", recorded=recorded)

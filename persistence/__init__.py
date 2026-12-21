@@ -935,8 +935,8 @@ def record_mutation(world_seed: int, node_name: str, mutation_type: str,
                     actor_identity: str | None = None,
                     strength: float | None = None, *,
                     model_provider: str | None = None,
-                    resolved_model: str | None = None) -> None:
-    """Append one chronicle row.
+                    resolved_model: str | None = None) -> int:
+    """Append one chronicle row and return its assigned id.
 
     `player_name` is the mutable display label; `actor_identity` is the
     durable key for WHO — the credential hash (sha256(key)[:16]) when the
@@ -967,6 +967,7 @@ def record_mutation(world_seed: int, node_name: str, mutation_type: str,
         )
         _attach_provenance(conn, cur.lastrowid, model_provider, resolved_model)
     _notify_mutation(mutation_type, actor_identity, node_name, data)
+    return cur.lastrowid
 
 
 @_with_db
