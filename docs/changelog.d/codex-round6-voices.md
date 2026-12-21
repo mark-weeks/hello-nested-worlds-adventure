@@ -10,11 +10,13 @@ Section: Fixed
   once, with the place as speaker. Redacted rows contribute neither speech
   nor counts. Travelers get separate field notes and examples. Shared
   authored blocks fell from 13,702 to 3,507 characters. Both prompts ask
-  for a plain answer first on practical questions.
-  **Verified:** 93 tests passed across the voice, resolution and Round 5
-  files, including offline request captures for all 12 cast members. Ruff
-  and whitespace checks passed. The cache advisory estimates 4,158 and
-  2,118 tokens, both above the default 1,024 reference. No live calls,
+  for a plain answer first on practical questions. The Universe prompt
+  now draws its laws from the local reading. Its example describes galaxies.
+  **Verified:** 154 tests passed across voice, resolution, Round 5 and
+  model runtime. Offline captures cover all 12 cast members, all 12
+  physics readings and a missing reading. Ruff and whitespace checks
+  passed. The cache advisory estimates 4,153 and 2,118 tokens, both
+  above the default 1,024 reference. No live calls,
   cache hits or output quality measured.
   **Irreversibility check:** none — prompt text and transcript reads only
   in production. Writes in the new tests target temporary databases. No

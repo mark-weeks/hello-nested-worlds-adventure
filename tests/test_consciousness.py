@@ -238,6 +238,26 @@ class TestSpeakSystemBlocks:
         assert "gives the name" not in dyn
 
 
+@pytest.mark.parametrize("law", [
+    "Newtonian", "Quantum", "Fractal", "Inverted", "Probabilistic", "Recursive",
+    "Viscous", "Crystalline", "Tidal", "Threadbare", "Palindromic", "Slow light", None,
+])
+def test_universe_laws_come_from_the_place_only(captured_speak_call, law):
+    # Cover every law in _props_universe and a place without a reading.
+    properties = {"laws_of_physics": law} if law else {}
+    node = SpatialNode("Test cosmos", "Universe", properties=properties)
+    consciousness.speak(node, "What laws do you obey?")
+    bible, context = (block["text"] for block in captured_speak_call["system"])
+    lore = consciousness.LEVEL_LORE["Universe"]
+    assert lore in bible
+    assert "laws_of_physics" in lore
+    if law:
+        assert law.casefold() not in lore.casefold()
+        assert f"laws_of_physics={law}" in context
+    else:
+        assert "laws_of_physics=" not in context
+
+
 @pytest.mark.parametrize("traveler", [False, True])
 def test_density_is_explained_as_a_measurement_to_each_voice(captured_speak_call, traveler):
     node = SpatialNode("Test field", "Galaxy", properties={"shape": "elliptical"})

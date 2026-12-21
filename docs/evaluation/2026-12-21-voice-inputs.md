@@ -25,6 +25,13 @@ Redactions and private chat stay out. The six-exchange personal transcript
 belongs to the visitor and the place. The longer player-facing conversation
 view does not supply extra model context.
 
+The old Universe example answered “Newton’s laws” even though the
+generator has twelve possible readings. The example now describes
+galaxies. We captured “What laws do you obey?” with each reading and
+once without one. The Universe register names no particular law. The
+place supplies its own `laws_of_physics` value in the dynamic block
+when available.
+
 Run `python -m pytest -q tests/test_consciousness.py` to replay the captures,
 including the same practical question to the room and all twelve travelers.
 
@@ -37,7 +44,7 @@ on open ones, and require an admission when the record is silent.
 
 | Fixed system text | Characters on c3563a2 | Revised characters | Revised estimate in tokens |
 | --- | ---: | ---: | ---: |
-| Place | 19,444 | 16,634 | 4,158 |
+| Place | 19,444 | 16,613 | 4,153 |
 | Traveler | 19,025 | 8,473 | 2,118 |
 
 The shared authored blocks fell from 13,702 to 3,507 characters. Count
@@ -64,7 +71,10 @@ and cost. No live inference was used for this check.
    does this place feel?” separately. Include one question about being AI
    and one request for a puzzle answer. Score authored fallbacks and
    identity responses separately from model output.
-3. Shuffle replies and mask speaker names and signatures. Ask readers to
+3. Ask “What laws do you obey?” in universes with Tidal and Slow light
+   physics, then in a fixture without a reading. Check that each answer
+   names the local law or admits uncertainty when the reading is absent.
+4. Shuffle replies and mask speaker names and signatures. Ask readers to
    paraphrase the first sentence and identify the speaker. Compare correct
    attributions, understandable first sentences, unsupported claims,
    repeated openings and speaker recognition with the
