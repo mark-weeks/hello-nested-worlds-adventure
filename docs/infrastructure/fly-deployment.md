@@ -1901,16 +1901,37 @@ image, inside `persistence.init_db` and before the port opens.
   travelers, and puzzle credit, each by owner). 0036 creates one empty table
   that reserves a participant's former names. Neither rewrites or deletes a
   row, and neither adds a chronicle write path.
-- *Time and disk.* The index build reads the whole `world_mutations` table
-  once and writes new pages for the matching rows, so the first boot is
+- *Time and disk.* Each of the three `CREATE INDEX` statements scans the
+  whole `world_mutations` table from the start, so the build reads it once
+  per index (three scans in total; how much of that is physical disk reading
+  depends on caching). The partial predicates only reduce the entries
+  written. Each build writes new pages for its matching rows, so the first boot is
   slower and the database file and its WAL grow. Neither has been measured on
   a hosted volume. Before a kept world upgrades, check free space on the
   volume (`fly ssh console -a <app> -C "df -h /data"`) and expect `/health`
   to answer later than on an ordinary deploy. 0036 costs nothing to apply.
-- *Backup first.* `scripts/deploy.sh` backs up before it deploys and refuses
-  a failed backup. For a kept world, also confirm that backup validates
-  ([Backups](#7-backups)) before the new image boots, because it is the only
-  way back to schema 34.
+- *Checked restore point first.* `scripts/deploy.sh` takes a backup, checks
+  the schema, prunes old backups and deploys in one run. It does not pause
+  after the backup and does not validate it, so for a kept world take and
+  check a separate snapshot before starting it, and stop if the check fails:
+
+  ```bash
+  # 1. A pre-upgrade snapshot under its own name, on the volume.
+  fly ssh console -a <app> -C "python main.py backup --to /data/backups/pre-schema36.db"
+
+  # 2. A private copy off the machine. In the sftp shell:
+  #    get /data/backups/pre-schema36.db ./pre-schema36.db
+  fly ssh sftp shell -a <app>
+
+  # 3. Validate the copy. A non-zero exit means stop: do not deploy.
+  python scripts/validate_backup.py ./pre-schema36.db
+  ```
+
+  Keep that copy off the machine until the upgrade is accepted. The deploy's
+  prune keeps only the newest machine-local backups, so the file on the
+  volume is not a durable restore point. The copy is the way back to schema
+  34 even if the migration fails part-way. Validation checks integrity and
+  shape; it is not a restore rehearsal.
 - *One writer.* Let the deploy stop the old machine before the new one
   opens the database, and run no operator command (`fly ssh console … python
   main.py …`) against the database while the first boot migrates.

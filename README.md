@@ -89,7 +89,8 @@ Badges, items, guilds and leaderboards are not in the game. They are
 
 Your invitation is also your way back: it returns you to the place you last
 stood, on any device. Your **Journal** keeps private notes, a home bookmark,
-a recap of what changed while you were away and your contributions.
+recent changes at places you have saved or investigated, and your
+contributions.
 **Identity** holds your traveler name and one of 16 avatars. You can change
 your name, within four distinct names in total, and earlier entries keep the
 name you used at the time.
