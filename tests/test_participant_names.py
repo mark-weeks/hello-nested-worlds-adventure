@@ -82,6 +82,66 @@ def test_former_name_stays_reserved_across_rotation_reuse_and_revocation(account
         main.cmd_invite(SimpleNamespace(invite_action='mint', name='ＥＭＢＥＲ', unscreened=True, note=None))
 
 
+def test_name_limit_counts_distinct_claims_across_reuse_and_rotation(accounts):
+    key, other = accounts
+    owner = participants.identify(key)['id']
+    current = 'Ada'
+    for name in ('Élodie', 'River', 'Maple', 'MAPLE', 'ＡＤＡ', 'e\u0301lodie', 'river', 'RIVER'):
+        participants.rename(key, owner, name, expected_name=current)
+        current = name
+    replacement = 'nw_' + 'c' * 32
+    participants.rotate(key, replacement)
+    with pytest.raises(participants.NameLimitReached):
+        participants.rename(replacement, owner, 'Juniper', expected_name=current)
+    assert participants.identify(replacement)['name'] == current
+    with db._connection() as conn:
+        rows = conn.execute('SELECT name FROM participant_former_names WHERE participant_id=?', (owner,)).fetchall()
+    assert len(rows) == 3
+    assert {db.name_key(row[0]) for row in rows} == {'ada', 'élodie', 'maple'}
+    second = participants.identify(other)['id']
+    for taken in ('Ada', 'ÉLODIE', 'Maple', 'River'):
+        with pytest.raises(db.NameUnavailable):
+            participants.rename(other, second, taken, expected_name='Bea')
+    participants.rename(other, second, 'Juniper', expected_name='Bea')
+
+
+def test_last_name_slot_cannot_be_claimed_twice(accounts):
+    key = accounts[0]
+    owner = participants.identify(key)['id']
+    participants.rename(key, owner, 'Elm', expected_name='Ada')
+    participants.rename(key, owner, 'Oak', expected_name='Elm')
+    ready = threading.Barrier(2)
+
+    def claim(name):
+        ready.wait(timeout=10)
+        try:
+            participants.rename(key, owner, name, expected_name='Oak')
+        except participants.StaleName:
+            return False
+        return True
+
+    names = ['Pine', 'Cedar']
+    with ThreadPoolExecutor(2) as pool:
+        saved = list(pool.map(claim, names))
+    assert sorted(saved) == [False, True]
+    with pytest.raises(participants.NameLimitReached):
+        participants.rename(key, owner, names[saved.index(False)], expected_name=names[saved.index(True)])
+
+
+def test_mint_and_rotation_cannot_make_speech_look_keyless(accounts):
+    replacement = 'nw_' + 'c' * 32
+    collision = db._credential_digest(replacement)[:16]
+    with pytest.raises(db.NameUnavailable):
+        db.mint_invite_key(replacement, collision)
+    key = accounts[0]
+    owner = participants.identify(key)['id']
+    participants.rename(key, owner, collision, expected_name='Ada')
+    with pytest.raises(ValueError, match='different replacement'):
+        participants.rotate(key, replacement)
+    assert participants.identify(key) == {'id': owner, 'name': collision}
+    assert not db.lookup_invite_key(replacement)
+
+
 def test_recheck_owner_and_rollback_both_name_writes(accounts):
     key, other = accounts
     owner = participants.identify(key)['id']

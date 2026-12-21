@@ -2933,11 +2933,13 @@ def _mint_invite_key_on(conn, key: str, name: str,
     every current or former name, revoked ones included.
     """
     _begin_write(conn)
-    if _name_claims(conn, name):
+    # Speech history treats a row whose display name matches its actor as keyless.
+    digest = _credential_digest(key)
+    if name_key(name) == digest[:16] or _name_claims(conn, name):
         raise NameUnavailable(f"the name {name!r} is already registered")
     conn.execute(
         "INSERT INTO invite_keys (key, name, note) VALUES (?, ?, ?)",
-        (_credential_digest(key), name, note),
+        (digest, name, note),
     )
 
 

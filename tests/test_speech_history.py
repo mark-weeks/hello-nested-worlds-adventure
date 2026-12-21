@@ -37,6 +37,21 @@ def test_voice_receipts_recover_only_the_askers_turns(hosted, accounts):
     assert len(hosted.http(place)[1]["turns"]) == 1
 
 
+def test_rename_cannot_hide_new_speech_as_a_keyless_exchange(hosted, accounts):
+    actor = persistence._credential_digest(accounts[0])[:16]
+    for name in (actor, actor.upper()):
+        status, data, _ = hosted.http('/profile/name', body={'name': name, 'expected_name': 'Ada'})
+        assert status == 409 and data == {'error': 'That name is taken. Choose another name.'}
+    # Other 16-digit hex names are fine.
+    assert hosted.http('/profile/name', body={'name': 'abcdef0123456789', 'expected_name': 'Ada'})[0] == 200
+    node = hosted.root.name
+    status, answer, _ = hosted.http('/speak', body=dict(
+        node_name=node, message='Are you human?', include_turn_id=True))
+    assert status == 200
+    turns = hosted.http('/speech/history?node_name=' + quote(node))[1]['turns']
+    assert [turn['id'] for turn in turns] == [answer['turn_id']]
+
+
 def test_thread_filters_world_recipient_rotation_and_limit(http, accounts):
     original, other = [persistence._credential_digest(k)[:16] for k in accounts]
 

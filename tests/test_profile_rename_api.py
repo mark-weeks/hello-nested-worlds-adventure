@@ -13,8 +13,9 @@ def test_name_taken_retry_and_stale_save(http, accounts):
     participants.save_profile(me['id'], {'bio': 'Private draft', 'avatar': 'river'})
     before = http('/profile')[1]
     assert before['can_rename'] is True
+    assert before['name_limit'] == 4
     visit = '/profile?participant=' + me['id']
-    assert 'can_rename' not in http(visit, second)[1]
+    assert {'can_rename', 'name_limit'}.isdisjoint(http(visit, second)[1])
     old = persistence.get_mutations(382)
     endpoint = '/profile/name'
     for spelling in ('Bea', ' ＢＥＡ ', 'bEa'):
@@ -40,13 +41,27 @@ def test_name_taken_retry_and_stale_save(http, accounts):
     assert persistence.get_mutations(382) == old
 
 
+def test_fifth_name_leaves_current_name_intact_and_allows_a_return(http):
+    def change(old, new):
+        return http('/profile/name', body={'name': new, 'expected_name': old})[:2]
+
+    for old, new in [('Ada', 'Elm'), ('Elm', 'Oak'), ('Oak', 'Fir')]:
+        assert change(old, new)[0] == 200
+    assert change('Fir', 'Pine') == (409, {
+        'error': 'You can keep up to 4 different names. Choose a name you used before.'})
+    assert http('/profile')[1]['profile']['name'] == 'Fir'
+    assert change('Fir', 'ＥＬＭ')[0] == 200
+
+
 def test_rename_checks_credential_validation_and_local_screen_even_if_private(http, accounts, monkeypatch):
     endpoint = '/profile/name'
     request = {'name': 'Juniper', 'expected_name': 'Ada'}
     assert http(endpoint, 'nw_' + '0' * 32, request)[0] == 403
     assert http(endpoint, body={'name': 'Juniper'})[0] == 400
-    for bad in ('', '  ', 'x' * 33, 'a\u200bb', 'É\nMae', '\ud800', ' Ｓｅｌａ ', 'Observer', [], None, 4):
+    for bad in ('', '  ', 'x' * 33, 'a\u200bb', 'É\nMae', '\ud800', [], None, 4):
         assert http(endpoint, body={**request, 'name': bad})[0] == 400, repr(bad)
+    for reserved in (' Ｓｅｌａ ', 'Observer'):
+        assert http(endpoint, body={**request, 'name': reserved})[0] == 403
     screened = []
     monkeypatch.setattr(moderation, 'name_refusal', lambda s: screened.append(s) or moderation.NAME_BLOCK)
     assert http(endpoint, body=request)[:2] == (403, {'error': moderation.NAME_BLOCK})

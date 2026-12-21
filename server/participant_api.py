@@ -34,6 +34,7 @@ def handle(handler, path, qs, body=None):
                 data = {'profile': participants.profile(target, owner=target == me['id'])}
                 if target == me['id']:
                     data['can_rename'] = True
+                    data['name_limit'] = participants.NAME_LIMIT
             elif path == '/journal/data':
                 data = {'seed': seed, 'participant': me,
                         'profile': participants.profile(me['id'], owner=True),
@@ -106,8 +107,10 @@ def handle(handler, path, qs, body=None):
         else:
             raise ValueError('This page is read-only.')
         handler._send_json(data)
-    except participants.Unauthorized as exc:
+    except (participants.Unauthorized, participants.ReservedName) as exc:
         handler._send_error(str(exc), 403)
+    except participants.NameLimitReached as exc:
+        handler._send_error(str(exc), 409)
     except NameUnavailable:
         handler._send_error('That name is taken. Choose another name.', 409)
     except participants.StaleName:
