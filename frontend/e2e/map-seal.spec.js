@@ -223,19 +223,92 @@ for (const route of ['/app']) {
   });
 }
 
+async function answerSeal(page) {
+  const question = page.getByRole('region', {name: 'Interact here'}).getByText(/A tumbler seal keeps/);
+  await page.getByRole('textbox', {name: 'Puzzle answer', exact: true}).fill(tumblerCode(await question.textContent()));
+  await page.getByRole('button', {name: 'Submit', exact: true}).click();
+  await expect(page.locator('#puzzle-solved-line')).toContainText('This question is answered. It asked:');
+}
+
 // Opens the Mossbound lock in the given page, as another session of the scene.
 async function solveIn(second, server, keeper) {
   await enterUX(second, server, '/app', keeper);
   await second.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/}).click();
-  const question = second.getByRole('region', {name: 'Interact here'}).getByText(/A tumbler seal keeps/);
-  await second.getByRole('textbox', {name: 'Puzzle answer', exact: true}).fill(tumblerCode(await question.textContent()));
-  await second.getByRole('button', {name: 'Submit', exact: true}).click();
-  await expect(second.locator('#puzzle-solved-line')).toContainText('This question is answered. It asked:');
+  await answerSeal(second);
+}
+
+for (const view of ['scene', 'map']) {
+  test(`automatic entry from the ${view} saves the opened room across reload`, async ({page}) => {
+    const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
+    const keeper = samples[0].before.name;
+    const server = await serveUX();
+    const saved = async () => {
+      const response = await page.request.get(server.url + '/position', {headers: {'X-Beta-Key': key}});
+      return (await response.json()).position?.node;
+    };
+    try {
+      if (view === 'scene') {
+        // The attempt response must suffice if the live solve notice is missed.
+        await page.routeWebSocket(/\/ws\?/, socket => {
+          const upstream = socket.connectToServer();
+          upstream.onMessage(message => {
+            if (JSON.parse(message).type !== 'puzzle_solved') socket.send(message);
+          });
+        });
+      }
+      await enterUX(page, server, '/app', keeper);
+      const heading = page.locator('#node-name');
+      await expect(heading).toHaveAttribute('title', keeper, {timeout: 15000});
+      await expect.poll(saved).toBe(keeper);
+      if (view === 'map') {
+        await page.getByRole('button', {name: 'World map', exact: true}).click();
+        const map = page.getByRole('group', {name: 'World map'});
+        await map.getByRole('button', {name: /Mossbound Orchard Alcove/}).click();
+      } else {
+        await page.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/}).click();
+      }
+      await expect(heading).toHaveText('Mossbound Orchard Alcove');
+      await expect(page.locator('#node-level')).toContainText('you are outside');
+      const room = await heading.getAttribute('title');
+      expect(await saved()).toBe(keeper);
+      await answerSeal(page);
+      await expect(page.locator('#seal-notice')).toContainText('You are inside.');
+      await expect.poll(saved).toBe(room);
+      await expect.poll(() => page.evaluate(() => sessionStorage.getItem('nw_threshold'))).toBeNull();
+      await page.reload();
+      await expect(heading).toHaveAttribute('title', room, {timeout: 15000});
+      await expect(page.locator('#node-level')).toHaveText('Room');
+      await expect(page.locator('#seal-notice')).toHaveCount(0);
+    } finally { await server.close(); }
+  });
 }
 
 async function solveElsewhere(context, server, keeper) {
   await solveIn(await context.newPage(), server, keeper);
 }
+
+test('a reload still checks the new room if its arrival save was interrupted', async ({page}) => {
+  const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
+  const server = await serveUX();
+  try {
+    const keeper = samples[0].before.name;
+    await enterUX(page, server, '/app', keeper);
+    await page.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/}).click();
+    await expect(page.locator('#node-level')).toContainText('you are outside');
+    const room = await page.locator('#node-name').getAttribute('title');
+    const failed = page.waitForEvent('requestfailed', request => new URL(request.url()).pathname === '/position');
+    await page.route(url => url.pathname === '/position', route => route.abort(), {times: 1});
+    await answerSeal(page);
+    await failed;
+    await page.reload();
+    await expect(page.locator('#node-name')).toHaveAttribute('title', room, {timeout: 15000});
+    await expect(page.locator('#node-level')).toHaveText('Room');
+    await expect.poll(async () => {
+      const response = await page.request.get(server.url + '/position', {headers: {'X-Beta-Key': key}});
+      return (await response.json()).position?.node;
+    }).toBe(room);
+  } finally { await server.close(); }
+});
 
 for (const route of ['/app']) {
   // What each client shows once it has received the solve notice for the room.

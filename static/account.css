@@ -48,6 +48,9 @@ label.row { flex-wrap: nowrap; min-height: 44px; cursor: pointer; }
 #name-form { margin: 1rem 0; padding: 1rem; border: 1px solid #526980; border-radius: 10px; }
 #name-form label, #name-form button { margin-top: 0; }
 #name-form [aria-invalid=true] { border-color: var(--accent); }
+#reserved-names[hidden] { display: none; }
+#reserved-names { margin-block: 1rem; }
+#reserved-names button { color: var(--link); overflow-wrap: anywhere; }
 #identity, #visitor { max-width: 40rem; }
 #profile-name { color: var(--text); font-size: 1.25rem; }
 .portrait { display: flex; align-items: center; gap: 1rem; }
@@ -98,3 +101,8 @@ label.row { flex-wrap: nowrap; min-height: 44px; cursor: pointer; }
 #contributions summary { min-height: 0; padding: .75rem 0; }
 #contributions li { line-height: 1.6; overflow-wrap: anywhere; }
 #contributions .muted { margin: .375rem 0; }
+#recap article { border-top: 1px solid #314256; }
+#recap p { margin: .75rem 0 0; }
+#recap details { border: 0; padding: 0; }
+#recap summary { color: var(--link); padding: .625rem 0; }
+#recap details p { margin: 0 0 .75rem 1rem; font-size: .875rem; }

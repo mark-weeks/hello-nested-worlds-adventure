@@ -42,14 +42,36 @@ function publication(profile) {
 
 // A public name has its own save. Editing it must never publish a draft
 // or resubmit a stale avatar, and saving a draft must never claim a name.
-function nameEditor(profile, limit) {
+function nameEditor(profile, limit, formerNames) {
   const edit = $('edit-name'), form = $('name-form'), input = $('traveler-name');
   const feedback = $('name-status'), cancel = $('cancel-name');
   const submit = form.querySelector('button[type="submit"]');
   const current = $('profile-name');
-  if (Number.isInteger(limit) && limit > 1) {
-    $('name-limit').textContent = `You can use up to ${limit} distinct names, including your current one.`;
+  const choices = $('reserved-names');
+  function reservations(names) {
+    choices.replaceChildren();
+    choices.hidden = true;
+    if (!Number.isInteger(limit) || limit <= 1) return;
+    $('name-limit').textContent = Array.isArray(names)
+      ? `${names.length + 1} of ${limit} names used, including your current one.`
+      : `You can use up to ${limit} distinct names, including your current one.`;
+    if (!Array.isArray(names) || !names.length) return;
+    choices.hidden = false;
+    choices.append('Reuse a previous name');
+    for (const name of names) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = name;
+      button.onclick = () => {
+        if (submit.disabled) return;
+        input.value = name;
+        clearWarning();
+        input.focus();
+      };
+      choices.append(button);
+    }
   }
+  reservations(formerNames);
   const show = open => {
     edit.setAttribute('aria-expanded', String(open));
     form.hidden = !open;
@@ -67,10 +89,11 @@ function nameEditor(profile, limit) {
   form.onkeydown = event => {
     if (event.key === 'Escape' && !submit.disabled) show(false);
   };
-  input.oninput = () => {
+  function clearWarning() {
     input.removeAttribute('aria-invalid');
     feedback.textContent = '';
-  };
+  }
+  input.oninput = clearWarning;
   form.onsubmit = async event => {
     event.preventDefault();
     if (submit.disabled) return;
@@ -86,9 +109,10 @@ function nameEditor(profile, limit) {
     feedback.textContent = 'Checking name…';
     edit.disabled = cancel.disabled = submit.disabled = input.readOnly = true;
     try {
-      const {participant} = await api('/profile/name', {name, expected_name: expected});
+      const {participant, former_names} = await api('/profile/name', {name, expected_name: expected});
       if (participant?.id !== profile.id || !participant.name) throw new Error('Reload to check your current name.');
       current.textContent = participant.name;
+      reservations(former_names);
       try { localStorage.setItem('nw_player_name', participant.name); } catch { /* welcome restores it */ }
       publication(profile);
       edit.disabled = false;
@@ -106,9 +130,9 @@ function nameEditor(profile, limit) {
 }
 
 async function editIdentity() {
-  const { profile, can_rename, name_limit } = await api('/profile');
+  const { profile, can_rename, name_limit, former_names } = await api('/profile');
   $('profile-name').textContent = profile.name;
-  if (can_rename) nameEditor(profile, name_limit);
+  if (can_rename) nameEditor(profile, name_limit, former_names);
   for (const id of ['bio', 'goals']) $(id).value = profile[id];
   avatarChoices(profile);
   $('published').checked = profile.published;

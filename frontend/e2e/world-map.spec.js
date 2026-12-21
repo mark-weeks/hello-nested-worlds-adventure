@@ -210,6 +210,51 @@ test('a dot in the whole world travels there by pointer and by keyboard', async 
   } finally { await server.close(); }
 });
 
+test('whole-world search travels by position or name and respects seal thresholds at phone width', async ({page}) => {
+  const server = await serveUX();
+  try {
+    await page.setViewportSize({width: 1173, height: 751});
+    await enterUX(page, server, '/', 'Ashen Ember Sphere');
+    const map = page.locator('.map-view');
+    await map.getByRole('button', {name: 'Whole world', exact: true}).click();
+    // At the width of the playtest the old minimum column width left just two names.
+    await expect.poll(() => map.locator('.map-labels text').count()).toBeGreaterThan(2);
+    const search = map.locator('.map-tools').getByRole('button', {name: 'Search', exact: true});
+    const dialog = map.locator('.map-search');
+    const query = dialog.getByRole('searchbox', {name: 'Place name or position digits'});
+    await search.click();
+    await expect(query).toBeFocused();
+    await query.fill('000');
+    await expect(dialog.getByRole('status')).toHaveText('No matching places.');
+    await query.press('Escape');
+    await expect(search).toBeFocused();
+    await expect(page.locator('#node-name')).toHaveText('Ashen Ember Sphere');
+    await page.setViewportSize({width: 320, height: 844});
+    await page.evaluate(() => document.documentElement.style.fontSize = '32px');
+    await expect(map.locator('.map-world')).toBeVisible();
+    expect(await scrollsSideways(page)).toBe(false);
+    await page.evaluate(() => document.documentElement.style.fontSize = '');
+    await page.setViewportSize({width: 390, height: 844});
+    await search.click();
+    await expect(query).toHaveValue('');
+    await query.fill('144');
+    const galaxy = dialog.getByRole('button', {name: /Weathered Pilgrim Stream.*144/});
+    await expect(galaxy).toBeVisible();
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await query.press('Tab');
+    await expect(galaxy).toBeFocused();
+    await galaxy.press('Enter');
+    await expect(page.locator('#node-name')).toHaveText('Weathered Pilgrim Stream');
+    await expect(dialog).toBeHidden();
+    expect(await scrollsSideways(page)).toBe(false);
+    await search.click();
+    await query.fill('thorn loom');
+    await dialog.getByRole('button', {name: /Lucent Thorn Loom.*Beyond a seal/}).click();
+    await expect(page.locator('#node-name')).toHaveText('Mossbound Orchard Alcove');
+    await expect(page.locator('#node-level')).toHaveText('Room · sealed · you are outside');
+  } finally { await server.close(); }
+});
+
 test('the retired /map address opens the World map of the one client', async ({page}) => {
   const server = await serveUX();
   try {

@@ -18,8 +18,11 @@ def test_voice_receipts_recover_only_the_askers_turns(hosted, accounts):
             status, answer, _ = hosted.http(path, body=dict(
                 node_name=node, message=message, agent_name="Tessera", include_turn_id=True))
             assert status == 200 and isinstance(answer["turn_id"], int)
+            recorded = persistence.get_node_history(382, node, limit=1)[0]
+            assert recorded["id"] == answer["turn_id"]
             expected.append(dict(id=answer["turn_id"], message=message,
-                                 response=answer["response"], ai=answer["ai"]))
+                                 response=answer["response"], ai=answer["ai"],
+                                 node=node, at=recorded["at"]))
         assert [t["ai"] for t in expected] == [True, False]
         calls = len(hosted.requests)
         status, data, headers = hosted.http(query)
@@ -70,7 +73,9 @@ def test_thread_filters_world_recipient_rotation_and_limit(http, accounts):
     participants.rotate(accounts[0], replacement)
     url = "/speech/history?agent_name=Tessera"
     assert http(url, accounts[0])[0] == 403
-    assert [t["id"] for t in http(url, replacement)[1]["turns"]] == kept[-20:]
+    turns = http(url, replacement)[1]["turns"]
+    assert [t["id"] for t in turns] == kept[-20:]
+    assert [t["node"] for t in turns] == [f"Room {i}" for i in range(2, 22)]
     assert http("/speech/history?node_name=Room%2026", replacement)[1]["turns"][0]["message"] == "Question 26"
     assert http("/speech/history?node_name=Room%2025", replacement)[1]["turns"] == []
 

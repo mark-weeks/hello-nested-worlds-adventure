@@ -98,14 +98,12 @@ export function mapSqueeze(k, fit) {
 export function mapRadius(node, q) {
   return Math.min(DOT_RADIUS[node.data.level] || 7, Math.max(node.span * q * 0.45, 0.02));
 }
-// A name is drawn, and a dot takes a generous pointer target, once the place
-// has room on screen: height for a line of text and, unless it is a leaf with
-// open space beside it, a column wide enough not to run into the next.
-const LABEL_ROOM = 16, LABEL_COLUMN = 130;
+// In the fitted overview even the largest branches can sit in narrow
+// columns. Try their names wherever a row fits. mapNames and drawLabels
+// check for collisions across columns before the names reach the screen.
+const LABEL_ROOM = 16;
 export function mapLabelled(node, view, trail) {
-  if (trail.has(node.data)) return true;
-  if (node.span * view.q * view.k < LABEL_ROOM) return false;
-  return !node.children || WORLD_COLUMN * view.k >= LABEL_COLUMN;
+  return trail.has(node.data) || node.span * view.q * view.k >= LABEL_ROOM;
 }
 // Shortlist names before measuring text. Give the player, keyboard cursor
 // and trail first pick, then take upper scales before lower ones. Estimate
@@ -177,6 +175,56 @@ export function mapSealLabel(node) {
   const room = node.ancestors().find(({ data }) => data.level === "Room" && (data.sealed ?? data.properties?.locked));
   if (!room) return null;
   return room === node ? "Seal threshold" : "Beyond a seal";
+}
+
+// Search only the names and positions already plotted. Keep exact matches
+// ahead of the first few partial matches, even on a branch with many leaves.
+const RESULT_LIMIT = 8;
+export function mapSearch(nodes, query) {
+  const term = query.trim().toLowerCase();
+  const results = [];
+  let count = 0;
+  if (term) {
+    const digits = /^\d+$/.test(term);
+    for (const node of nodes) {
+      const value = digits ? nodeAddress(node.data) : displayName(node.data.name).toLowerCase();
+      if (!value || !(digits ? value.startsWith(term) : value.includes(term))) continue;
+      count++;
+      if (value === term) {
+        if (results.length === RESULT_LIMIT) results.pop();
+        results.unshift(node);
+      } else if (results.length < RESULT_LIMIT) results.push(node);
+    }
+  }
+  return { results, count };
+}
+
+function MapSearch({ dialog, nodes, complete, travel }) {
+  const [query, setQuery] = useState("");
+  const { results, count } = useMemo(() => mapSearch(nodes, query), [nodes, query]);
+  return <dialog ref={dialog} className="world-dialog map-search" aria-label="Search the map"
+    onClose={() => setQuery("")}>
+    <label>Place name or position digits
+      <input type="search" value={query} onChange={event => setQuery(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === "Escape") { event.preventDefault(); dialog.current.close(); }
+        }} />
+    </label>
+    {!complete && <p className="quiet">Only places loaded so far are included.</p>}
+    <p role="status" className="quiet">{!query.trim() ? "Choose a result to travel."
+      : !count ? "No matching places."
+      : count > results.length ? `Showing ${results.length} of ${count} places. Type more to narrow the list.`
+      : count === 1 ? "1 place found." : `${count} places found.`}</p>
+    {results.map(node => {
+      const seal = mapSealLabel(node), address = nodeAddress(node.data);
+      return <button type="button" className="map-result" key={node.data.name}
+        onClick={() => { dialog.current.close(); travel(node); }}>
+        <span className="map-name">{displayName(node.data.name)}</span>
+        <span className="map-scale">{node.data.level}{address && ` · ⌖ ${address}`}{seal && ` · ${seal}`}</span>
+      </button>;
+    })}
+    <button type="button" onClick={() => dialog.current.close()}>Close</button>
+  </dialog>;
 }
 
 // Names sit above the zoomed drawing in screen coordinates. Measure only
@@ -302,6 +350,7 @@ export default function MapView({ world, currentNode, outside, onJump, focusOnOp
         // The browser holds the world only as deep as the player has been.
         if (!worldComplete) onLoadWhole?.();
       }}>Whole world</button>
+      {!near && <button type="button" aria-haspopup="dialog" onClick={() => whole.current.search()}>Search</button>}
       <button type="button" onClick={() => {
         if (near) {
           if (browsing === here) marker.current?.scrollIntoView({ block: "center", inline: "center" });
@@ -316,7 +365,7 @@ export default function MapView({ world, currentNode, outside, onJump, focusOnOp
       }}>+</button>
     </div>
     {!near && <WholeWorld control={whole} world={world} here={here} location={location} fitted={distance === "whole"}
-      onJump={onJump} onMoved={() => setDistance("wide")} instructions={instructions} />}
+      onJump={onJump} complete={worldComplete} onMoved={() => setDistance("wide")} instructions={instructions} />}
     {near && <div className="map-viewport" ref={viewport} tabIndex={-1}>
       <div className="map-board" style={{ "--map-columns": map.columns, "--map-rows": map.rows }}>
         <svg className="map-links" viewBox={`0 0 ${map.columns} ${map.rows}`} preserveAspectRatio="none" aria-hidden="true">
@@ -354,7 +403,7 @@ export default function MapView({ world, currentNode, outside, onJump, focusOnOp
     </div>}
     <p className="map-hint" id={instructions}>
       {near && map.columns < map.total && `Showing levels ${map.first + 1}–${map.first + map.columns}. `}
-      Choose a place to travel. With a keyboard, browse with the arrow keys and travel with Enter.
+      {near ? "Choose a place to travel." : "Zoom for more names or search by name or position."} With a keyboard, browse with the arrow keys and travel with Enter.
     </p>
     <p className={`map-hint map-reading${near ? "" : " map-reading-open"}`} role="status">
       {near || worldComplete ? ""
@@ -366,7 +415,7 @@ export default function MapView({ world, currentNode, outside, onJump, focusOnOp
 
 // Every loaded place as a dot on curved links. Drag or scroll to move and
 // zoom; the same arrow keys browse it, and Enter travels.
-function WholeWorld({ control, world, here, location, fitted, onJump, onMoved, instructions }) {
+function WholeWorld({ control, world, complete, here, location, fitted, onJump, onMoved, instructions }) {
   const layout = useMemo(() => worldLayout(world, here), [world, here]);
   const svg = useRef(null), canvas = useRef(null), behavior = useRef(null), marker = useRef(null);
   const live = useRef({});
@@ -377,6 +426,7 @@ function WholeWorld({ control, world, here, location, fitted, onJump, onMoved, i
   const last = useRef(null), nextY = useRef(null), parts = useRef({ placed: [], links: [] });
   const [cursor, setCursor] = useState(here);
   const labels = useRef(null);
+  const search = useRef(null);
   const focusMarker = useRef(false);
   // Where the player's dot was last drawn, to hold it still when the tree grows.
   const drawn = useRef(null);
@@ -523,6 +573,7 @@ function WholeWorld({ control, world, here, location, fitted, onJump, onMoved, i
 
   if (control) control.current = {
     fit: fitNow,
+    search: () => search.current.showModal(),
     // The keyboard returns to the player's dot along with the view.
     find: () => { setCursor(here); center(here); },
     // False when already at the closest dots: the caller opens the cards.
@@ -567,11 +618,14 @@ function WholeWorld({ control, world, here, location, fitted, onJump, onMoved, i
       <title>{name}</title>
     </g>;
   }), [layout, here, cursor, location, instructions]);
-  return <svg className="map-world" ref={svg} role="group" aria-label="The whole world" onClick={choose} onKeyDown={browse}>
-    <g ref={canvas}>
-      <g className="map-links" aria-hidden="true">{links}</g>
-      {dots}
-    </g>
-    <g className="map-labels" aria-hidden="true" ref={labels} />
-  </svg>;
+  return <>
+    <MapSearch dialog={search} nodes={layout.nodes} complete={complete} travel={travel} />
+    <svg className="map-world" ref={svg} role="group" aria-label="The whole world" onClick={choose} onKeyDown={browse}>
+      <g ref={canvas}>
+        <g className="map-links" aria-hidden="true">{links}</g>
+        {dots}
+      </g>
+      <g className="map-labels" aria-hidden="true" ref={labels} />
+    </svg>
+  </>;
 }

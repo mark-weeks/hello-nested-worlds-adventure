@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLOSEST, fitView, mapLabelled, mapLayout, mapNames, mapNeighbor, mapPick, mapRadius, mapSealLabel, mapSqueeze, worldLayout, WORLD_ROW } from "../components/MapView.jsx";
+import { CLOSEST, fitView, mapLabelled, mapLayout, mapNames, mapNeighbor, mapPick, mapRadius, mapSealLabel, mapSearch, mapSqueeze, worldLayout, WORLD_ROW } from "../components/MapView.jsx";
 
 // A place carries its name and, beside it, the address the server sent.
 function place(path, remaining) {
@@ -176,8 +176,8 @@ describe("seeing the whole world at once", () => {
     expect(mapLabelled(leaf, { k: 0.2, q: 1 }, map.trail)).toBe(false);
     expect(mapLabelled(leaf, { k: 1, q: 1 }, map.trail)).toBe(true);
     expect(mapLabelled(leaf, { k: 1, q: 0.1 }, map.trail)).toBe(false);
-    // An upper place has the height early, but waits for columns wide enough for a name.
-    expect(mapLabelled(top, { k: 0.3, q: 1 }, map.trail)).toBe(false);
+    // A tall branch can carry a name even at a narrow column spacing.
+    expect(mapLabelled(top, { k: 0.3, q: 1 }, map.trail)).toBe(true);
     expect(mapLabelled(top, { k: 0.7, q: 1 }, map.trail)).toBe(true);
     expect(mapLabelled(map.nodes.find(node => node.data.name === here), { k: 0.01, q: 0.01 }, map.trail)).toBe(true);
   });
@@ -200,6 +200,24 @@ describe("seeing the whole world at once", () => {
     }
     // With the rows and columns wide open, every place is named.
     expect(mapNames(map, { k: 2, q: 1 }, [here]).size).toBe(map.nodes.length);
+  });
+
+  it("can search by position prefix or partial name, keeping exact matches ahead of a bounded list", () => {
+    const { nodes } = worldLayout(world, here);
+    expect(mapSearch(nodes, "   ")).toEqual({ results: [], count: 0 });
+    const branch = mapSearch(nodes, " 12 ");
+    expect(branch.results[0].data.name).toBe("Harbor 12");
+    expect(branch.results).toHaveLength(8);
+    expect(branch.count).toBe(85);
+    expect(branch.results.every(node => node.data.address.startsWith("12"))).toBe(true);
+    const exact = { data: { name: "Harbor-888", address: "1999" } };
+    const hits = mapSearch([...nodes, exact], " HARboR ");
+    expect(hits.results[0]).toBe(exact);
+    expect(hits.results).toHaveLength(8);
+    expect(hits.count).toBe(342);
+    // Digits in a legacy stored name never supply an address.
+    expect(mapSearch([exact], "888").count).toBe(0);
+    expect(mapSearch([exact], "1999").results).toEqual([exact]);
   });
 
   it("picks the nearest dot in reach of the pointer, and nothing in empty space", () => {

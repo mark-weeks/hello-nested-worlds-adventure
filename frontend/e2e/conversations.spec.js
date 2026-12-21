@@ -54,7 +54,7 @@ test('Speak keeps separate place and traveler threads, including authorized hist
     await page.setViewportSize({width: 390, height: 844});
     const threads = new Map();
     let next = 0;
-    await page.route(url => url.pathname === '/history' && url.searchParams.get('node_name') === orchard,
+    await page.route(url => url.pathname === '/history' && [orchard, 'Broken Ember Gallery'].includes(url.searchParams.get('node_name')),
       route => route.fulfill({json: {mutations: ['Halden', 'Tessera'].map(agent => ({data: {agent}}))}}));
     await page.route(history, route => {
       const params = new URL(route.request().url()).searchParams;
@@ -69,7 +69,8 @@ test('Speak keeps separate place and traveler threads, including authorized hist
       const {agent_name, node_name, include_turn_id, message} = route.request().postDataJSON();
       expect(include_turn_id).toBe(true);
       const name = agent_name || node_name;
-      const turn = {id: ++next, message, response: 'Answer ' + next, ai: next === 1};
+      const turn = {id: ++next, node: node_name, at: '2026-12-21 04:34:03', message,
+        response: 'Answer ' + next, ai: next === 1};
       threads.set(name, [...(threads.get(name) || []), turn]);
       return route.fulfill({json: {response: turn.response, ai: turn.ai, turn_id: turn.id}});
     });
@@ -121,6 +122,8 @@ test('Speak keeps separate place and traveler threads, including authorized hist
     await page.reload();
     await expect(box).toHaveValue('An unsent place question');
     await expect(transcript).toContainText('Answer 2');
+    await expect(transcript.locator('time')).toHaveCount(2);
+    await expect(transcript.locator('time').first()).toHaveAttribute('datetime', '2026-12-21T04:34:03Z');
     await expect(transcript.getByText('AI-generated reply')).toHaveCount(1);
     await expect(transcript).not.toContainText('Answer 3');
     await address('Tessera');
@@ -135,6 +138,59 @@ test('Speak keeps separate place and traveler threads, including authorized hist
     await expect(page.locator('#node-name')).toHaveText('Broken Ember Gallery');
     await expect(page.locator('.speech-thread')).toBeEmpty();
     await expect(box).toHaveValue('An unsent place question');
+    // The same traveler spoke to me in the orchard. The gallery is where I
+    // reopened the conversation, not where that exchange was recorded.
+    await disclose(page, 'Travelers & chat');
+    await expect(chat).toHaveValue('A greeting for everyone');
+    await page.getByRole('button', {name: 'Conversation with this place'}).click();
+    await address('Tessera');
+    await expect(transcript).toContainText('Answer 3');
+    await expect(transcript).toContainText(orchard);
+    await expect(transcript).not.toContainText('Broken Ember Gallery');
+    await expect(transcript.locator('.speech-turn.ph-no-capture time')).toHaveCount(1);
+    await expect(agent).toHaveValue('A further question for Tessera');
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(390);
+  } finally { await server.close(); }
+});
+
+test('following a roster row keeps the group composer and the Speak shortcut still selects the AI traveler', async ({page}) => {
+  const server = await serveUX();
+  try {
+    const gallery = 'Broken Ember Gallery';
+    await page.routeWebSocket(/\/ws\?/, socket => {
+      const peer = socket.connectToServer();
+      peer.onMessage(raw => {
+        const frame = JSON.parse(raw);
+        if (frame.type === 'welcome') {
+          frame.players.push({session_id: 'visitor', participant_id: 'guest', name: 'River', node: gallery});
+          frame.agents.push({name: 'Tessera', participant_id: 'cast', node: orchard});
+        }
+        socket.send(JSON.stringify(frame));
+      });
+    });
+    await enterUX(page, server, '/app', orchard);
+    const box = page.getByLabel('Message to this place');
+    await box.fill('A question for a place');
+    await disclose(page, 'Travelers & chat');
+    const chat = page.getByLabel('Message to travelers');
+    await chat.fill('Hello everyone');
+    const roster = page.getByRole('group', {name: 'Travelers', exact: true});
+    for (const [name, destination] of [['River', gallery], ['Tessera', orchard]]) {
+      const row = roster.locator('.traveler').filter({hasText: name});
+      await row.click();
+      await expect(page.locator('#node-name')).toHaveText(destination);
+      await expect(row).toContainText('Here');
+      await expect(chat).toHaveValue('Hello everyone');
+      await expect(box).toHaveCount(0);
+    }
+    await roster.getByRole('button', {name: 'Speak to Tessera'}).click();
+    await expect(page.getByLabel('Message to Tessera')).toBeFocused();
+    await expect(page.getByLabel('Message to Tessera')).toHaveValue('');
+    await disclose(page, 'Travelers & chat');
+    await expect(chat).toHaveValue('Hello everyone');
+    await page.locator('enfolded-navigation').getByRole('button', {name: /Broken Ember Gallery/}).click();
+    await expect(box).toHaveValue('A question for a place');
+    await expect(chat).toHaveCount(0);
   } finally { await server.close(); }
 });
 

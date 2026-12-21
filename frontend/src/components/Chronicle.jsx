@@ -15,6 +15,7 @@ export default function Chronicle({ seed, onClose }) {
   const [meta, setMeta] = useState("");
   const [cursor, setCursor] = useState(null);
   const [done, setDone] = useState(false);
+  const [phase, setPhase] = useState("loading");
   const loading = useRef(false);
   const dialog=useRef(null);
   useEffect(()=>{
@@ -31,18 +32,25 @@ export default function Chronicle({ seed, onClose }) {
   const loadPage = useCallback(async (before) => {
     if (loading.current) return;
     loading.current = true;
+    setPhase("loading");
     try {
       const q = before ? `&before=${before}` : "";
       const r = await fetch(withKey(`/chronicle?seed=${seed}&limit=40${q}`));
+      if (!r.ok) throw new Error("Chronicle unavailable");
       const data = await r.json();
+      if (!Array.isArray(data.entries) || !Number.isSafeInteger(data.total)
+          || data.total < data.entries.length || (!before && data.total && !data.entries.length)) {
+        throw new Error("Incomplete chronicle");
+      }
       setMeta(`${data.total} recorded events` +
-        (data.began ? ` since ${data.began.slice(0, 10)}` : "") +
+        (data.began ? ` since ${data.began.slice(0, 10)} UTC` : "") +
         ` · now: ${data.era_now}`);
-      setEntries(prev => before ? [...prev, ...(data.entries || [])] : (data.entries || []));
+      setEntries(prev => before ? [...prev, ...data.entries] : data.entries);
       setCursor(data.next_before);
       setDone(!data.next_before);
+      setPhase("ready");
     } catch {
-      setMeta("The chronicle is unreadable right now.");
+      setPhase("error");
     } finally {
       loading.current = false;
     }
@@ -75,13 +83,19 @@ export default function Chronicle({ seed, onClose }) {
   return (
     <dialog ref={dialog} className="world-dialog" aria-label="World Chronicle" style={c.box} onCancel={onClose}>
         <div style={c.title}>World Chronicle</div>
-        <div style={c.meta}>{meta}</div>
+        <div style={c.meta} role="status">
+          {phase === "loading" ? "Loading world history…" :
+            phase === "error" ? "The chronicle is unreadable right now." : meta}
+        </div>
         <div style={c.list}>
-          {rows.length ? rows
-            : <div style={c.empty}>Nothing has happened here yet. You would be first.</div>}
+          {rows}
+          {!rows.length && phase === "ready" &&
+            <div style={c.empty}>No public events have been recorded in this world yet.</div>}
         </div>
         <div style={c.btnRow}>
-          {!done && <button style={c.btn} onClick={() => loadPage(cursor)}>further back</button>}
+          {!done && phase !== "loading" && <button style={c.btn} onClick={() => loadPage(cursor)}>
+            {phase === "error" ? "Try again" : "further back"}
+          </button>}
           <button style={c.btn} onClick={onClose}>close</button>
         </div>
     </dialog>

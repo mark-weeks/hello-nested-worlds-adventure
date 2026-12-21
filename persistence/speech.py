@@ -19,7 +19,7 @@ def recent_exchanges(seed: int, participant: str, target: str, *, traveler: bool
     index = 'idx_speech_traveler' if traveler else 'idx_speech_place'
     with db._connection() as conn:
         rows = conn.execute(f"""
-            SELECT id, json_extract(data, '$.message'), json_extract(data, '$.reply')
+            SELECT id, node_name, recorded_at, json_extract(data, '$.message'), json_extract(data, '$.reply')
             FROM world_mutations INDEXED BY {index}
             WHERE world_seed = ? AND {where}
               AND actor_identity IN (
@@ -36,4 +36,5 @@ def recent_exchanges(seed: int, participant: str, target: str, *, traveler: bool
               AND json_type(data, '$.reply') = 'text'
             ORDER BY id DESC LIMIT 20
         """, (seed, target, participant)).fetchall()
-    return [{"id": row[0], "message": row[1], "response": row[2]} for row in reversed(rows)]
+    return [{"id": event, "node": node, "at": at, "message": message, "response": reply}
+            for event, node, at, message, reply in reversed(rows)]
