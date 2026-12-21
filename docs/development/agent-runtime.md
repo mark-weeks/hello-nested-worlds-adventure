@@ -395,6 +395,24 @@ model context. These prompt tests establish what the model receives; whether
 the replies read better needs listening evidence, which has not been gathered.
 See the [Round 6 request captures and comparison plan](../evaluation/2026-12-21-voice-inputs.md).
 
+If a visitor asks several travelers the same question, each traveler can
+see that the others were asked but their replies to that question stay out
+of the new request. Matching ignores case and surrounding whitespace. The
+speaker’s own replies, replies to other questions and the player-facing
+history remain available. A disturbed place brings each archetype’s own
+priorities into the request. Compare replies with names hidden, checking
+what each speaker would do and why as well as how they phrase it.
+
+At galaxies and regions, both voices read the same first-light credit as
+Puzzle independently of the recent history window. This record establishes
+the credited name and UTC date, even after a renewal. It does not identify
+the last question solved. For a redacted first lighting, the voice gets
+only a withholding instruction, without the name, date or reason. A lit
+flag alone can come from an old ripple. When it lacks a local record,
+the voice gets a warning against guessing. Unlit sets without a record
+need no extra prompt text.
+Dates in shared records are labeled UTC because the visitor’s local day can differ.
+
 When changing models or cache structure, verify the selected provider/model's
 current cache semantics and minimum against official documentation. The existing
 `cached_prefix_meets_minimum()` and startup `warn_if_cache_ineffective()` guard

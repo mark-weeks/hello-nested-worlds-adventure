@@ -725,3 +725,89 @@ def test_practical_followup_goes_to_the_place_and_each_traveler_in_their_own_voi
             assert consciousness.place_temperament(room.name)[1] in context
             assert consciousness.LEVEL_LORE["Room"] in bible
             assert consciousness._ARCHETYPE_EXEMPLARS not in bible
+
+
+def test_same_question_keeps_the_record_without_echoing_other_travelers(captured_speak_call):
+    from agents.roster import PROFILES
+
+    node = SpatialNode("Stream", "Galaxy", properties={"disturbed": True, "drift": 472.1})
+    question = "What would you do about the disturbance here, and why?"
+    history = [
+        {"type": "AGENT_VOICE", "player": "Visitor", "at": "2026-12-21 04:33:20",
+         "data": {"agent": "Tessera", "message": question.upper(), "reply": "A prior opinion."}},
+        {"type": "AGENT_VOICE", "player": "Visitor", "at": "2026-12-21 04:33:25",
+         "data": {"agent": "Tessera", "message": "How fast?", "reply": "The drift is 472.1."}}]
+    for profile in PROFILES:
+        consciousness.voice_agent(types.SimpleNamespace(name=profile.persona), profile.name,
+                                  node, question, history=history)
+        context = captured_speak_call["system"][1]["text"]
+        assert ("A prior opinion." in context) == (profile.name == "Tessera")
+        assert "The drift is 472.1." in context and "2026-12-21 UTC" in context
+        assert consciousness._DISTURBANCE_CHOICES[profile.persona] in context
+        assert all(line not in context for role, line in consciousness._DISTURBANCE_CHOICES.items()
+                   if role != profile.persona)
+    node.properties["disturbed"] = False
+    consciousness.voice_agent(types.SimpleNamespace(name="wanderer"), "Sela", node,
+                              "What did Tessera suggest?", history=history)
+    assert "A prior opinion." in captured_speak_call["system"][1]["text"]
+    assert consciousness._DISTURBANCE_CHOICES["wanderer"] not in captured_speak_call["system"][1]["text"]
+    consciousness.speak(node, question, history=history)
+    assert "A prior opinion." in captured_speak_call["system"][1]["text"]
+    assert "2026-12-21 UTC" in captured_speak_call["system"][1]["text"]
+
+
+def test_same_question_compares_travelers_before_rendering_their_names(captured_speak_call):
+    node = SpatialNode("Fields", "Region")
+    question = "Should we stay?"
+    history = [{"type": "AGENT_VOICE", "data": {"agent": name, "message": question, "reply": reply}}
+               for name, reply in [("River  Reed", "Look east."), ("River Reed", "Go west.")]]
+    for name, own, peer in [("River  Reed", "Look east.", "Go west."),
+                            ("River Reed", "Go west.", "Look east.")]:
+        consciousness.voice_agent(types.SimpleNamespace(name="wanderer"), name, node, question,
+                                  history=history)
+        context = captured_speak_call["system"][1]["text"]
+        assert own in context and peer not in context
+        assert context.count("spoke with River Reed here") == 2
+
+
+def test_unlit_place_omits_empty_credit_but_a_missing_flag_cannot_hide_a_record(captured_speak_call):
+    place = SpatialNode("Fields", "Galaxy", properties={})
+    consciousness.speak(place, "What can you see?", world_seed=382)
+    assert "first-light record" not in captured_speak_call["system"][1]["text"]
+    persistence.record_mutation(382, place.name, "CONSTELLATION_COMPLETE", "Vale", {"children": 3})
+    consciousness.speak(place, "Who finished first?", world_seed=382)
+    assert 'first lit by "Vale"' in captured_speak_call["system"][1]["text"]
+
+
+def test_first_lighting_credits_only_the_first_local_visible_record(captured_speak_call):
+    place = SpatialNode("Old Fields", "Region", properties={"constellated": True})
+
+    def ask(seed=382):
+        consciousness.speak(place, "Who first lit this constellation?", world_seed=seed,
+                            history=consciousness.history_for_voice(seed, place.name))
+        return captured_speak_call["system"][1]["text"]
+
+    # Neither a historical flag, a visiting ripple nor a recent solver is proof.
+    persistence.record_mutation(382, place.name, "CONSTELLATION_COMPLETE",
+                                "Distant", {"children": 3, "_origin": "Elsewhere"})
+    persistence.record_mutation(382, place.name, "PUZZLE_SOLVED", "Nearby", {"puzzle": "Sum"})
+    assert "no first-light record" in ask()
+    event = persistence.record_mutation(382, place.name, "CONSTELLATION_COMPLETE",
+                                        'Bea\n"Northern"', {"children": 2},
+                                        actor_identity="unpublished-label")
+    context = ask()
+    assert 'first lit by "Bea \\"Northern\\""' in context
+    assert '\n"Northern"' not in context and "unpublished-label" not in context
+
+    persistence.record_mutation(383, place.name, "CONSTELLATION_COMPLETE", None, {"children": 2})
+    other = ask(383)
+    assert "first lit by an unnamed traveler" in other and "Bea" not in other
+
+    persistence.redact_mutation(event, reason="private reason")
+    assert persistence.constellation_completion(382, place.name)["completed_by"] == 'Bea\n"Northern"'
+    assert persistence.constellation_completion(382, place.name, for_voice=True) == {"withheld": True}
+    withheld = ask()
+    assert "first-light record is withheld" in withheld and "no first-light record" not in withheld
+    assert "Bea" not in withheld and "private reason" not in withheld
+    persistence.redact_mutation(event, scrub_name=True)
+    assert "first-light record is withheld" in ask()

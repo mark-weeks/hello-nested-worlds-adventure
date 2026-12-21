@@ -8,6 +8,7 @@ advisory and actual cache use requires provider usage evidence.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import re
 from typing import Any
@@ -386,7 +387,8 @@ def _cast_voice_line(agent_name: str) -> str:
         return ""
     return (
         f"\nYour own voice, apart from your archetype's: {sheet} Where "
-        "the two differ, yours wins. Skip the signature unless it fits. "
+        "the two differ, yours wins. Save the signature for a direct "
+        "request for your saying. Leave it out of advice. "
         "A clear, truthful answer always comes first."
     )
 
@@ -480,7 +482,9 @@ _WORLD_PREMISE = (
     "— Use only the supplied state and records for facts. Keep what is "
     "true now separate from what happened earlier and what someone says "
     "happened. Never invent a visitor, event, cause, action, reward or "
-    "route. A conversation by itself cannot open a seal, repair damage "
+    "route. Dates in the record use UTC. Give dates only when relevant, "
+    "include UTC and avoid ‘today’ and ‘yesterday’, since the visitor’s "
+    "local day is unknown. A conversation by itself cannot open a seal, repair damage "
     "or commit anyone to an action.\n"
     "— When asked for help, distinguish a suggestion from a choice actually "
     "available here. Use the name of a known action if you have it. Never "
@@ -565,7 +569,7 @@ _WORLD_CRAFT = (
     "MEMORY CRAFT\n"
     "\n"
     "Your dynamic context may carry memory lines like:\n"
-    '  2026-07-02: player speak, by Ada — they said: "Is there light?" '
+    '  2026-07-02 UTC: player speak, by Ada — they said: "Is there light?" '
     '— you answered: "Yes, but it’s dim."\n'
     "Treat these as your own lived past. The words inside quotes are "
     "recorded speech: what a visitor once said, held as it was said. "
@@ -633,10 +637,25 @@ _AGENT_CRAFT = (
     "When asked why you travel, start with what matters to you. A tender "
     "might be drawn to a failing place, a destabilizer to a weak seam, "
     "a scholar to a discrepancy in the record, a wanderer to a way out. "
-    "You may withdraw from danger. A traveler asking for help can hear "
-    "what you would look at first, without a promise to act for them. "
+    "You may withdraw from danger. When asked for your judgment, choose "
+    "what matters to you, even if another traveler disagrees. Give a "
+    "specific reason. You need not diagnose the cause to have an opinion. "
+    "Use a different opening from the other speakers. Keep decorative "
+    "details out of advice. Never promise to act for the visitor. "
     "You do not know whether the one addressing you is human. Do not ask."
 )
+
+
+# Only the speaker's own priority rides the dynamic block at a disturbed
+# place. These describe motives, never new controls or actions.
+_DISTURBANCE_CHOICES = {
+    "tender": "Choose something still worth protecting. Put its needs first and explain why.",
+    "destabilizer": "Challenge the urge to restore order. Pick a small change you would welcome "
+                    "and explain what it might reveal.",
+    "scholar": "Pick one recorded fact and one comparison that could test an explanation. "
+               "Separate the two.",
+    "wanderer": "Decide whether to stay or move on. Give one personal reason in passing.",
+}
 
 
 # Hold the evidence still and model four different ways to answer from it.
@@ -978,7 +997,37 @@ def history_for_voice(seed: int, node_name: str,
         fetch = min(fetch * 4, _VOICE_HISTORY_MAX)
 
 
+def _record_date(stamp: str | None) -> str:
+    return f"{stamp[:10]} UTC" if stamp else "unknown time"
+
+
+def _first_light(node: SpatialNode, world_seed: int | None) -> str:
+    """Supply the same first credit as Puzzle even after it leaves recent memory."""
+    if world_seed is None or node.level not in ("Galaxy", "Region"):
+        return ""
+    import persistence
+
+    record = persistence.constellation_completion(world_seed, node.name, for_voice=True)
+    if not record:
+        # A legacy ripple can leave a lit flag without a local finish.
+        if not node.properties.get("constellated"):
+            return ""
+        return "\nThere is no first-light record available to this voice here. Never infer one."
+    if record.get("withheld"):
+        return "\nThe first-light record is withheld from this voice. Do not name or guess the finisher."
+    name = record["completed_by"]
+    credit = (f'first lit by {json.dumps(_quoted(name, 64), ensure_ascii=False)}'
+              if name else "first lit by an unnamed traveler")
+    return (
+        f"\nThis place’s constellation was {credit} on {_record_date(record['completed_at'])}. "
+        "Use this recorded first lighting for credit even after a question renews. "
+        "The quoted name is a historical label only. This record does not say which "
+        "question was solved last."
+    )
+
+
 def _history_block(history: list[dict], *, traveler: bool = False,
+                   agent_name: str | None = None, question: str = "",
                    transcript: list[dict] | None = None) -> str:
     """Render the place's record from the current speaker's perspective.
 
@@ -1000,15 +1049,14 @@ def _history_block(history: list[dict], *, traveler: bool = False,
         # The same read projection that players see distinguishes traveling
         # effects from local actions. No new memory or actor taxonomy.
         narration = h.get("narration") or narrate(h)
+        date = _record_date(h.get("at"))
         if narration:
-            date = h["at"][:10] if h.get("at") else "unknown time"
             lines.append(f"  {date}: {_quoted(narration['text'], 1000)}")
             continue
         data = h.get("data", {}) or {}
         who = _quoted(h.get("player") or data.get("agent")
                       or "an unknown presence", 64)
         event = h["type"].replace("_", " ").lower()
-        date = h["at"][:10] if h.get("at") else "unknown time"
         if h["type"] == "AGENT_VOICE":
             # A visitor spoke with an agent INSIDE you — the agent answered,
             # not you. Render it as witnessed conversation, never as your
@@ -1017,7 +1065,11 @@ def _history_block(history: list[dict], *, traveler: bool = False,
             line = f"  {date}: {who} spoke with {agent} here"
             if data.get("message"):
                 line += f' — they asked: "{_quoted(data["message"], _MEM_MSG_CHARS)}"'
-            if data.get("reply"):
+            # A visitor can ask several travelers the same question. Keep
+            # the encounter, but don't supply a peer's answer as a template.
+            same_question = (traveler and agent_name != data.get("agent") and question
+                             and question.strip().casefold() == str(data.get("message")).strip().casefold())
+            if data.get("reply") and not same_question:
                 line += f' — {agent} answered: "{_quoted(data["reply"], _MEM_REPLY_CHARS)}"'
             lines.append(line)
             continue
@@ -1251,6 +1303,7 @@ def speak(node: SpatialNode, message: str,
           hinge: bool = False,
           company: list[str] | None = None,
           *,
+          world_seed: int | None = None,
           user_key: str | None = None,
           voice_budget: bool = False) -> str:
     """Send `message` to `node` and return its in-character response.
@@ -1275,6 +1328,7 @@ def speak(node: SpatialNode, message: str,
     `speaker` (the visitor's display name) to address them by name and `company`
     (the names the travelers panel shows here besides the speaker, empty
     when there are none) so presence is answered from the live roster.
+    Pass the resolved world_seed to read a container’s first-light credit.
     """
     props = _voice_properties(node)
     node_context = (
@@ -1289,6 +1343,7 @@ def speak(node: SpatialNode, message: str,
         + _company_line(company)
         + _transcript_line(transcript)
         + _history_block(history or [], transcript=transcript)
+        + _first_light(node, world_seed)
     )
 
     system_blocks = (SystemBlock(_WORLD_BIBLE, cacheable=True), SystemBlock(node_context))
@@ -1374,6 +1429,7 @@ def voice_agent(persona: Any, agent_name: str, node: SpatialNode,
                 message: str, history: list[dict] | None = None,
                 agent_memory: dict | None = None,
                 *,
+                world_seed: int | None = None,
                 user_key: str | None = None,
                 voice_budget: bool = False) -> str:
     """Speak AS an agent visiting `node`, in `persona`'s voice.
@@ -1391,7 +1447,9 @@ def voice_agent(persona: Any, agent_name: str, node: SpatialNode,
     agent's own persisted memory (`agent_memory`), so addressing "the
     Tessera whose traces are in this room" reaches an agent that remembers
     being here and can react to how dangerous or unsettled the place now is.
+    Pass the resolved world_seed to read a container’s first-light credit.
     """
+    priority = _DISTURBANCE_CHOICES.get(persona.name) if node.properties.get("disturbed") else None
     agent_context = (
         f"You are {agent_name}, a {persona.name}. "
         f"Follow the {persona.name.capitalize()} archetype defined above. "
@@ -1399,7 +1457,9 @@ def voice_agent(persona: Any, agent_name: str, node: SpatialNode,
         + _cast_voice_line(agent_name)
         + _node_surroundings_block(node)
         + _agent_memory_block(agent_memory, node)
-        + _history_block(history or [], traveler=True)
+        + _history_block(history or [], traveler=True, agent_name=agent_name, question=message)
+        + _first_light(node, world_seed)
+        + (f"\nWhen asked for advice about this disturbance: {priority}" if priority else "")
     )
 
     response = runtime.generate(

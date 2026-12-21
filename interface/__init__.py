@@ -245,7 +245,7 @@ def _speak_to(node: SpatialNode, message: str, seed: int = 0,
     transcript = persistence.get_player_exchanges(seed, node.name, player_name)
     try:
         response = consciousness.speak(
-            node, message,
+            node, message, world_seed=seed,
             history=history,
             transcript=transcript,
             ripple_score=persistence.get_ripple_score(seed, node.name),

@@ -91,6 +91,30 @@ def test_inhabitant_turns_use_witnessed_speech_history(corpus):
     assert 'Eval Tender answered' in context
 
 
+@pytest.mark.parametrize('voice,place', [('voice-galaxy', 'voice-galaxy'),
+                                         ('inhabitant-tender', 'voice-region')])
+def test_container_voices_read_only_the_cases_first_light(corpus, voice, place, monkeypatch):
+    import persistence
+
+    def unexpected_db(*args, **kwargs):
+        pytest.fail("Synthetic first-light credit must not open the player database")
+
+    monkeypatch.setattr(persistence, '_connect', unexpected_db)
+    original = persistence.constellation_completion
+    trial = deepcopy(case(corpus, voice))
+    trial['node'] = deepcopy(case(corpus, place)['node'])
+    trial['node']['properties']['constellated'] = True
+    trial['first_light'] = {'completed_by': 'Eval Finisher', 'completed_at': '2026-12-21 04:33:20'}
+    calls = []
+    with task_routing(RecordingProvider(FixtureProvider(trial['fixture']), calls), 'test'):
+        execute(trial)
+    assert len(calls) == len(trial['messages'])
+    for call in calls:
+        context = call['request']['system'][1]['text']
+        assert 'first lit by "Eval Finisher" on 2026-12-21 UTC' in context
+    assert persistence.constellation_completion is original
+
+
 @pytest.mark.parametrize('reply,complete', [
     ('{"status":"ready","ambiguity":"none","steps":[{"op":"fracture","amount":1}]}', True),
     ('{"status":"ready","ambiguity":"none","steps":[{"op":"remote","amount":1}]}', True),

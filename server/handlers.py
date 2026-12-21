@@ -1401,7 +1401,7 @@ class Handler(BaseHTTPRequestHandler):
                     transcript = persistence.get_player_exchanges(
                         seed, node.name, identity)
                     response = consciousness.speak(
-                        node, message,
+                        node, message, world_seed=seed,
                         history=history,
                         transcript=transcript,
                         ripple_score=node.ripple_score,
@@ -1817,7 +1817,7 @@ class Handler(BaseHTTPRequestHandler):
                 history = commitments + [event for event in history if event.get('id') not in commitment_ids]
                 agent_memory = persistence.load_agent_memory(agent_name, seed)
                 response = consciousness.voice_agent(
-                    persona, agent_name, node, message, history=history,
+                    persona, agent_name, node, message, world_seed=seed, history=history,
                     agent_memory=agent_memory, user_key=user_key, voice_budget=True)
             # The exchange persists into node memory, like /speak: an agent
             # you talked with should be part of what this place remembers

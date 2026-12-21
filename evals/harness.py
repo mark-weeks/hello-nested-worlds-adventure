@@ -489,10 +489,25 @@ def task_routing(provider, model):
         os.environ.update(saved)
 
 
+def _voice_turn(case, node, message, history, transcript):
+    import consciousness
+    from agents.personas import by_name
+
+    # A synthetic case can supply the public projection of its first lighting.
+    # Keep the placeholder seed inside this patch. The run seed shuffles trials
+    # and must never select a player's world, even for a live candidate.
+    with patch("persistence.constellation_completion", return_value=case.get("first_light")):
+        if case["task"] == "node_voice":
+            return consciousness.speak(node, message, history=history, transcript=transcript,
+                                        ripple_score=node.ripple_score, world_seed=0,
+                                        speaker=case.get("speaker"), hinge=case.get("hinge", False))
+        return consciousness.voice_agent(by_name(case["persona"]), case["agent_name"],
+            node, message, history=history, agent_memory=case.get("agent_memory"), world_seed=0)
+
+
 def execute(case, outputs=None):
     import consciousness
     from consciousness import interventions
-    from agents.personas import by_name
     from multiverse.node import SpatialNode
     outputs = [] if outputs is None else outputs
     transcript = []
@@ -502,18 +517,14 @@ def execute(case, outputs=None):
         node.id = case["id"]  # stable evaluation identity, never a stored node
         node.ripple_score = case.get("ripple_score", 0)
     for message in case["messages"]:
-        if case["task"] == "node_voice":
-            reply = consciousness.speak(node, message, history=history, transcript=transcript,
-                                        ripple_score=node.ripple_score,
-                                        speaker=case.get("speaker"), hinge=case.get("hinge", False))
-            transcript.append({"user": message, "assistant": reply})
+        if case["task"] in ("node_voice", "inhabitant_voice"):
+            reply = _voice_turn(case, node, message, history, transcript)
             outputs.append({"status": "spoken", "text": reply})
-        elif case["task"] == "inhabitant_voice":
-            reply = consciousness.voice_agent(by_name(case["persona"]), case["agent_name"],
-                node, message, history=history, agent_memory=case.get("agent_memory"))
-            outputs.append({"status": "spoken", "text": reply})
-            history.append({"type": "AGENT_VOICE", "player": "Eval visitor",
-                            "data": {"agent": case["agent_name"], "message": message, "reply": reply}})
+            if case["task"] == "node_voice":
+                transcript.append({"user": message, "assistant": reply})
+            else:
+                history.append({"type": "AGENT_VOICE", "player": "Eval visitor",
+                                "data": {"agent": case["agent_name"], "message": message, "reply": reply}})
         elif case["task"] == "intention":
             try:
                 steps = interventions.propose(message, case["node"])
