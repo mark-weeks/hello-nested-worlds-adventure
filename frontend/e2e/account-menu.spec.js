@@ -34,6 +34,46 @@ store.ensure_born(382)
 }
 const profile=async server=>(await (await fetch(server.url+'/profile',{headers:{'X-Beta-Key':key}})).json()).profile;
 
+test('Identity explains invalid names in the editor and sends only the corrected name', async ({page}) => {
+  const server = await serveUX();
+  try {
+    const writes = [];
+    await acknowledgeCurrentStudy(server.url, key);
+    const before = await profile(server);
+    await page.route(url => url.pathname === '/profile', route => route.fulfill({
+      json: {profile: before, can_rename: true, name_limit: 4},
+    }));
+    await page.route(url => url.pathname === '/profile/name', route => {
+      const {name} = route.request().postDataJSON();
+      writes.push(name);
+      return route.fulfill({json: {participant: {id: before.id, name}}});
+    });
+    await enterUX(page, server, '/identity', region);
+    await page.getByRole('button', {name: 'Edit name'}).click();
+    const name = page.getByLabel('New traveler name');
+    const status = page.locator('#name-status');
+    for (const invalid of ['', '   ', 'x'.repeat(33)]) {
+      await name.fill(invalid);
+      await expect(name).not.toHaveAttribute('aria-invalid', 'true');
+      await expect(status).toBeEmpty();
+      await name.press('Enter');
+      await expect(status).toHaveText('Enter a name with 1 to 32 characters.');
+      await expect(name).toHaveAccessibleDescription(/Enter a name with 1 to 32 characters\./);
+      await expect(name).toHaveAttribute('aria-invalid', 'true');
+      await expect(name).toBeFocused();
+      await expect(name).toHaveValue(invalid);
+    }
+    expect(writes).toEqual([]);
+    await expect(name).toHaveAccessibleDescription(/4 distinct names, including your current one/);
+    const corrected = 'x'.repeat(31) + '🌙';
+    await name.fill(corrected);
+    await page.getByRole('button', {name: 'Save name'}).click();
+    await expect(status).toHaveText('Name saved.');
+    await expect(page.locator('#profile-name')).toHaveText(corrected);
+    expect(writes).toEqual([corrected]);
+  } finally { await server.close(); }
+});
+
 test('Identity keeps a taken name editable and saves an available one separately from drafts', async ({page}) => {
   const server = await startTwo();
   try {

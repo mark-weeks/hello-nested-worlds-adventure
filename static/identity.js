@@ -42,11 +42,14 @@ function publication(profile) {
 
 // A public name has its own save. Editing it must never publish a draft
 // or resubmit a stale avatar, and saving a draft must never claim a name.
-function nameEditor(profile) {
+function nameEditor(profile, limit) {
   const edit = $('edit-name'), form = $('name-form'), input = $('traveler-name');
   const feedback = $('name-status'), cancel = $('cancel-name');
   const submit = form.querySelector('button[type="submit"]');
   const current = $('profile-name');
+  if (Number.isInteger(limit) && limit > 1) {
+    $('name-limit').textContent = `You can use up to ${limit} distinct names, including your current one.`;
+  }
   const show = open => {
     edit.setAttribute('aria-expanded', String(open));
     form.hidden = !open;
@@ -103,9 +106,9 @@ function nameEditor(profile) {
 }
 
 async function editIdentity() {
-  const { profile, can_rename } = await api('/profile');
+  const { profile, can_rename, name_limit } = await api('/profile');
   $('profile-name').textContent = profile.name;
-  if (can_rename) nameEditor(profile);
+  if (can_rename) nameEditor(profile, name_limit);
   for (const id of ['bio', 'goals']) $(id).value = profile[id];
   avatarChoices(profile);
   $('published').checked = profile.published;
