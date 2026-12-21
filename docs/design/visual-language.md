@@ -158,11 +158,17 @@ Recognition must distinguish intended purpose, the action actually chosen and
 what happened. Alignment can describe demonstrated tendencies across multiple
 axes; contribution standings recognize eligible achievements. They are distinct,
 as specified by [ADR-017](../decisions/ADR-017-multidimensional-leaderboards.md).
+What is implemented today is narrower: the puzzle panel's **Rooms and credit**
+and **Systems and credit** lists name who solved each current question and
+the first recorded lighting, and the Journal's private **My contributions**
+counts the player's own solves and first finishes (#230, #232). Standings,
+badges and keepsakes remain proposals in the
+[Round 6 record](../evaluation/2026-12-20-round-6.md#recommended-next-experiments).
 Do not reward eloquent intentions, assign a hidden morality total, or infer another
 player's consent. Let a player understand and contest an interpretation. Keep
 scoring detail optional so it does not turn every action into score optimization.
 
-**Implemented in the Commit, then discover batch:** both clients commit labeled
+**Implemented in the Commit, then discover batch:** the map and the scene commit labeled
 suggestions directly in Act. Intention submission authorizes the attempted action;
 material ambiguity returns a question in the same entry surface. The public preview
 route is closed. New version 3 work stores an attempt, then computes material results
@@ -239,7 +245,7 @@ minimum widths, becoming one column at 200% text size on a narrow display.
 ## Current semantic mappings
 
 `static/interface.js` resolves shared roles from the served node. CSS inheritance
-carries them into both clients and the Act/navigation shadow roots. The map
+carries them into the map, the scene and the Act/navigation shadow roots. The map
 resolves each rendered node once per tree build and updates the selected marker
 from current conditions; there is no permanent identity-based color cache. The scene
 renderer uses the same interpreted light and atmosphere. Identity is never hashed

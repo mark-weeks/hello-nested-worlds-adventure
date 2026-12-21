@@ -27,6 +27,281 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **Place descriptions lead with current conditions and lasting traces**
+  (`multiverse/description.py`, `docs/design/visual-language.md`,
+  `tests/test_node_description.py`, `tests/test_commit_discover.py`). In the
+  owner's Round 6 follow-up, Pale Dawn Mirror's unchanging opening hid a
+  repair. Its glass condition now starts the paragraph, 112 characters earlier.
+  Across all 15 seed 382 galaxies, a disturbance, settling, fracture or
+  completed constellation shown alone now starts after 55–57 characters,
+  just after density and drift. A region reads as restless when an alert
+  clears its earlier settling, even in the 135 of 148 regions where a solve
+  followed by an alert restores the original danger level. Each snapshot
+  ends with the original aspect.
+  **Verified:** Ruff passed on the changed Python files. 122 focused tests
+  passed, including two readers, birth replay and a galaxy action that
+  changed density from 418 to 376 at settlement. The seed 382 regression
+  tries all four v3 actions independently at each of 4,208 places.
+  All 14,795 material changes altered the text. All 2,037 attempts without
+  a local effect kept it identical.
+  **Irreversibility check:** none — only the read-time wording changes. Birth
+  data, golden pins, migrations, chronicle writes, world metadata and era
+  names are untouched. No new action or player authority is introduced.
+
+- **The Guide distinguishes shared progress from personal credit**
+  (`static/guide.html`, `docs/design/visual-language.md`,
+  `docs/evaluation/2026-12-20-round-6.md`). Neither Round 6 tester could
+  track a set during play. Codex and Grok Bot also found that speech lost
+  its context and local intention limits were unclear. This owner-requested
+  follow-up explains the two audiences, 20 recorded turns, local actions,
+  renewal and first finishes. It separates the changes from proposals for
+  keepsakes, private milestones and voluntary comparisons.
+  The Guide now names both credit lists, links directly to contributions,
+  distinguishes starting an attempt from its effects and explains how a
+  temporary world can lose progress. The companion client PR #232 keeps
+  the Guide glossary and Conditions definitions together.
+  **Verified:** 43 Python and 12 panel tests passed, including Guide HTTP
+  and glossary checks. Checked both decision links.
+  **Irreversibility check:** none — Guide and documentation only. No
+  migration, write path, birth or golden change, world-meta pin or era bank.
+
+- **Puzzles are worked out, not looked up: the lookup families and the stated-shift cipher are retired and
+  reasoning families replace them** (`puzzles/classics.py`, `puzzles/originals.py`, `puzzles/boards.py`,
+  `puzzles/judge.py`, `puzzles/riddles.py`, `puzzles/letter_sums.py`, `puzzles/generators.py`,
+  `puzzles/instances.py`, `puzzles/quality.py`, `puzzles/types.py`, `puzzles/data.py`, `puzzles/gates.py`,
+  `server/handlers.py`, `frontend/src/components/PuzzleBoard.jsx`, `frontend/src/board.js`,
+  `frontend/src/components/Interact.jsx`, `static/participation.js`, `static/guide.html`,
+  `tests/test_puzzle_families.py`, `tests/test_continuity_freeze.py`).
+  Owner direction on 19 December after the round 5 test: remove the "navigation" type entirely, the ciphers that
+  "simply turn letters of the alphabet forward" are dull, and nobody wants the Ancestral Compass ("read its
+  theme; keep that reading's first and last letter"); puzzles should be classics plus clever originals. The owner
+  chose "Full rework plus boards" on the proposal card. Measured before, on main `2115712` (seed 42, 4,921
+  places): Keeper Witness 19.5%, Ancestral Compass 19.2%, shift cipher 10.6%, lineage 6.5%, bond 5.6%, enfold
+  0.4%, so 61.8% of places asked a question the owner called dull. All six are gone, with the three static
+  navigation puzzles and three static Caesar puzzles; `PuzzleKind.NAVIGATION` stays in the enum only so stored
+  rows decode. In their place: tumbler codes with graded clues, truth-and-lies witnesses, arrival orderings,
+  measuring vessels, a last-stone game, letter sums (400 searched from the world's own vocabulary), 39 riddles
+  and 20 scale rhymes dealt so siblings never share one, the Resonant Word (each miss returns per-letter
+  echoes), carvings in six methods that are implied and never named, the Single Thread, the Waking, richer
+  number patterns, and three boards (lamps, a sliding frame, turning channels) whose answer is a list of moves
+  replayed on the public board. Anagrams remain at difficulty 1 and 2 only (81 places, 1.9%); the Causal Augury
+  is unchanged. One module, `puzzles/judge.py`, now decides every answer for HTTP, co-op and the terminal.
+  `/puzzle` gains two public fields, `mode` and `board`; the prompt also prints the board, so a text client
+  can play it. Seed 382 after: 4,208 puzzles, 19 families, 10 kinds, largest family 9.41%,
+  decode 6.84%, prompts 99.38% unique, answers 53.33% unique, no retired family, every answer accepted by the
+  judge and none leaking into its prompt or hints. Difficulty stays a per-node draw.
+  A sealed room now asks a tumbler code of its own instead of its region's weather, which fixes two round 5
+  findings handed over by the fixes thread: two sealed rooms in one region asked the same question, and the
+  prompt said "is sealed" to a reader already inside. `puzzle_gate` therefore returns `keeper: None`.
+  A place that had already opened a retired question keeps its stored row untouched: if nobody solved it, the
+  current family's question is served in its place at read time (`instances.retired`); if it was solved, the
+  old record stands. No migration and no row rewrite.
+  Surprises: the Waking served 0.6% of what its weight asked because the answer is one of the words in its own
+  prompt, which the leak screen rejects; a named `among` mode exempts only the prompt-token test. The first
+  cryptarithm search by brute force did not finish in ten minutes and a column-wise search replaced it. The
+  first family test file took 7 m 44 s for the same reason and now takes 17 s.
+  Deviation from the proposal: the Single Thread uses each scale's vocabulary, not the names of the places
+  inside, because a place resolved from storage carries its ancestors but not its children.
+  `GENERATOR_VERSION` is not bumped: no bank, breadth or name changed and the node, name and world digests at
+  both depths are identical; only the eight puzzle digests moved (both depths, base and renewal epochs 1 and 2).
+  The app half followed once the client bundle was free (PRs #226 and #225 merged first). The three boards
+  are drawn and worked in the Puzzle tab (`frontend/src/components/PuzzleBoard.jsx`, `frontend/src/board.js`):
+  every cell is a button that names its state in words, Undo and Start over are free, the status line says
+  when the goal is reached, and what is submitted is the move list the server replays, so the app decides
+  nothing. A board has no typed answer box. The Resonant Word keeps each miss's letter-by-letter answer in
+  view. The seal notice, the feed line and the Player's Guide no longer say a seal's key "is written in" the
+  place above. "Conditions when this question opened" is now offered only for a Causal Augury, the one family
+  that reads the world; on the others it said "this question still uses these conditions", which was untrue.
+  A seal's question is no longer dressed in one of the room's own readings ("The lighting here is dim"),
+  which the threshold view from PR #225 withholds. Surprise: CI showed four `map-seal.spec.js` failures
+  against the server half where the interrupted local run had shown two; all four used one helper that typed
+  the region's weather, and it now deduces the code from the listed tries (`frontend/e2e/tumbler.js`).
+  Not done: the boards' rules are still spelled out in the question text beside the drawn board, and what the
+  Resonant Word answered is not kept across a reload. No human has played the new puzzles.
+  Codex's executing review of `c57d234` found four defects, all reproduced and fixed. (1) The gentlest number
+  pattern showed five alternating gaps and stored the wrong sixth, so the correct continuation was refused at
+  every such place (31 in seed 382, 29 in seed 42); no test had inferred a continuation from the printed
+  terms, and `TestNumberPatterns` now does for all nine rules. This moved the eight puzzle digests again,
+  within the same approved re-pin. (2) A replaced seal shared the name "The Sealed Room" with the retired
+  one, and attempts, solves and the stale-question check go by name: the replacement inherited misses, and
+  once solved the retired question came back. A successor that would repeat the retired name is pinned as
+  "… · Recast". (3) The board took moves without limit while the judge reads 400; `/puzzle` now serves
+  `max_moves` and the board stops there, with Undo and Start over left on. (4) Sliding a tile from the
+  keyboard dropped focus to the page; focus now follows the tile, and returns to the board when Undo
+  switches itself off.
+  A second review of `c57d234` added four findings, all reproduced and fixed. Riddles and scale rhymes are
+  dealt by position, not by the RNG, so a renewed place asked the same riddle again (102 of 213 renewals in
+  seed 382 by the reviewer's count); a place now moves 11 along its pool at each renewal and goes through the
+  whole pool before repeating. The measuring-vessels hint said the other vessel "takes longer" in 6 options
+  where both starts tie; it now says so. The judge refuses a board that is not a full square, where an empty
+  lamp grid had counted as all lit. Two stale references went. The renewal change moved four puzzle digests.
+  **Verified:** on the merged branch (main `ef934ac`): Ruff clean; 4,819 Python passed and 4 skipped, run in
+  three parts because one run outlives this container; 438 Vitest passed (6 new in `board.test.js`); bundle
+  rebuilt, committed and fresh; installed-wheel smoke passed; Playwright 212 passed and 1 failed, the failure
+  being `core-loop-keyboard.spec.js:148`, which fails in this container on unchanged main and passes in CI.
+  Five new browser tests in `puzzle-boards.spec.js` solve each board and the Resonant Word in the app.
+  After the review fixes the affected checks were rerun, not the whole suite: Ruff clean, 354 Python in the
+  puzzle, seal, pin, contract and fragment files, 438 Vitest, bundle rebuilt and fresh, and the 17 tests of
+  `puzzle-boards.spec.js` and `map-seal.spec.js` (two of them new: keyboard focus and the move limit).
+  After the second review: Ruff clean, 333 Python in the same files (56 in `test_puzzle_families.py`), 438
+  Vitest, bundle rebuilt and committed, and 20 browser tests in the board, seal and round 5 specs.
+  **Irreversibility check:** golden re-pin, intentional and owner-approved for this change on 2026-12-19 (the
+  proposal card stated that picking a build option approves it): the eight puzzle digests in
+  `tests/test_continuity_freeze.py` change because new places are born with different questions; world, name,
+  count, breadth and canary pins are untouched, the era banks are untouched, and stored `world_nodes` and
+  `puzzle_instances` rows are never rewritten. No migration, no new `world_mutations` write path, no
+  world-meta pin.
+
+- **The score is generative and answers the state of each place, and the two smallest scales no longer sit in the ear's most sensitive band** (`static/score.js`,
+  `static/media/score/`, `scripts/render_score_audition.mjs`, `frontend/src/__tests__/score.test.js`,
+  `frontend/e2e/expressive.spec.js`, `docs/media/expressive-world.md`, `scripts/verify_wheel.py`).
+  Owner direction after the 15 December staging test: the score was "simple and repetitive", with shrill
+  voices reported on 13 December. The old score gave each scale one fixed sixteen-step rhythm over four
+  shared eight-note shapes, had no sustained layer, and answered a change with a single harp note. Each
+  place now owns a motif derived from its identity key, and every phrase is a variation of it (statement,
+  answer, development, return) over a harmony that changes every four phrases; at least 12 of the first
+  16 phrases differ at every scale and no two neighbours are equal. Every choice is a pure function of the
+  place, its served state and the phrase counter, so the same place in the same state still plays the same
+  music for every listener and in Replay History. The eleven forms, lead voices and titles are unchanged,
+  as is the rule that the family is minor when polarity is negative or tension exceeds 0.6, so the place
+  voices still describe what is heard. State is now continuous: tension picks among three modes in each
+  family, clouds the sustained layer and removes the closing rest; energy shortens the beat by up to 11%
+  and doubles the line; echo returns up to three fading repeats; woven adds a second part; scar, damage
+  or a fraying membrane detune notes by up to 40 cents and drop some; lighting shapes the filter and
+  weather adds an air layer at all eleven scales, where three had one. A change at the current place plays
+  a four-note rising or falling figure in that scale's lead voice. Measured on 40-second offline renders
+  of one calm place, old against new: the share of energy between 1 and 4 kHz fell from 91.1% to 7.1% at
+  Atom, 90.3% to 9.3% at Subatomic Particle and 71.9% to 41.7% at Region; half-second windows below
+  -50 dBFS fell from 43% to 0% at Room, 44% to 0% at Atom and 28% to 0% at Universe. Atom and Subatomic Particle are each written one
+  octave lower, every voice is folded into a stated compass with a ceiling of
+  MIDI 91, and fifteen more CC0 recordings from the same pinned VSCO 2 CE commit give each instrument but
+  the horn two to four recorded pitches, so no note is played more than an octave from its recording. The
+  recordings grow from 1.60 MB to 2.85 MB; the scale being heard loads first. `static/score.js` grows
+  from 250 to 565 lines. Surprise: the first balance pass left Object 13 dB quieter than Universe and
+  Universe silent a quarter of the time, because held notes fade from 55% of their length; a staggered
+  horn entry and a third gesture corrected both. A second pass, after the owner asked
+  whether the design met game-scoring practice, matched loudness: integrated loudness of the calm renders
+  ran from -19.7 LUFS (Universe) to -26.2 LUFS (Atom), and a per-form `gain` now holds all eleven between
+  -21.7 and -22.6 LUFS. The same pass gives every struck note a seeded variation in weight (plus or minus
+  12%), filter (plus or minus 8%) and tuning (up to 4 cents), so a repeated recording is never identical.
+  A third pass answered the two reviews of `f361063`. The change cue kept neither its direction nor its
+  meaning: fitting each pitch separately folded the top note down in 12 of 44 scale and family
+  combinations (Codex), and any change that raised neither energy nor echo played the falling figure
+  (Claude Code). The figure is now moved by octaves as a whole, narrowed where an octave will not fit the
+  voice, and a change that moves neither value plays a level two-note figure. The danger grace note is
+  fitted to its voice's compass (it fell one semitone under it for six voices). For low-end devices only
+  the scale being heard stays decoded, at most 15 of the 26 recordings where the second pass held all 26
+  (about 66 MB of PCM by the reviewer's estimate); the compressed bytes of all 26 (2.9 MB) are held so
+  arrival at another scale decodes without a download. Simultaneous voices are budgeted from the written
+  score: doublings and echoes stop at 14 sounding notes, everything but the sustained layer at 24, where
+  the reviewer counted peaks near 25. Loudness of the calm renders did not move. No device was profiled.
+  Codex's second review found both limits leaky, and a fourth pass closed them: an echo written ahead of
+  an earlier-starting note made the counter forget notes still sounding (19 overlapping where it saw 12),
+  so intervals are now forgotten only when the transport passes them and overlaps are counted at the new
+  note's start; and overlapping loads for scales already left ended with all 26 recordings decoded
+  (60.4 MB against 12.2 MB), so each decode and each prune is now judged against the scale being heard.
+  Not verified: nobody has listened. The renders were
+  judged by measurement and spectrogram only, and a before-and-after listening page was given to the
+  owner for the musical verdict.
+  **Verified:** `./scripts/check.sh` passed on the first pass: Ruff clean, 4,676 Python passed and 4
+  skipped, 347 Vitest passed, bundle fresh, installed-wheel smoke passed. After the second pass, which
+  changed only `static/score.js`, its test, the render script and the rebuilt bundle, the affected checks
+  were rerun: Ruff clean, 349 Vitest passed (31 in `score.test.js`, 23 of them new), the 31 tests of
+  `tests/test_frontend_contract.py`, bundle rebuilt and committed, installed-wheel smoke, and
+  `frontend/e2e/expressive.spec.js` under Chromium (13 passed). The third pass reran the same set: Ruff clean, 355 Vitest
+  passed (37 in `score.test.js`, 29 of them new), the 31 contract tests, bundle rebuilt and committed,
+  wheel smoke, and the 13 `expressive.spec.js` tests. The fourth pass reran it again: 357 Vitest passed
+  (39 in `score.test.js`), contract, bundle, wheel and the 13 browser tests. The full Python suite was not repeated locally
+  after the first pass, and the full Playwright suite was not run.
+  **Irreversibility check:** none — no migration, no golden re-pin, no generator or era-bank edit, no new
+  `world_mutations` write path and no world-meta pin; the diff is the browser score module, its tests,
+  fifteen audio files, a developer render script and the text those make untrue. Reverting it restores
+  the previous score.
+
+- **A scene picture is now asked for in terms a picture can show, at the right scale, with
+  the places inside it in the frame** (`server/imageprompt.py`, `server/handlers.py`,
+  `server/world_mechanics.py`, `multiverse/store.py`, `tests/test_imageprompt.py`, `tests/test_image_route_policy.py`).
+  Owner direction from the 15 December staging test: generated art did not reflect a
+  place's conditions, drew things of the wrong size for the scale, and never showed the
+  places inside the one pictured. Printing the prompts for one node per scale of world
+  382 showed why. Properties went out as raw `key: value` pairs (`asteroid_belt: True`,
+  `danger_level: 7`). The born name went out whole, so a galaxy called "Mossbound Bell
+  Disc" invited moss and a bell. Every untouched place carried "ethereal, minimal,
+  untouched", which is most of a new world. Children were absent. The prompt now states
+  the subject per scale, turns each born property into a picture term or sets it aside
+  (a pulsar "sweeping two narrow beams of light", "a visible asteroid belt"; hum periods
+  and weights in numbers are dropped), adds one line per scale of what belongs in the
+  frame and what never does, and lists up to 6 children in the parent's terms (planets
+  orbiting the star, objects standing in the room by kind, material and condition). The
+  born name is left out except the kind word of a room or object (Gallery, Instrument).
+  The untouched mood now says only that nobody has been there. Children come from a new
+  `store.children_of` (one indexed read of the born rows) with their current property
+  overlays applied by `world_mechanics.served_children`, so a child changed before the
+  picture is made is drawn as it is now (Codex's review reproduced a room describing a
+  fractured object by its born condition). Children take no part in the picture key: a
+  later change to a child does not buy the parent a new picture. Flags that actions set
+  after birth (kindled, warded, fractured and seven more) are pictured when true and
+  never printed as `flag: True`; a string is quoted only when it is a few plain words,
+  so punctuation or digits keep a value out (both from the Claude review of d3ac950). The key's revision moves from `sensory-v1` to
+  `sensory-v2`, so every stored picture is made again on the next visit to its place,
+  within the route's existing daily and per-player ceilings; the old files and rows are
+  left where they are and nothing deletes them. Measured over all 4,208 born nodes of
+  world 382: no node falls back to a raw pair, 2,703 nodes name children, and the prompt
+  grows from a mean of 439 bytes (max 496) to 716 (max 900), against the documented
+  2,000-byte input bound; the prompt sheds optional lines to stay under 1,600. At the
+  route's text-input price that is about 6% more per picture. The planetary system's
+  stored `planet_count` is not pictured because it disagrees with the planets actually
+  born (5 stored against 2 born in the sampled system). No picture was generated in
+  this work: whether the model obeys the scale rules is unverified until the owner
+  looks at staging.
+  **Verified:** `tests/test_imageprompt.py` and `tests/test_image_route_policy.py`
+  exercise the prompt builder over the whole born world and the `/image` endpoint's
+  sent prompt and cache key; `./scripts/check.sh` passed (Ruff, Python, Vitest, frontend
+  build and bundle freshness, installed-wheel smoke), with counts in the pull request.
+  Playwright was not run.
+  **Irreversibility check:** none — no migration, no golden re-pin (the generator banks,
+  `GENERATOR_VERSION` and `tests/test_continuity_freeze.py` are untouched; `multiverse/store.py`
+  gains a read-only lookup), no new `world_mutations` write path, no `world_meta` pin and
+  no era bank change. The image route's ceilings, prices and spend limits are unchanged;
+  the provider now receives a few born properties of child nodes and no longer the born
+  name, still with no player text.
+
+- **Twelve travelers get twelve voices, two places of one scale stop sounding like one, and the cast takes turns walking** (`consciousness/__init__.py`,
+  `server/heartbeat.py`, `tests/test_consciousness.py`, `tests/test_roster.py`,
+  `tests/test_heartbeat.py`, `tests/test_banter.py`, `tests/conftest.py`). Owner direction from the 15 December staging notes: the
+  owner met seven travelers split 2/2/2/1 and found that places and travelers all
+  spoke alike. The roster was already 3/3/3/3; the uneven sample came from
+  `rng.choice` picking one walker per tick with no turn-taking. Each world now keeps a
+  shuffled bag of the walking cast in process memory, so all twelve walk before anyone
+  repeats, a benched name is filtered out on every draw, and a new deal never opens
+  with the member who closed the last. The sameness had four causes in the prompts. A
+  traveler's call carried only its name and archetype, so twelve travelers shared four
+  two-sentence descriptions: `CAST_VOICES` now gives each one a sheet (rhythm,
+  vocabulary, what it notices, its roster tic), sent in that traveler's own dynamic
+  block. Places differed only by scale: `place_temperament` picks one of eight
+  temperaments by a keyed hash of the node's name at voice time, with a mood line from
+  `disturbed` and `stabilized`; across the 344 Rooms of seed 42 at
+  depth 7 the eight fall between 37 and 54 each. Every speaker was held to one
+  sentence count and every exemplar ended on an aphorism: the archetypes and scales
+  now carry their own cadences, six scale exemplars and three archetype exemplars were
+  reshaped, and the agent bible says the scale notes are the places' voice, not the
+  traveler's. Measured prompt growth, at the module's 4 characters per token: the
+  world bible 18,880 to 19,277 characters and the agent bible 18,350 to 18,866 (cached
+  prefix, about 100 and 130 tokens); the dynamic block grows by about 45 tokens for a
+  place (64 with a mood line) and 91 on average for a traveler (102 at most). That is
+  about 3% more input for a place reply and 5% for a traveler reply, above the 2%
+  estimated to the owner before the work. One of 4,697 Python tests failed on the
+  first full run: `tests/test_banter.py` pinned an rng seed to the old single draw, so
+  it now uses a seed that takes the companion branch under the shuffled deal, and
+  `tests/conftest.py` clears the walking order between tests. No model was called: whether the voices
+  differ by ear is unverified until the owner hears them on the staging twin.
+  **Verified:** `./scripts/check.sh` locally; results are in the pull request
+  description.
+  **Irreversibility check:** none — no migration, no golden re-pin, no new
+  `world_mutations` write path, no world-meta pin and no era bank edit; the diff is
+  prompt text, a name-keyed read-time choice that touches no stored row or generator
+  bank, and an in-memory walking order.
+
 - **The staging setup checklist is cut to a solo, lean watch, and the owner's direction is recorded**
   (`docs/roadmap/owner-decisions-2026-12-13.md`, `docs/infrastructure/staging-setup-checklist.md`;
   one-line supersession notes in `docs/infrastructure/fly-deployment.md` and
@@ -120,6 +395,142 @@ All notable changes to this project are documented here.
   **Irreversibility check:** none — one record page and one fragment; no code, no migration, no golden re-pin, no new `world_mutations` write path, no world-meta pin and no era-bank edit.
 
 ### Added
+
+- **Reserve a traveler's name across edits** (`server/participant_api.py`,
+  `persistence/participants.py`, `server/rooms.py`, `server/websocket.py`,
+  `docs/development/discovery-return.md`). The owner asked for editable,
+  unique names in Round 6. Two concurrent claims for Rowan and ＲＯＷＡＮ
+  produced one save and one editable conflict. Registration, operator
+  minting and renaming check current and former names under the same
+  Unicode rule. Each participant can hold four distinct names, including
+  the current one. Changing case or reusing a name costs no extra slot.
+  Minting, renaming and key replacement guard against a display name
+  that would hide the player's new Speak turns. The participant and key
+  stay the same. Live rosters follow the new name, respecting blocks.
+  Older chat and world entries keep the name used at the time.
+  **Verified:** 26 name and speech tests passed, including attempts to
+  take the last slot concurrently, a rejected fifth name, reuse after key
+  rotation, local moderation and the privacy filter for keyless turns. The
+  163 socket and room tests covered live tabs and join races. The schema-35 upgrade
+  fixture preserves saved position, consent, notebook and recorded speech.
+  A full-suite upgrade check caught the new table missing its SQLite
+  row identifier. With ordinary row storage restored, 35 schema, name
+  and wheel-inventory tests passed, including that upgrade check.
+  Ruff passed. See the PR for full checks and browser integration.
+  **Irreversibility check:** migration 0036 adds the operational table
+  `participant_former_names` for the owner-requested uniqueness check.
+  It starts empty and holds at most three former names per participant.
+  No backfill, history rewrite, new chronicle write path,
+  birth or golden change, world metadata pin or era bank change. Follow
+  the launch rehearsal in fly-deployment §8. Keep writers compatible with
+  schema 36 after upgrade. The owner must review this step before merge.
+
+- **Optional PostHog analytics for the staging twin: play events from the
+  server and session replay from the `/app` client, both off unless two
+  settings are present**
+  (`server/product_analytics.py`, `server/analytics_api.py`,
+  `server/handlers.py`, `server/__init__.py`, `persistence/__init__.py`,
+  `frontend/src/analytics.js`, `frontend/src/main.jsx`,
+  `frontend/src/components/TextPanel.jsx`, `frontend/package.json`,
+  `static/app/`, `scripts/e2e_server.py`, `tests/test_product_analytics.py`,
+  `frontend/src/__tests__/analytics.test.js`,
+  `frontend/e2e/analytics.spec.js`, `README.md`,
+  `docs/infrastructure/{fly-deployment,stack}.md`). Owner direction, 20 Dec:
+  set up PostHog for staging, sending from both the browser and the server.
+  With `NESTED_WORLDS_POSTHOG_KEY` and `NESTED_WORLDS_POSTHOG_HOST` unset,
+  which is the default everywhere, nothing changes: no request leaves the
+  server or the page, the page security policy is byte-for-byte what it was,
+  and the browser does not download the SDK. A malformed value logs one
+  warning and leaves analytics off; it cannot stop the boot, unlike a bad
+  `SENTRY_DSN` today.
+  The server sends the kind of each chronicle event a player authored, the
+  place name and the player's credential hash (the chronicle's
+  `actor_identity`), through one listener on the three existing chronicle
+  writers. It sends no speech, chat, answers, display names or invite keys,
+  and skips rows written by the world's agents and the entangled-twin echo.
+  Events go to a bounded queue of 1,000 drained by one daemon thread to
+  PostHog's capture API (`/i/v1/analytics/events`, read from PostHog's
+  current reference on 20 Dec) over `urllib`, so there is no new Python
+  dependency and a slow or absent PostHog drops events instead of holding a
+  request.
+  The browser learns the token, host and its own hashed id from
+  `GET /analytics/config`, which sits behind the invite gate and the
+  participation notice (428 before the notice is answered), then loads
+  `posthog-js` 1.467.2 and its recorder from two chunks of this bundle
+  (407 kB and 247 kB, 125 kB and 80 kB gzipped). The main chunk grows by
+  1.4 kB. Every input is masked, the traveler chat log and chat lines in
+  the event feed are blocked from the recording and from click capture,
+  console and network recording are off, and an invite key or name in any
+  address is removed before sending.
+  Two things were found only by running the real bundle in Chromium under
+  the served policy. The recorder builds a worker from a blob, which
+  `script-src 'self'` refuses, so with analytics on the app page gains
+  `worker-src 'self' blob:` as well as the PostHog hosts in `connect-src`;
+  scripts still load from this server only. And the recorder gzips parts of
+  each snapshot inside the JSON, so a test that searched the raw request for
+  private text passed without proving anything; the browser test now unpacks
+  every layer, and with the `ph-no-capture` class removed from the chat log
+  it fails as it should. Canvas capture at PostHog's suggested 4 frames a
+  second sent about 390 kB every two seconds from the scene; it is set to 2
+  frames at half resolution and lower quality.
+  Not verified here: delivery to PostHog itself. This environment cannot
+  reach `us.i.posthog.com`, so the capture request is checked against a
+  local stand-in and the browser against routed answers. The first real
+  event and recording will be on the twin after the owner sets the two
+  secrets.
+  **Verified:** `./scripts/check.sh` on main at `6f47649` plus this batch:
+  Ruff clean; Python 4,869 passed, 4 skipped and 1 failed, which stopped the
+  script. The failure was this batch's own Vitest file tripping a source-text
+  rule (`tests/test_frontend_contract.py` forbids the string `/world?seed=`
+  anywhere under `frontend/src`, and a scrubbing example used it). After
+  changing the example, that suite, the new server suite and the fragment
+  check passed (88 tests), and the rest of the gate was run by hand in the
+  script's order: Ruff clean, 444 Vitest in 30 files, bundle fresh,
+  installed-wheel smoke passed. The full Python suite was not repeated after
+  a one-line change to a JavaScript test. Playwright: 52 of 52 in
+  `analytics`, `smoke`, `participation`, `chat-restore` and `account-menu`;
+  the full browser suite was not run. The new server suite is 34 tests, the
+  Vitest file 6, the browser file 2.
+  CI's first browser run then failed the new recording test (215 of 216):
+  `posthog-js` sends nothing from a browser it takes for a bot, and CI's
+  headless shell names itself in its client-hint brands, which the test's
+  disguise did not cover. Reproduced locally with the headless shell (failed),
+  the test now presents ordinary brands, and both local browsers pass 2 of 2.
+  A review asked for by the owner (a fresh pass by Claude Code, not the
+  cross-agent review) found five things, all fixed here. A mistyped port in
+  the host setting raised `ValueError` and stopped the boot, against this
+  entry's own claim; it now leaves analytics off (three values added to the
+  test). The line a player just sent to a place stayed on screen unblocked
+  while the draft notice said typed text is left out; it is now blocked and
+  the browser test asserts it. Recording kept running while a revised notice
+  was in front of the player; the notice dialog now announces itself
+  (`static/participation.js`), recording and events stop, and they resume
+  only when the server again answers that analytics is on.
+  `THIRD_PARTY_NOTICES.txt` lacked the eleven packages `posthog-js` brings
+  into the bundle (2,409 lines added, none lost). And a 200 from PostHog was
+  taken as delivery although its body can mark events `drop` or `retry`;
+  drops are now logged and retries resent. After these: Ruff clean, 39
+  tests in the server suite, 447 Vitest, bundle rebuilt, and the suites
+  named in the pull request's verification record.
+  **Irreversibility check:** none — no migration, no golden re-pin, no
+  generator or era-bank change, no world-meta pin, and no new
+  `world_mutations` write path: the three existing writers in
+  `persistence/__init__.py` gain a notification after their insert, and
+  `record_substance_transition`'s plain insert moved into an `else` with the
+  same statement and values. Not a one-way door but for the owner's read:
+  the diff changes a security header (the app page's `connect-src` and
+  `worker-src`, only while analytics is on) and, once the owner sets the
+  secrets, sends player activity and screen recordings to a third party,
+  which the participation notice must state first (draft line in the
+  runbook).
+
+- **Mute, volume and a player account menu sit in the page corner on the living scene and the world map, and the right panel keeps only what drives play** (`frontend/src/components/AccountBar.jsx`, `frontend/src/account.js`, `frontend/src/App.jsx`, `frontend/src/components/TextPanel.jsx`, `frontend/src/components/scene.css`, `server/participant_api.py`, `persistence/participants.py`, `static/journal.html`, `static/journal.js`, `static/guide.html`, `static/app/`). Owner direction after the round 5 playtest (19 Dec): sound read as off by default and was hidden in the folded "Sound & help" section. The score was already coded to start at the first gesture; what made it seem off is that one press of "Pause score" was saved in the browser for good (`nw_sound_preference`) with nothing on screen to show it. The corner now holds a mute button, an always-visible volume slider and the avatar button, top right at wide widths and in a row of their own above the picture at 900 px and under. A first version laid the corner over the picture on a phone and covered the world map's "Find me", "−" and "+" buttons at 390 px, so it was moved to its own row. The avatar button shows the profile's preset avatar (the first letter of the name until the profile is read) and opens a menu with the avatar choice, Identity (the public profile on the Journal page), Journal, Player's Guide and Ideas. Choosing an avatar saves the avatar alone through a new `POST /profile/avatar` (`server/participant_api.py`, `persistence/participants.py` `set_avatar`), which leaves bio, goals, visibility and home as stored and so runs no moderation screen. The first version re-read the profile and saved it whole through `/profile/save`; Codex's review of e5d9dd6 reproduced four faults in it (1 high, 2 medium, 1 low): a browser that had switched invitation in another tab wrote the avatar, and in one timing the first account's bio, to the second account; a Journal save landing between the read and the write was undone; disabling the focused avatar button during a save dropped keyboard focus, so Escape no longer closed the menu; and a failed profile read was never asked again. The first fix bound the save to the invitation the profile was read with; Codex's re-review of a017c78 showed that was still too late (1 high, 1 medium): when the invitation changed before the world welcomed the tab, or between a failed read and its retry, the read itself went out under the new invitation and the save followed it, and the retry item leaving the menu dropped keyboard focus. Now the profile is read and saved only under the invitation the page started with, and only while the browser still holds it; otherwise the menu shows a reload prompt and no avatar choice. The buttons stay focusable while busy; a failed read is asked again when the menu opens, with a retry item while it stays down, and the keyboard moves to the avatar shown once the read succeeds. "Sound & help" and the Journal link are removed from the right panel, so each has one home, and "History & journal" is now "History". Three changes to sound: an old saved pause is dropped once (a mute made with the new button is kept under `nw_sound_muted`); the start no longer stops listening after the first press, because a press on a touch screen does not unlock audio and the old code then showed the score as on while the audio clock stayed suspended; and the mute state is always visible. Not changed: the avatar set (four), the traveler name (still not editable), avatars shown to other travelers, and the Journal, Guide and Ideas pages.
+  **Verified:** `./scripts/check.sh` with `ENFOLDED_E2E=1`: see the counts in the pull request's verification record. New tests: 8 Vitest (`account.test.js`), 2 Python (`test_participant_contracts.py`: the avatar change touches no other profile field, and the route saves for the asking key with no moderation call) and 12 Playwright (`account-menu.spec.js`: both views, keyboard use, avatar save and refusal with focus kept, profile read retry by keyboard, five invitation-switch timings with two invites and two tabs, the Identity link, phone width with a tap starting the score); the smoke sound test now starts from a saved old pause and checks the audio clock is running after the first click. Not verified: sound by ear, and a real phone (the tap test runs in desktop Chromium with touch emulation, which may not enforce the same unlock rule).
+  **Irreversibility check:** none — no migration, no golden re-pin, no new `world_mutations` write path, no world-meta pin and no era bank edit; the diff is client code, one new profile route that updates the existing `participant_profiles.avatar` column, two static pages' wording and one anchor, tests and the rebuilt bundle. The route writes no world history and is rate-limited and participation-gated like `/profile/save`.
+
+- **The World map zooms out to the whole world, and the original explorer is retired** (`frontend/src/components/MapView.jsx`, `MapView.css`, `TextPanel.jsx`, `SceneView.jsx`, `Interact.jsx`, `server/handlers.py`, `scripts/verify_wheel.py`, `static/guide.html`, `static/journal.html`, `static/ideas.html`, `frontend/e2e/`, `static/app/`; removed `static/explorer.js`, `static/index.html`, `static/map.css`, `static/nodeart-global.js`). Owner direction from the 15 December staging notes and the owner's "Build all three" choice the same day: the journal still led to the "Original explorer", a second client that differed from the world map, and its curved links and zoom-out to the whole world were the parts worth keeping. The React map gains a toolbar (Whole world, Find me, zoom out, zoom in). Zooming out replaces the cards near the player with every place as a dot joined by curved links, with the way back to the player's place drawn heavier. Whole world reads the full tree (the browser otherwise holds only the six scales a new player starts with: 279 of 4,208 places in a locally born world) and fits all of it in the map's frame, at 1024 and 1440 px without the page scrolling sideways (round 3 playtest item 16). A tree of 4,208 places is about sixty times taller than wide at one row per leaf, so the view has two scales: the zoom, and a squeeze of the rows that is strongest when fitted and released as the zoom closes in, with the row under the pointer held still; by the standard zoom every leaf has a full row. Names keep one size on screen and appear as a place gains room; a click means the nearest dot in reach (14 px for a place with room), so small dots can be chosen. Dots travel on click, Enter or Space and browse by arrow keys; zooming in past the closest dots returns to the cards. `/map` now serves the React client on its map, so old links and bookmarks open; the explorer's four files (2,239 lines) are no longer shipped, and every "Original explorer" link is gone or reads "World map". Block and Report in each traveler row sit behind a "More" disclosure, which leaves the row with the traveler and Speak. Escape now folds the Speak picker from the Change button too (a nit left open in the previous batch's review). Dropped with the explorer: its "Watch a traveler" ambient view; the `/observe` endpoint stays and no browser client calls it. Browser tests: 23 spec files ran against both clients; the explorer's 33 own tests are removed, the shared ones run against the one client, and `world-map.spec.js` adds twelve. Surprise, found by the Codex and Claude reviews of the first head: "Whole world" drew only the loaded six scales, the first zoom or drag after fitting rebuilt the view and jumped to the player, and Find me left the keyboard on a far dot. The view was rewritten around one zoom behaviour that lives as long as the view, the squeeze above, and positions written straight to the drawing (React draws the 4,208 dots once; a zoom step moves them without a render). Measured locally: the full tree arrives and draws about 1.1 s after the press, and six wheel steps take about 1 s. Also from the reviews: `/map/` with a trailing slash opens the map, the delivery test's immediate-maturation case runs again on the one client, and `scripts/capture_pitch_assets.mjs` with its `capture:pitch` entry is removed because it drove the explorer (the pitch images stay, dated). The first draft of the ported offline-score test loaded `score.js` on a page without `clientlogic.js` and failed; it now imports both. `README.md`, `docs/infrastructure/stack.md`, `docs/architecture/overview.md` and a dated note in ADR-005 section 3 say what is now true; the roadmap record is left to the status pull request.
+  **Verified:** `./scripts/check.sh` with `ENFOLDED_E2E=1` on the final tree, after main with #214 was merged in and the review findings fixed: Ruff clean, 4,732 Python tests passed and 4 skipped, 365 Vitest tests passed, bundle fresh, installed-wheel smoke passed, Playwright 175 passed and 1 failed. The one failure, `core-loop-keyboard.spec.js:148`, fails the same way on unchanged main in this container and passes in CI. The ten world-map browser tests cover a first arrival loading all places, a failed read of the full tree and its retry, zoom out never zooming in, a drag staying put, Find me and the keyboard, the fit at 1024 and 1440 px, travel by pointer and keyboard, and `/map` with and without a trailing slash. Looked at in a browser at 1280 px with 4,208 places: fitted, mid zoom and closest zoom. A second Codex review found that growing the window after Find me put every dot outside the frame, because the squeeze changed and the vertical position did not; the place at the centre of the old frame now stays at the centre of the new one, with a browser test over four window sizes that fails on the earlier code. A second Claude review found that zooming out from the cards opened the dot view on the loaded scales only, with no loading line; opening the dot view by any route now reads the full tree, and the line's height is reserved so its words do not resize the map (that resize moved the player's dot 18 px in the new test's first run). After both fixes: 365 Vitest tests, the 148 Python tests that read the client files and fragments, and the full Playwright suite (177 passed, the same 1 failed); the full Python suite was not rerun for it. Not verified: touch gestures on a real phone, and a screen reader over 4,208 dot buttons.
+  **Irreversibility check:** none — no migration, no golden re-pin, no new `world_mutations` write path, no world-meta pin and no era bank edit; the diff is client code, static pages, one route in `server/handlers.py` (an existing branch now also answers `/map`; three asset routes removed), tests, docs and the rebuilt bundle. Not a data door, but a product one the owner chose: a second client is removed, which reverses the recorded decision to keep `/map` through the cohort read-out; restoring it is a revert of this batch. One player purpose keeps one surface: the whole-world view extends the existing map and replaces the explorer.
 
 - **A model policy can now permit generated scene images, priced in the same USD ledger as text and stored on the server's own disk** (`consciousness/model_policy.py`, `consciousness/model_dispatch.py`, `consciousness/openai_images.py`, `consciousness/openai_compat_provider.py`, `server/scene_image_api.py`, `server/guard.py`, `server/handlers.py`, `tests/test_image_route_policy.py`, `docs/development/model-policy.md`, `docs/development/agent-runtime.md`, `docs/infrastructure/fly-deployment.md`, `docs/decisions/ADR-039-controlled-model-spend.md`, `docs/infrastructure/incident-response.md`). Owner direction, 2026-12-13: "I also want to turn generated art on for testing" on the staging twin, and later that day the choice of the provider the twin already uses over a new one ("OpenAI, rework 209"). Configuration alone could not do it: under a required policy `/image` refused before anything else, and the parser rejected any enabled `images` route. The route is its own shape: adapter `openai_images`, the image generation endpoint of the configured OpenAI-compatible base (startup refuses a mismatch), a model with the names it may report, a fixed size and quality, token bounds, two per-million-token prices, two daily call ceilings, and the owner's data-use note and approval reference. It needs no second provider account or key. Each picture reserves the route's worst case before it is sent and settles at the usage the reply reports, under the same global and per-participant limits as text. A reply without usage keeps the whole reservation. A failed or unreadable reply keeps it too, recorded as uncertain, so a provider error does not leave a pending row for the next start to read as a crash. Usage past a bound, image input tokens, or a model outside the route is a billing anomaly and stops controlled dispatch, text included. The call ceilings are a second bound that only lower the existing image caps. Under a policy the call needs a live participant, resolved before the cache is read; the per-participant ceiling is counted against the stable participant, so a replaced key opens no fresh allowance; a stop on dispatch, a full picture store, or a missing key answers the quiet line before a call is counted; and the call is one POST with no retry, redirect or environment proxy. The provider returns the picture itself, so it is written as a JPEG beside the world database (`scene-images/`) and served from `/media/generated/<digest>.jpg` by a new `server/scene_image_api.py`; the page's image allow-list needs no change. That address is public like the rest of `/media/`, and its name carries no player data. The store refuses new pictures past 256 MiB. The text adapter's transport takes an optional reply bound so a picture reply may exceed the 1 MiB text bound (6 MiB); text calls are unchanged. The kill switch still closes the route at any time, a policy without the route behaves as before, and legacy local behaviour (the hosted-address transport with `FAL_KEY`) is unchanged. Not changed: the image prompt, or any client file.
   **Verified:** Ruff clean; 98 behaviour tests in `tests/test_image_route_policy.py` (the route parses with its bounds and is reported with its reservation and without its endpoint; 29 malformed shapes, each missing field, a route without limits and an endpoint off the configured base are refused; a permitted image is one POST with the fixed body and the base's key, is stored, settled at its priced usage and then served from the cache; a stored picture is served with immutable caching and six other names under the prefix are absent; a picture whose file is gone is made again and an address from another transport is never served; the call ceilings, an environment cap, the spend limit, a full store and an over-long prompt each refuse before anything is sent; the kill switch closes the route before the cache; an unenrolled or absent credential reaches neither cache nor provider; a replaced key gets no second call; a dispatch stop holds the call and charges nothing; eight unusable replies answer the quiet line, store nothing and leave one uncertain reservation at the full amount; and seven replies whose usage or model falls outside the route latch the stop durably). `./scripts/check.sh` result is recorded in the pull request. This batch changes no client file, so Playwright was not run for it. Not verified: any call to the real provider, the tokens it counts per picture (it publishes prices per token only), the size of a real reply, and the quality of its pictures.
@@ -361,6 +772,361 @@ A refused address is tried, then the next. A refusal that uses 60% of the budget
   **Irreversibility check:** none — no migration, no golden re-pin, no new `world_mutations` write path, no world-meta pin, no era-bank edit. The diff is per-task model-id resolution, its tests, and operator docs.
 
 ### Fixed
+
+- **Keep names, portraits and place descriptions current in the browser**
+  (`frontend/src/App.jsx`, `frontend/src/components/AccountBar.jsx`,
+  `frontend/public/`, rebuilt `static/app/`, `static/identity.html`,
+  `static/identity.js`, `static/guide.html`,
+  `server/handlers.py`, `persistence/participants.py`). The owner’s Round 6
+  follow-up expands four emoji to 16 illustrated choices while retaining
+  saved IDs. The account menu saves immediately. Identity previews before
+  saving and offers a separate name edit on servers that support it. A
+  taken name stays editable without publishing a draft. The editor
+  shows the server’s name limit and explains that players can reuse
+  earlier names. Empty, whitespace-only and overlong names now get
+  the same accessible feedback. The decorative avatar checkmark has
+  empty alternate text. The world follows live name changes and an
+  old invitation cannot replace the current name on return. Tabs use
+  Enfolded’s icon in SVG or ICO format.
+  Returning to Elder River Instrument once showed a polished surface
+  after someone engraved it. Cached visits now refresh the destination.
+  A nearby puzzle solve can change the visible region’s description
+  without travel. Material arrivals share a read within a 250 ms window.
+  **Verified:** 51 focused server tests and wheel checks passed. Chromium
+  loaded all 16 choices at 320 pixels, decoded both icon formats and
+  preserved a saved choice on reload. A combined two-tab check updated
+  the live account name and retained the avatar and position on return.
+  On review, 9 account unit tests and 5 guide tests passed. The Node 20
+  bundle rebuilt identically. Of 19 focused Chromium tests, 18 passed
+  on the first run and one scene load passed on retry after a 5 s timeout.
+  Three invalid names sent no requests. Correcting the entry to a
+  32-character name sent one save.
+  See the PR for the full test record and companion server changes.
+  **Irreversibility check:** none — public artwork, an expanded avatar
+  allowlist, name display and existing place reads. No migration, new
+  chronicle write path, birth or golden change, world metadata pin or
+  era bank change. The companion name service owns migration 0036.
+
+- **Places remember a turn once and travelers know who answered** (`consciousness/__init__.py`,
+  `persistence/__init__.py`, `tests/test_consciousness.py`,
+  `docs/evaluation/2026-12-21-voice-inputs.md`). The owner’s Round 6 voice
+  follow-up started with a practical question that got an image before an
+  answer. In a local capture one room reply appeared twice for the room
+  and as “you answered” for Sela. The place now matches its own transcript
+  against shared history by local event ID. Each request carries that event
+  once, with the place as speaker. Redacted rows contribute neither speech
+  nor counts. Travelers get separate field notes and examples. Shared
+  authored blocks fell from 13,702 to 3,507 characters. Both prompts ask
+  for a plain answer first on practical questions. The Universe prompt
+  now draws its laws from the local reading. Its example describes galaxies.
+  **Verified:** 154 tests passed across voice, resolution, Round 5 and
+  model runtime. Offline captures cover all 12 cast members, all 12
+  physics readings and a missing reading. Ruff and whitespace checks
+  passed. The cache advisory estimates 4,153 and 2,118 tokens, both
+  above the default 1,024 reference. No live calls,
+  cache hits or output quality measured.
+  **Irreversibility check:** none — prompt text and transcript reads only
+  in production. Writes in the new tests target temporary databases. No
+  migration, new chronicle write path, birth or golden change, world-meta
+  pin or era bank change.
+
+- **Keep conversation, action and puzzle feedback beside the choice that caused it**
+  (`frontend/src/components/`, `static/interventions.js`, `static/journal.js`,
+  `static/identity.html`, `static/privacy.html`, rebuilt `static/app/`).
+  Both Round 6 testers lost the previous reply. Choosing an inhabitant once
+  moved the page 631 pixels. One panel now switches between recorded exchanges
+  and group chat, with distinct drafts, audiences and a recording notice.
+  Full terms and Identity have separate account pages. Four of seven freeform
+  attempts matched in one session. The composer explains the local options,
+  names exact actions and keeps declined text editable. Constellations show
+  current credit, first lighting and a link to private Journal contributions.
+  The owner-requested fixes also preserve a word puzzle's echoes on reload,
+  fold sourced arrivals without losing their evidence, omit seal questions
+  from the feed, show the pressure scale and redraw changed subjects locally.
+  Grok Bot's clipped map card now fits at 1280 pixels.
+  Review follow-up keeps an in-flight conversation busy across switches,
+  hides the entire disclosure when no notice applies and supports keyboard
+  or programmatic saves on both account forms. Event summaries and details
+  use local time with the original UTC timestamp retained. The glossary now
+  matches Conditions, and fully solved sets missing a first lighting explain
+  how renewal can light them. A second review found that opening Puzzle
+  erased an unrecorded identity answer. After a successful history check,
+  Speak now keeps recent authored replies without a receipt in page memory
+  across switches. Recorded text still comes from the new read. Reloading
+  or changing invitations clears temporary replies. Holds and declines
+  stay out of the restored conversation.
+  **Verified:** 49 focused Chromium cases passed after review. The three
+  account-form and notice cases also passed on the final code.
+  The new browser case failed before the fix and passed with the real
+  history service in the combined build. The follow-up passed 14 targeted
+  Chromium cases, 88 Python tests and 460 Vitest tests. See the PR for CI.
+  Earlier checks passed 122 focused action tests in
+  Python. Chromium at 390 pixels against the companion credit changes showed
+  two solves, one finish and three dated Journal links. A delayed image after
+  a repair triggered no extra generation request. Initial CI revealed early
+  transcript requests for a position-only guest and an account focus race.
+  Seven focused Chromium cases passed after waiting for the participant and
+  preserving the keyboard selection during profile load. Real model quality untested.
+  **Irreversibility check:** none — no migration, new history write path,
+  birth or golden change, world-meta pin or era bank. The chat link points
+  to the existing server policy. Participation and moderation remain in force.
+
+- **A puzzle now shows its shared constellation and the Journal keeps personal credit**
+  (`server/world_mechanics.py`, `server/handlers.py`, `persistence/participants.py`,
+  `server/participant_api.py`). For the owner's Round 6 request, each room and
+  planetary system reports the same current member solves as its region or galaxy.
+  One incoming echo could previously masquerade as a lighting and suppress the
+  local one. Only the local completion now counts. Renewal lowers current progress
+  while preserving the first lighting. The private Journal counts direct answers
+  and first lightings finished by the participant across linked invites in this
+  world, with eight recent receipts. No credit comes from names, ambient solves,
+  incoming ripples or a mirrored twin. An older set whose every child was solved
+  but whose first lighting was blocked by an echo stays unlit. Reads and repeat
+  answers never backfill history or confer credit. After renewal the solver who
+  completes the set earns its first recorded lighting. Each set reads renewal
+  counts for just its members in one query. A display name matching the actor
+  key or a scrubbed name makes personal credit unverifiable, so the Journal
+  omits that receipt and preserves the shared result.
+  Land after #229 for the participant credit index. Without it a 250,000-event
+  fixture hit the read limit. With it the Journal counted 2,500 answers and
+  returned the latest eight receipts.
+  **Verified:** Ruff, 57 focused Python tests and 17 fragment checks passed.
+  The initial local full run had 4,881 passes, one skip and one moderation
+  WebSocket timeout. That case passed in the focused rerun. The revised branch
+  has no local full-suite, Vitest, bundle, installed-wheel or browser result.
+  **Irreversibility check:** none — existing atomic completion writes and history
+  remain in place. No migration, new write path, generator pin or born-world change.
+
+- **Returning to Speak can recover the last 20 recorded exchanges with a place or traveler**
+  (`server/speech_api.py`, `persistence/speech.py`, `server/handlers.py`,
+  `persistence/migrations/0035_participant_history.sql`). Codex and Grok Bot
+  each saw only the newest reply in Round 6. This owner-requested read follows
+  linked credentials across rotation and excludes ambiguous owners, redacted
+  turns and live chat. Opt-in turn IDs let the client reconcile a reply arriving
+  during a read. The Journal and conversation reads use partial owner indexes.
+  On review, traveler lookups now use the same canonical spelling as voice.
+  Both reads reject a keyless display name identical to a credential prefix.
+  **Verified:** three regression cases failed before the fix. All 66 focused
+  tests passed after it, including both history reads within a shared
+  5,000-step SQL budget among 100,000 unrelated events. Ruff passed.
+  **Irreversibility check:** migration 0035 adds three partial indexes to existing
+  history. Allow disk space and build time on upgrade. No data rewrite, new
+  chronicle write path, birth or golden change, world-meta pin or era bank.
+  Owner read required before merge.
+
+- **A sealed room's label, its gate and its renewal now count only solves made at
+  the room, a threshold no longer shows what is inside, and the round 5
+  playtest's other findings are fixed**
+  (`persistence/__init__.py`, `causality/wiring.py`, `server/imageprompt.py`,
+  `consciousness/__init__.py`, `multiverse/effects.py`, `multiverse/description.py`,
+  `persistence/interventions.py`, `frontend/src/App.jsx`,
+  `frontend/src/components/{SceneView,TextPanel,Interact,Wayback,Chronicle}.jsx`,
+  `frontend/src/{drafts,feed,panelRows,mutations,auth}.js`,
+  `static/{navigation,interface,nodeart,clientlogic}.js`, `static/guide.html`,
+  `static/app/`, `tests/test_round5_playtest.py`,
+  `frontend/e2e/round5-playtest.spec.js`). Owner direction, 19 Dec: fix all 18
+  findings of the round 5 playtest (Claude-test, Codex and Grok Bot on the
+  staging twin). Codex and Grok Bot both met a room whose passage read
+  "Seal open" and whose Conditions read "seal: open" while entry was refused. The
+  cause: every hop of a solve's ripple is chronicled at the node it reaches as a
+  `PUZZLE_SOLVED` row carrying the origin's payload, and three readers took such
+  a row for a solve of that node. The label (`nodes_solved_since_rearm`) opened
+  when a region's solve rippled into its rooms. The renewal count
+  (`_maybe_rearm`) re-armed rooms nobody had solved, which is how a tester met
+  "Renewal 2". The gate's own read (`get_puzzle_solve`) keeps a 20-row window
+  that ripples could fill, and every sealed room's puzzle has the same name, so
+  a ripple that named it would have opened the door. One rule,
+  `persistence._SOLVED_HERE`, now serves all three and the agents' seal signal:
+  a solve made here has no queue delivery, no hop number, and a strength of 1.0
+  or none. The new tests fail on main at the label (served `sealed` False
+  against a closed gate) and pass here; 25 later ripples no longer close a room
+  that was solved. Rows already on a world are untouched: a room re-armed by a
+  ripple keeps its renewal number.
+  The picture prompt for a galaxy now opens with the shape ("A picture of a
+  shell galaxy"), eight non-armed shapes have more literal descriptions, and
+  those eight list spiral arms under "Never show". All three testers saw arms on
+  an elliptical or shell galaxy whose prompt only described its own form.
+  `PROMPT_REVISION` moves to `sensory-v3`, so each place's picture is made once
+  more on its next view, within the existing daily caps. Whether the image
+  model now draws the shape is not verified here: no image route is reachable
+  from this environment.
+  A place carries six earlier exchanges with a visitor (was three) and is told
+  how many older ones there were, and that these turns are its memory of the
+  visitor even where the recorded-history window no longer lists them. Codex
+  was told "no earlier question is recorded here" sixteen minutes after an
+  answer; the cause is inferred from the code (a 50-row history window on a
+  busy region, a three-exchange transcript), not reproduced against the model.
+  A voice is no longer told it appears as "mineral" "in still air" when the
+  place has no material or air (a galaxy repeated both). A planetary system's
+  `planet_count` reaches its voice as worlds in orbit, not as enterable places.
+  A solve now clears `disturbed` as an alert already cleared `stabilized`, so a
+  place does not read as both. A planet's sentence counts "people" and says
+  "no one lives here" at zero.
+  In the client, all three testers saw a sealed room's generated interior and
+  the list of what it holds while the text said it was out of reach. Standing
+  at a threshold now draws the place the player is actually in, hides "Within
+  this place" and the room's readings, and says once that what is within stays
+  out of reach. The seal notice names the tab that takes the key (on Speak it
+  said "answer box below"), and a room that refuses entry is read again so its
+  label follows the refusal. Unsent Speak and chat text returns after a reload
+  of the tab (`drafts.js`, session storage, dropped under another
+  invitation); an earlier browser test asserted the opposite and now asserts
+  this. Recent events show one line per source action with a count of the
+  other places it reached, preferring the arrival at the reader's own place:
+  one action had filled the feed with twenty near-identical lines. "×1.00" is
+  gone and weaker events read "felt at N% strength". Replay History's readings
+  are no longer cut to a 21 px strip, and nested values read as words, not
+  JSON. Readings carry units and grouped digits (gravity in g, stellar density
+  with the range galaxies begin in, "worlds in orbit"), the "Reward:" line reads as a
+  sentence, the cosmic-scale cue line drops "mineral" and "still atmosphere"
+  where a place has neither, the drawn galaxy follows eight non-spiral shapes
+  (the spiral path and its pinned digest are unchanged), a finished action
+  "takes hold" where "settles" had meant both its first effect and its end,
+  Chronicle times are local, a new arrival gets one optional first step it can
+  hide, and a player's own row leaves Travelers. Three reports did not
+  reproduce locally and are unchanged: the root label clipped at 1,920 px, an
+  unclickable map dot, and a blank scene after leaving the map. Not changed:
+  "inhabitant" in the participation notice (policy text) and regions that
+  share a condition phrase (born content).
+  Codex's executing review of the first ready head found five things, all
+  reproduced and fixed here. Renewal compared lifetime counts of solves and
+  renewals, so on a world that already holds a renewal written for a ripple, a
+  really solved room stayed open through the next material disturbance, and
+  two solves in one epoch renewed an unsolved one; it now asks whether a solve
+  made here is later than the last renewal (`solved_here_since_rearm`), and
+  two new tests fail on the earlier head. This batch's own first renewal test
+  sent its alert down a path that never renews and so proved nothing; it now
+  uses the recording handler. A feed folded at backfill kept only the newest
+  arrival's words, so after a reload the arrival at the reader's place could
+  read as "1 other place"; each counted place keeps its line. The sealed
+  room's row is left out of "Conditions when this question opened" and Replay
+  History waits for entry. A recipient chosen by hand after a traveler's Speak
+  shortcut is kept across tabs. Stellar density had read "on a scale of 50 to
+  500" for 525.
+  A second review (Claude) added two: the cue line had gone empty on every
+  planet, whose air is its `sky` (74 planets on seed 382, by the reviewer's
+  count), so the line now also shows `sky` and whatever the senses read out of
+  geometry, biome or aspect; and a hop row from 4 to 7 July 2026 that carries
+  only `_origin` still read as a solve made here, so `_SOLVED_HERE` excludes
+  it. Ripple rows from before 4 July carry no mark and cannot be told apart;
+  the staging twin was first deployed on 13 December 2026, so it holds none.
+  **Verified:** `./scripts/check.sh` with `ENFOLDED_E2E=1` on the merge of main
+  at `b1bfba0`: Ruff clean, 4,796 Python passed and 4 skipped, 428 Vitest,
+  bundle fresh, installed-wheel smoke passed, Playwright 198 passed and 9
+  failed. One of the nine is `core-loop-keyboard.spec.js:148`, which also
+  fails on main. The other eight asserted displays this batch changes (a bare
+  density figure, an unfolded arrival line, an empty Speak box after reload);
+  after the tests and the fold preference were corrected, those eight and the
+  four new round 5 tests passed (17 of 17 in `delivery`, `history`,
+  `reporting:570` and `round5-playtest`), with 429 Vitest. After the review
+  fixes: Ruff clean, 308 Python in the eleven affected suites, 431 Vitest,
+  bundle rebuilt, and 48 of 48 Playwright in `delivery`, `history`,
+  `reporting`, `round4-playtest`, `round5-playtest`, `map-seal` and `wayback`.
+  After the second review's fixes: Ruff clean, 16 round 5 tests and 179
+  Python in five neighbouring suites, 431 Vitest, bundle rebuilt, Playwright
+  24 of 24 in `round5-playtest`, `ux`, `map-seal` and `smoke`, 8 of 8 in
+  `expressive`. Codex's re-review then found that the recipient fix reused a
+  shortcut number after travel, so a second shortcut addressed the first
+  traveler; shortcuts are now numbered for the life of the page, and a browser
+  test that fails without the change asserts the recipient in the request
+  sent (431 Vitest, 25 of 25 Playwright in `reporting`, `round4-playtest` and
+  `ai-speech-disclosure`). The full suite was not repeated after these
+  corrections.
+  **Irreversibility check:** none — no migration, no golden re-pin, no generator
+  or era-bank change, no new `world_mutations` write path (three reads narrowed,
+  one read added). `compute_event_effects` adds `disturbed: False` to the delta
+  an existing solve row already carries; history is reconstructed from stored
+  deltas, so earlier rows read as before.
+
+- **Keep drafts through travel and make the world map and action receipts readable**
+  (`frontend/src/App.jsx`, `frontend/src/components/`, `frontend/src/panelRows.js`,
+  `static/navigation.js`, `static/interventions.js`, `static/clientlogic.js`).
+  In round 4 Grok Bot lost unsent text at a seal. Both testers saw an action
+  appear to arrive and then start another wait. A draft now stays in Speak
+  while moving or opening a puzzle, in memory for the current viewer. Speak
+  and traveler chat keep their drafts when that viewer reconnects. A change
+  of viewer clears unsent text, held lines and private replies. Receipts
+  distinguish a due effect from an observed arrival and name the origin even
+  when folded. The world map marks a sealed threshold as outside. Nearby cards
+  keep the curved tree and highlight the path in panels at least 40rem wide.
+  Arrow keys reveal levels that do not fit. Whole-world labels use the zoom
+  bounds and shortlist from #223, then fit measured names inside the map frame.
+  Passages draw the arrow even when the font lacks it. Readings include units,
+  history names travelers, and the roster and event feed share a More disclosure
+  for eligible Block and Report actions. The Ideas board waits for a refusal
+  before showing invite instructions (Grok C33, `static/ideas.html`).
+  Review caught three regressions. At 1920 px an Atom had lost its links.
+  Fitting all eleven levels then split “SubatomicParticle” across lines.
+  With 10rem columns, the same view shows levels 3–11, the label fits on
+  one line and the gaps between cards grew from 14 to 20 px. At 2304 px
+  all eleven levels fit. Replay History keeps every saved property,
+  including the aspect and puzzle flag. If Speak
+  fails after travel, the line returns to the same viewer's empty draft unless
+  they edited it, sent again or explicitly switched recipients.
+  **Verified:** Before the fix, Chromium showed a 38 px cut at 1180 px and
+  47 px at 1097 px. Selected labels and nearby cards now fit at 390, 1097,
+  1180 and 1920 px. The original #223 resize test passed unchanged. A new
+  viewer-switch check failed on the retained chat draft before the fix and
+  passed afterward. Ten focused browser journeys passed, one on isolated
+  rerun after a timeout. The large-map unit test timed out under load, so
+  it now checks all four boundaries using the extrema of all points. All
+  401 Vitest tests passed. After review, 54 Python tests, Ruff, the bundle
+  comparison and installed-wheel smoke passed. The deep map had no horizontal
+  cuts or overlapping cards at 390, 1097, 1180, 1440 or 1920 px. Browser tests
+  also covered failed sends and the aspect at birth. See the PR for full results.
+  **Irreversibility check:** none — presentation, local interaction, tests,
+  design notes and rebuilt assets only. No birth or golden changes, migrations,
+  new `world_mutations` writes, world-meta pins or era bank edits.
+
+- **Give place and traveler voices the meaning of stellar density and keep ambient observations in complete sentences** (`consciousness/__init__.py`, `agents/banter.py`, `multiverse/description.py`, `multiverse/verbs.py`, `tests/test_verbs.py`, `tests/test_resolution_and_voice.py`, `tests/test_consciousness.py`, `tests/test_banter.py`, `tests/test_node_description.py`). In the fourth staging playtest, Codex saw a traveler give a galaxy's density as its star count and read the same footstep imagery in two rooms. Both voices now receive the value as a density measurement with the total star count explicitly unknown. Galaxy prose allows for shapes without spiral arms and uses “an elliptical” and “an irregular”. The immediate Kindle receipt and version 2 preview name the density only when it changes. Rooms draw on their own air, light, ceiling height and visitor history. Even with the model unavailable, a room no longer claims to remember footsteps. Grok Bot observed repeated flute references and malformed traveler chat. Both prompts reserve instrument names for questions about sound, and the two tenders have separate interests to draw on. Ambient chat now lets a place detail stand as its own sentence, handles a single inscription, and uses “place” in both responses that said “node”.
+  **Verified:** 734 initial focused tests passed, including checks of both speaker contexts, all 48 authored openers and three galaxy shapes. After review, 282 tests across ten affected suites passed, including 14 ambient cases without an aspect and four regressions for the quiet room, instant Kindle, and kindling when the density is missing or already 999. A local HTTP action raised density from 155 to 162 and the voice history kept the action summary without the receipt text. In two synthetic exchanges at each of 4,921 places (seed 42, depth 11), lower-case sentence joins fell from 8,142 lines to zero, double periods from 2,814 to zero, and “node” from 460 to zero. The cached prompts grow by 167 characters for places and 159 for travelers, with no extra call. Live model phrasing needs a staging check after deployment.
+  **Irreversibility check:** none — these edits change prompts, rendered prose, Kindle wording and newly composed ambient lines. The Kindle increment, cap and delayed behavior are unchanged. They leave existing records and player messages unchanged, with no migration, birth, world-meta, era bank or mutation changes.
+
+- **Follow the controls from the Player's Guide** (`static/guide.html`, `tests/test_polish.py`). Grok Bot's fourth playtest found that the guide skipped the Speak picker and used the feedback form's heading for its link. Codex reached a ninth traveler by filtering. The guide now suggests another passage when the first place has no puzzle, explains position digits and recent place memory, and covers switching recipients, the filter above eight travelers and keyboard choices. It explains the roster's More menu separately from reporting a message in History & journal. For messages it points to Report beside the line, or inside More when that menu appears. It also explains event numbers and shows the path from Ideas to Share an idea. Participation notices and contact details stay as configured.
+  **Verified:** After the reporting clarification, Ruff and all 37 served guide and changelog tests passed. The new assertion failed on the previous instructions and passed with both reporting paths described. All four participation paragraphs and the history heading match the main branch. Before review, 12 targeted Playwright journeys passed. Chromium opened the Ideas form from the guide at 390 and 1180 px in both temporary and permanent worlds, with no horizontal overflow. See the pull request for the full gate results.
+  **Irreversibility check:** none — public guide copy and HTTP tests only. No birth or golden change, migration, chronicle write, world-meta pin or era bank edit.
+
+- **Scene prompts now describe the galaxy shape, sky and settlement state shown in
+  Conditions** (`server/imageprompt.py`, `tests/test_imageprompt.py`,
+  `tests/test_image_route_policy.py`). In the fourth playtest Codex saw spiral arms
+  on an elliptical galaxy. Grok Bot saw a dark milk white sky and buildings in a
+  region without a settlement. The old prompt requested spiral arms at every
+  galaxy, told the artist to omit all lights on an uninhabited planet and asked for
+  distant structures even without a settlement. Each of ten galaxy shapes now has a
+  visual description. A milk white atmosphere stays luminous without assuming a
+  time of day. In regions without settlements each room appears as an opening
+  with its own lighting. A wide view allows for underground and drowned terrain.
+  In a fresh world 382, ten unsettled regions with ruins or abandoned streets
+  allow remnants. All 58 other unsettled regions explicitly exclude buildings
+  and towns. The prompt and its cache signature changed together for 157 of 4,208
+  places (15 galaxies, 74 planets and 68 regions) compared with `f7e49b7`. The
+  other 4,051 keys are unchanged. Average prompt size grew from 716.49 to 717.66
+  bytes and the maximum from 900 to 947 bytes, below the 1,600-byte assembly
+  limit. Changed pictures can regenerate on demand within the existing ceilings.
+  No stored pictures were deleted.
+  **Verified:** 162 prompt and image route tests passed, covering all twelve
+  terrains and three reported scenes with the local provider fixture. Another
+  69 related tests and Ruff passed. See the PR for full-suite results.
+  Real image output awaits staging review.
+  **Irreversibility check:** none — only prompt assembly, tests and this fragment
+  changed. No birth or golden changes, migrations, chronicle writes, world-meta
+  pins, era bank edits or spend limit changes.
+
+- **After a window resize, the whole-world map no longer zooms in on "Zoom out" or draws names over each other** (`frontend/src/components/MapView.jsx`, `frontend/e2e/world-map.spec.js`, `static/app/`). Two low findings from the reviews of #218, both seen only after the window changed size while the map was zoomed in. Widening the window raised the lower zoom bound above the zoom in hand, so the next "Zoom out" snapped inward (root-to-player distance 393 px became 601 px at 1024 to 1920 px wide); the bound now never rises above the zoom in hand, so "Zoom out" stays put there. The list of names was remembered per zoom step only, so a resize that changed the row spacing left names chosen for the old spacing (207 of 286 visible names overlapping after Find me at 1280 px then widening to 1920 px; 0 of 52 now). Review of this change found the same overlap after narrowing with the zoom between two steps (42 names overlapping in the new narrowing case, 0 now): room for a name was judged at the rounded zoom step while the rows are drawn at the actual zoom, so it is now judged at the zoom drawn. A first attempt judged it at the furthest-out zoom that rounds to the step, which a second review showed hid names that fit (0 visible at zoom 0.68 on a 1440 px window where 27 to 29 now show); the browser test now also counts the names between two steps. At the owner's request the last review nit is fixed too: a long name could run sideways into the next column's name around zoom 0.7 (2 to 15 names in a 1440 px window); a name is now left out when it would run into one already drawn (`mapNames`), upper scales first, never the player's or the trail's, and the test finds 0 clashes at 1440, 1280 and 1000 px wide with 15 to 30 names still shown. Serves a problem seen in review of an owner-directed feature.
+  **Verified:** `./scripts/check.sh` with `ENFOLDED_E2E=1`: Ruff clean, 4,732 Python tests passed and 4 skipped, 390 Vitest tests passed, bundle fresh, installed-wheel smoke passed, Playwright 183 passed and 1 failed (`core-loop-keyboard.spec.js:148`, which fails in this container on unchanged main and passes in CI). The new browser test fails on the previous code at the zoom-out assertion, and its narrowing and between-steps cases fail on the two earlier commits of this branch. On the final tree: 391 Vitest and the full Playwright suite again (183 passed, the same 1 failed), plus the bundle-contract and fragment Python tests (54 passed); the full Python suite was not rerun, since no Python changed.
+  **Irreversibility check:** none — no migration, no golden re-pin, no new `world_mutations` write path, no world-meta pin and no era bank edit; the diff is one client component, its browser test and the rebuilt bundle.
+
+- **The client half of the third agent playtest's findings: a seal no longer shows what is behind it, a reload keeps the threshold, an interrupted attempt and the chat lines, and the words on screen are explained** (`frontend/src/seal.js`, `frontend/src/chatLog.js`, `frontend/src/App.jsx`, `frontend/src/components/Interact.jsx`, `frontend/src/components/TextPanel.jsx`, `frontend/src/panelRows.js`, `frontend/src/components/scene.css`, `static/interventions.js`, `static/guide.html`, `static/app/`). Owner direction, 2026-12-15: build the proposed round 3 batch and the items held since round 1; PR #216 carried the server half. Seal arrival: a move is drawn before the server answers it, so travelling into a sealed room painted its interior, and choosing a place beyond a seal painted that place, for the 0.4 s until the refusal arrived (both testers; one typed a Speak line into that window and found it in the Puzzle answer box). The served tree already marks each locked room `sealed`, so a journey now stops at the first sealed room the player is not already inside and draws the threshold at once; the move for that room is still sent and the server's answer stands, and the room is read again in case the seal opened since the tree was served. A traveler already inside a room is not stopped (the seal never imprisons), and one standing at its threshold is. The notice names the room that blocks ("Mossbound Orchard Alcove is sealed.") and keeps the place the player was heading for, also across a reload. A jump that first has to read a deeper tree (a traveler or an Act link to a place below the loaded depth) stops the same way. Reload at a seal: the server saves no position at a seal, so a reload returned the player to the place before it; the tab now remembers the threshold in `sessionStorage` and returns to it, unless the world just served says the room has opened, or the saved position is no longer the place the player stood before the threshold (a duplicated or restored tab can carry an older threshold). Act: a reload during "Setting your attempt in motion…" left the result in history, the room unchanged and Act locked until "Recover earlier attempt" was pressed; a recovery copy written within the last ten minutes is now replayed by itself with the same request id (one attempt in the world, checked in the browser test), and an older or undated copy still waits for the button, as does a copy the open page wrote itself (the player looked away from Act and came back; no reload interrupted it). After a reload the status line said what the viewer was waiting for and then went blank when it landed; it now says the attempt has settled. A read started by another client's notice now refreshes the place when it finds an outcome, as a poll already did (one tester saw a galaxy's value lag its listed result by about five seconds). Chat: the five lines beside the chat box are kept for the tab in `sessionStorage` and restored after a reload, for the same viewer only; nothing is added on the server. Words: the lock shows "Difficulty 2 of 4" beside its stars; "Conditions here" gains a folded "What these words mean" (causal pressure and its 0.3 mark, stabilized, disturbed, condition, danger level, ◈ and ✦), with the same sentences in the guide under "Words on the screen" and a test that keeps the two in step; the introduction offers one first step ("open Puzzle where you arrive") and says nothing has to be done in order. Surprise: two existing browser tests reloaded after a lost reply and then pressed Recover; with the automatic replay the button is gone by then, so both now assert the receipt arrives with no button and that the world holds one attempt. Review (Grok Bot, on `bd3e015`): five findings, all taken: the deeper-tree jump, the destination and the position guard above, the page-written copy, and this entry's file (the branch reuses #216's name, so the first head replaced #216's unfolded fragment; that fragment is restored and this entry has its own file). The deeper-tree jump shares the tested stopping rule but has no browser test of its own. Review (Codex, executing, on `bd3e015`): four findings, all taken. Saved chat lines were in the page before the server said who was looking, so a second invitation opened in the same tab could read the first viewer's lines while its connection stalled; they now stay out of the page until the welcome names the same viewer and that viewer's blocks are applied, and nothing is written over the saved copy before then. Opening another invitation in the tab clears the remembered threshold and the saved lines. A link to a place beyond a seal (`/app?node=`) is a journey from the saved position and stops at the threshold; a player already inside the room is not stopped. A replayed attempt keeps the time it was first made, so a lost reply at minute 9 does not let a load at minute 11 send it again without a press. Its second pass, on `68e066a`, found two more, both taken: every tab shares the stored invitation, so a threshold is now remembered with a short mark of the invitation it was reached under and is ignored under any other; and a threshold reached by link is remembered as reached from the saved position, so a reload returns to it. Its third pass, on `4189839`: a refusal arriving after another tab changed the invitation re-marked the threshold as the other viewer's; the page now writes only under the invitation it started with. From the second Grok Bot pass: a saved position that could not be read no longer discards the threshold. Not addressed here: the map's cut-off edge (fixed in PR #218), and the estimate that moves from "due within a minute" to "arriving now" (both statements are true when shown).
+  **Verified:** Vitest 390 passed (25 files; 25 new: the stopping rule for a sealed path, the remembered threshold, the chat log, the legend against the guide and against the passage mark's threshold, automatic and manual recovery, the settled line, the notice-read refresh); bundle rebuilt; browser: `map-seal` 9 passed (the linked arrival with the refusal held back fails without its fix) (one new test records every heading the scene shows and finds neither the room's interior nor the place beyond, before and after a reload), `round3-playtest` 3 passed, `expressive` and `ux` 11 passed; full gate results are in the PR's verification record. Not verified: the twin.
+  **Irreversibility check:** none — no server code, no migration, no golden re-pin, no `world_mutations` write path, no world-meta pin, no era bank edit. Two new browser-storage keys, both `sessionStorage` and both cleared with the tab: `nw_threshold` (a room name, its keeper, address, the place beyond, the place before and an eight-character hash mark of the invitation, not the invitation itself) and `nw_chat_lines` (up to five chat lines with the viewer handle they were shown to). The recovery copy in `localStorage` gains a timestamp; a copy without one is handled as before.
+
+- **Four things the third agent playtest of the staging twin found outside the client bundle: old question wording still served, a cipher with no stated shift, a declined intention with no reason, and a place that answered "who is here?" from its memory** (`puzzles/instances.py`, `puzzles/generators.py`, `consciousness/interventions.py`, `consciousness/__init__.py`, `server/rooms.py`, `server/handlers.py`, `tests/test_round3_playtest.py`). Owner direction, 2026-12-15: build the proposed round 3 batch and the items held since round 1. This is the part that touches no client file, because another pull request holds the client bundle; the client part follows it. Question wording: both testers still read "speak its terrain" on some locks although `main` says "name its". Cause, traced this time: a question's definition, prompt included, is pinned in `puzzle_instances` the first time anyone opens it (`puzzles/instances.py`), so every question opened before PR #211 kept its old sentence. PR #211's entry called those sentences "read at serve time"; that was wrong for any question already opened. The stored row is not rewritten. Four phrases that once said "speak" are read forward when a pinned definition is decoded, and the two generated families that still said it (the lineage sigil and the constellation of keepers) now say "Give". Cipher: the question states its shift ("each letter turned forward 3 places through the alphabet"); three rounds of testers left every cipher unsolved, and the shift was otherwise only in the second hint, which costs wrong guesses to reach. A cipher pinned under the old sentence states the shift its own stored answer implies, and is left as pinned if the letters do not decode evenly. Declined intention: the proposal schema gains a `reason` category (`creation`, `elsewhere`, `another`, `other`), each with one authored clause, so "build a small bakery" is answered "…beyond what this place can enact: nothing new can be made or brought here; an attempt changes what this place already is." The model picks the category and writes none of the sentence; a missing or unknown category keeps the plain line, and an extra key is still refused. Who is here: the place's voice was given its history and the speaker's name but not who is present, so it called the asker's own earlier steps a second presence, named travelers who had left, and missed a player standing beside the asker. `/speak` now passes the names the travelers panel shows at that place (other players and walking AI travelers, minus the asker and anyone the asker has blocked), and the dynamic context states them, or that no one else is there, and marks everyone else in memory as past. The cached world bible is unchanged. Codex's executing review of the first head found two defects, both reproduced over HTTP and both fixed: the roster took the asker's blocks from their live session only, so `/speak` from an asker with no socket (a reconnect) named a blocked traveler; the handler now reads the asker's identity and stored blocks from the authenticated request before the room lock, and hands the place no roster at all if they cannot be read. And a reply of `status=ready` with a refusal category was enacted, because the category was dropped before the ready path; a category on anything but a refusal is now a contradiction and nothing is enacted.
+  **Verified:** Ruff clean; `tests/test_round3_playtest.py` 30 passed (new: the stated shift decodes every generated cipher in the reference world, each old phrase is read forward over a stored row that stays byte-identical, each reason category and each malformed category through the Anthropic adapter, the roster with blocks, the context line, `/speak` over HTTP handing the roster to the voice, a stored block holding with no live session, and a contradictory plan writing no event over `/interventions/commit`); full gate results are in the PR's verification record. Not verified: the twin, and whether the deployed model (`gpt-6-luna` through the OpenAI-compatible adapter) accepts the widened schema and follows the presence line; both need a run on staging after deploy.
+  **Irreversibility check:** none — no migration, no golden re-pin (`tests/test_continuity_freeze.py` passes unchanged), no `world_mutations` write path, no world-meta pin, no era bank edit, and no `puzzle_instances` row is written or rewritten by the wording change (a test compares the stored prompt before and after). Questions opened from now on pin the new sentences; that is the existing first-open behaviour. The intention schema sent to the provider gains one required enum field; a reply without it is accepted as before.
+
+- **Speak names one addressee on one line and folds the rest away, and player text uses one word for each thing** (`frontend/src/components/Interact.jsx`, `frontend/src/speakTargets.js`, `frontend/src/App.jsx`, `frontend/src/components/TextPanel.jsx`, `static/explorer.js`, `static/index.html`, `static/guide.html`, `static/app/`). Owner direction from the 15 December staging notes: "Speak to" felt crowded and would not scale, and the copy said both "Speak to: the place" and "Speak to node". The scene's Speak panel drew one chip per traveler in a wrapping row, which took three lines at four travelers, and `speakTargets` kept at most four from the place and seven in all, so an eighth traveler could not be addressed from Speak. The panel now reads "Speaking to this place" with a Change control; Change opens a scrolling list sorted into Here now, Left a trace here, Met earlier and Elsewhere, with a filter box past eight entries, and choosing folds the list and returns the keyboard to the message box. `speakTargets` no longer drops anyone (covered at 48 travelers). Copy: the send button reads "Speak to this place" in both clients (was "Speak to node" and "Speak to Node"), traveler rows are labelled "Speak to <name>" (was "Speak with"), the walk line reads "A traveler visited N places from X" in both clients (was "Agent visited N nodes" and "Agent: N nodes"), and the intro, name prompt, guide and explorer status say place and traveler where they said node, agent, explorer, inhabitant or presence. Left as they are: the Wayback lens line "the node as it was, seen with today's eyes", which the server returns and ADR-009, ADR-011 and ADR-030 quote; the participation notice and registration text; the block notice "Their live chat and presence are hidden", where presence is the ordinary word; the explorer's own cap of four addressees; and the "Original explorer" links, which go with the explorer in the next batch. A second review found old words the first pass missed, now changed: "No puzzle at this node", the explorer's "Observer visited N node(s)" and its "Inhabitant" label, the chronicle's "spoke with", Replay History's "the node rests in its born state" and "the node changed", and four guide and journal lines. Surprise: the proposal had the send button read "Speak", but that put two buttons named "Speak" one above the other (the tab and the send), so it keeps the addressee in its name.
+  **Verified:** `./scripts/check.sh` on the final tree: Ruff clean, 4,676 Python tests passed and 4 skipped, 328 Vitest tests passed, bundle fresh after rebuild, installed-wheel smoke passed. A first run of the Python suite showed one failure near `tests/test_name_key.py` that did not recur in that file's neighbourhood run alone (425 passed) or in the full rerun. Codex's review found the filter box vanished when the roster fell from nine to eight while text was in it, leaving a filter the player could not see or clear; the box now stays while it holds text, with a browser test for that transition (the 34 tests in `reporting.spec.js` and `ai-speech-disclosure.spec.js` pass after the fix). The same review noted that clearing the filter with eight or fewer in reach would unmount the focused box; the box now stays until the list folds, Escape folds it and returns focus to Change, and Change is named "Change who you are speaking to". After those changes: 328 Vitest tests, Ruff, the 184 Python tests that read the changed client files, and 48 browser tests across six specs pass; the full Python suite was not rerun locally for them. Playwright results are in the pull request's verification record. Looked at in a browser with twelve travelers in reach: the panel keeps one height closed, and the filter narrows to the tenders.
+  **Irreversibility check:** none — no migration, no golden re-pin, no new `world_mutations` write path, no world-meta pin and no era bank edit; the diff is client markup, client copy, their tests and the rebuilt bundle. One player purpose keeps one surface: the picker replaces the chip row in Speak.
 
 - **What three agent testers still found on the staging twin after the first fix round, in locks, Act, Speak, chat and the guide** (`frontend/src/components/Interact.jsx`, `frontend/src/components/TextPanel.jsx`, `frontend/src/panelRows.js`, `frontend/src/App.jsx`, `static/interventions.js`, `static/explorer.js`, `static/reporting.js`, `static/guide.html`, `persistence/interventions.py`, `puzzles/generators.py`, `static/app/`). Owner direction, 2026-12-14: fix the findings of the second agent playtest (Claude, Codex and Grok Bot, each playing the twin after PR #208) and point players at the Ideas board rather than a personal address. The merged triage listed 15 open items; 3 were seen by all three testers and those are all addressed. Locks: an answered question now reads "This question is answered. It asked:" above a muted prompt, with no answer box or Submit in either client (before, a solved room still said it "is sealed" over a live-looking box); the lock question says "name its weather" where it said "speak its weather", which sent testers to the Speak tab while the notice said to type; the count of attempts left is shown before the first guess, not only after a wrong one; and a player refused at a seal sees "sealed · you are outside" and a threshold line in place of the room's interior description. Act: an attempt that began as a written intention is marked "from an intention" for everyone (the sentence itself is not stored: the first version kept it for its author to read back, and both reviews pointed out that nothing could then delete it, so only the mark is kept); the viewer's own records are now shown before another traveler's pending one (the order was pending first, then own, which put a stranger's action between two of the viewer's), while every pending record is still among the eight listed, because the composer polls only while a listed record is pending; the status line of a locally settled attempt with hops outstanding says "Beyond this place, its consequences are still travelling", and one with nothing outstanding ends "Nothing further is travelling"; after a reload the composer says what the viewer is still waiting for at this place and when it is due (the line was blank); a row with one outcome observed says "More consequences are travelling" where it said "Consequences pending" above that outcome; a due time of zero reads "arriving now". Speak: the box is named for whoever the line goes to, a sent line leaves the box and is shown above its reply, a line that drew no reply returns to the box, and the button is no longer disabled while waiting, which dropped keyboard focus to the page. Travelers and chat: one row per participant (a second tab or reconnect listed a tester twice), "Met earlier" where it said "Walked on", and an empty chat log no longer claims that no one has spoken. Conditions: `locked` is shown as the state of the seal and the generated `has_puzzle` flag is not shown (testers read "has puzzle false" on a room with a puzzle). The scene client keeps the chosen volume across a reload; it never stored it. The guide's four mismatches are corrected and its feedback section leads with Share an idea. The recording terms print the operator's contact as written ("Where to ask for deletion: …") so it can name a place in the game; removing the personal address from the twin is a configuration change the owner makes (`contact` in the community policy file and `NESTED_WORLDS_TEST_CONTACT`), not part of this diff. Surprise: the first browser run failed 14 specs, 13 of them from this batch. Four were deliberate wording or labelling changes whose tests were updated; the other nine were regressions the suite caught and the batch then removed: an exhausted (not solved) question must keep its disabled box, the returning-player status must not announce an attempt made at another place, a line that drew no reply must stay available to send again, and the wrong-answer line keeps its count. Not addressed, with reasons: the doubled row for one intention and the stale "due within a minute" row could not be reproduced from the code (one row is served per stored attempt), the heading that briefly shows the place beyond a seal needs the move to wait for the server, and the map's tab order, the clipped map edge at 1024 px and a place speaking of a visitor the panel did not list were each seen once and not traced. Review of the first head led to four changes in the same batch: the recent list keeps at most five of its eight rows for the viewer's settled records while other travelers' records are waiting, so someone with many attempts still sees what others set in motion (the first version would have filled all eight with the viewer's own); a line that drew no reply is not put back in the box once the addressee has changed; the contact's trailing full stop is removed without a pattern over whitespace; and the seal browser test, free once PR #210 merged, now checks the threshold wording. Codex's executing review of the first head found seven things, all acted on: the viewer-first order had dropped another traveler's pending record from the list after eight settled records of the viewer's own, which would have stopped outcome polling (selection and display order are now separate, with a test for inclusion and position); an open question stayed answerable after another session solved it, so both clients now read the question again on a matching solve notice; solving in the explorer left the attempt count beside "Correct."; the explorer still showed `has_puzzle` and `locked` raw and did not show the threshold state, and now matches the scene; a late failed reply could put its line back for a different addressee (fixed in the earlier review commit, now with a browser test); and the stored sentence, as above. Codex's second pass found two orderings that still left an answered question accepting input, both fixed with a browser test that delays the real response: a solve notice arriving while the player's own wrong guess was in flight was dropped (it is now owed a read when the attempt ends, in both clients), and in the scene client an older read of the question answering late overwrote the answered view (each read now carries a sequence number, and a stale result or error is ignored).
   **Verified:** Ruff clean; Python 4,577 passed, 1 skipped, and the 2 failures in `tests/test_deploy_staging_workflow.py` came from this container's shallow clone and passed (96 passed, 1 skipped in that file) once history was fetched, with no file changed; Vitest 327 passed (23 files), 9 of them new; after the review changes, on the tree merged with `main`: Ruff clean, Vitest 327, the two intervention suites 68 passed (one new test), 226 passed in the image-route, fragment and deploy-workflow suites, and 86 passed across the seven browser specs the changes touch; bundle rebuilt and fresh; installed-wheel smoke passed; Playwright 248 of 249, the one failure being `core-loop-keyboard.spec.js:148`, which fails the same way on unchanged `main` in this container. New behavior tests: the recent list over HTTP for the author and for a second traveler (mark, words, order), the composer's status and row wording, the condition rows and traveler rows, the contact wording, and the answered question in both clients. Not verified: the twin itself, and the full Python suite was not re-run after the review changes (the two intervention suites, 69 passed, were), and the full browser suite's result on the final head is in the PR's verification record.

@@ -1,11 +1,16 @@
 # Roadmap index — what governs now
 
-*Updated on 2026-12-14 against `main` at #211 (`0340024`, 2026-12-14). The
-text changed in this pass was re-read at that commit, and the shipped list
-below runs through #211. No `v0.1.2*` tag exists; the newest tag is
-`v0.1.1-qa.2`. The staging twin's state is as the owner reported it while
-setting it up on 13 December; it cannot be checked from the repository.
-Sections this pass did not change were last verified on 2026-11-21 at #190.*
+*Updated on 2026-12-21 against `main` at #236 (`f744fbd`, merged
+2026-12-20 20:16 PST). The text changed in this pass was re-read at that
+commit, and the shipped list below runs through #236. No `v0.1.2*` tag
+exists; the newest tag is `v0.1.1-qa.2`. The staging twin's setup is as the
+owner reported it on 13 December. Its deploys are read from the Deploy
+staging workflow's runs on GitHub; nothing else about the twin can be
+checked from the repository. This page keeps four claims apart: merged on
+`main`, verified locally or in CI, verified on the staging twin, and
+accepted by human testers. A merge establishes only the first two.
+Sections this pass did not change were last verified on 2026-12-14 at #211
+or, where that pass says so, on 2026-11-21 at #190.*
 This is the one place that says which roadmap documents are live, which
 decisions are open, and which plans are archived. Update it whenever a plan
 ships, a decision is ratified, or a document moves to
@@ -33,7 +38,10 @@ cohort. No deployment, recruitment or hosted verification is established here.
 The owner rejected explorer retirement in #173. Consolidation is now directed
 (item 2, O10): X1 put the world map inside `/app` (#190), and X2 (#191, merged) serves the
 React map at `/` and keeps the original explorer at `/map` until the cohort
-read-out.
+read-out. That arrangement is superseded: on 2026-12-15 the owner retired the
+original explorer, and since #218 `/map` opens the React world map
+([ADR-005](../decisions/ADR-005-launch-operations.md#3-browser-entry-and-the-original-explorer)).
+The #173 rejection and O10 stay here as the record of what was decided then.
 
 ## Owner decisions, 2026-11-18
 
@@ -76,15 +84,32 @@ rehearsal without naming the harm it prevents at the project's scale.
   deferred (L2, L5). The invite gate is closed, the participation notice is
   served, and AI replies run under a controlled model policy through an
   OpenAI-compatible endpoint; the kill switch was checked both ways. Scene
-  image generation is merged (#209) and off on the twin. Later deploys go
-  through the Deploy staging workflow.
-- **Agent play tests, no human testers yet.** Claude, Codex and Grok Bot each
-  played the twin on 13 December, in two rounds. The two rounds led to fixes in
-  #206, #207, #208 and #211. The round 2 reports found nothing that stops
-  play. Some observations are left open, listed in the #211 entry of the
-  [changelog](../CHANGELOG.md) (a doubled intention row and the map's clipped
-  left edge at 1024 pixels among them); two-player checks, a first-ever
-  arrival and sound by ear were not tested. The owner invites human testers after these fixes.
+  image generation is merged (#209) and off by default; it was off on the
+  twin when last recorded on 14 December, and that setting has not been
+  re-read. Optional PostHog analytics for the twin is merged (#228) and off
+  unless its two settings are present; whether it is on is the owner's
+  setting on the twin, disclosed in the twin's notice text. Later deploys go
+  through the Deploy staging workflow, which has run eight times, each
+  green, from 13 to 21 December. The latest finished on 2026-12-21 04:25 UTC
+  from `f744fbd` (#236)
+  ([run](https://github.com/mark-weeks/hello-nested-worlds-adventure/actions/runs/50727732034)),
+  with its backup, schema check and `/health` steps passing. That shows a
+  schema-36 image is serving. The applied schema version was not read, and
+  nobody has yet played the Round 6 changes there.
+- **Agent play tests, no human testers yet.** Claude, Codex and Grok Bot
+  played the twin in successive rounds from 13 to 20 December. Rounds 1 and 2
+  led to #206, #207, #208 and #211; the later rounds, and the owner's own
+  direction after his 15 and 19 December sessions, led to #213–#236. The
+  [Round 6 record](../evaluation/2026-12-20-round-6.md) holds the latest
+  observations (Codex and Grok Bot, small samples) and the checks to run
+  together on the twin, and the
+  [voice-inputs record](../evaluation/2026-12-21-voice-inputs.md) holds the
+  offline request captures and the staging comparison still to run. Not yet
+  established by anyone: a first finish seen on staging, two invitations
+  completing a set together, the Round 6 changes in play, voice quality by
+  reading or listening, the score by ear, and the accessibility and device
+  checks. No human tester has played. The owner invites human testers when
+  he judges the fixes ready.
 - **Dates.** The watch sessions of 8, 10 and 11 December and the 14 December
   read-out in O8 did not happen (L6). The owner sets new session dates; the
   read-out follows the last session, and the cohort start is set there. The
@@ -95,8 +120,46 @@ rehearsal without naming the harm it prevents at the project's scale.
   checks, first-session observations and the seven-day return.
 - **Shipped on `main` since `0.1.0-beta`** (the `[Unreleased]` section of
   [`docs/CHANGELOG.md`](../CHANGELOG.md) holds the measured record). Since
-  the readiness record, #110–#211, by subject and newest first within each.
-  Since #190:
+  the readiness record, #110–#236, by subject and newest first within each.
+  Since #211 (merged; each entry's own checks are in the changelog, and none
+  is yet accepted by a human tester):
+  - *Identity and return:* 16 illustrated avatars, a name editor, tab icons,
+    and place details that refresh on return and after a nearby solve (#236);
+    a player can change their traveler name, unique against every current
+    and former name, within four distinct names, with earlier entries keeping
+    the name used then, migration `0036_participant_former_names` (#235); the
+    account menu with mute and volume in the page corner, and separate
+    Identity, Journal and Privacy & recording pages (#226, #232).
+  - *Conversation and voices:* places carry a recorded turn once and
+    travelers know who answered, with separate traveler field notes and a
+    plain answer first on practical questions (#234); Speak recovers the
+    last 20 recorded exchanges with a place or traveler for the participant
+    who made them, migration `0035_participant_history` (#229); one panel
+    switches between recorded exchanges and group chat with separate drafts
+    and a recording notice (#232); traveler replies grounded in place
+    details and ambient lines in whole sentences (#222); twelve travelers
+    with twelve voices and a cast that takes turns walking (#213); one
+    picker for whom Speak addresses and one vocabulary in player text (#215).
+  - *Progress and puzzles:* a puzzle shows its shared constellation, only a
+    local completion lights a set, and the Journal keeps private personal
+    credit (#230, #232); the Guide separates shared progress from personal
+    credit and from reward proposals (#231); the lookup families and the
+    stated-shift cipher are retired for deduction, strategy and three
+    boards, and a sealed room asks a code of its own (#227).
+  - *Place, picture and sound:* descriptions lead with current conditions
+    and lasting traces (#233); scene prompts in picture terms, at the right
+    scale, with galaxy shape, atmospheric light and settlements (#217,
+    #220); a generative score that reacts to each place's state (#214).
+  - *Map and client:* the world map zooms out to the whole world and the
+    original explorer is retired, with `/map` opening the React map (#218,
+    #223); drafts kept across travel, clearer map positions and action
+    progress (#224); the fixes from the third and fifth agent play tests
+    (#216, #219, #225); the Guide follows the controls (#221).
+  - *Operations and measurement:* optional PostHog analytics for the staging
+    twin, off by default: play-event kinds from the server and masked
+    session recordings from the `/app` client (#228).
+
+  From #191 through #211:
   - *Play and players:* what the second agent play test found in locks, Act,
     Speak, chat and the Guide, with feedback pointed at Share an idea (#211);
     what the first found: seal state, own actions first, due times, travelers
@@ -230,6 +293,15 @@ rehearsal without naming the harm it prevents at the project's scale.
   shared situation, participants, journal and profile (#100); community policy
   and Apache-2.0 (#99); M1–M4 delivery, delayed choices, history narration and
   responsive inhabitants (#94–#97); the four pre-launch batches (#77–#81).
+- **Open after Round 6, for the owner:** which, if any, of the
+  [Round 6 reward experiments](../evaluation/2026-12-20-round-6.md#recommended-next-experiments)
+  to try (a first-light keepsake, private milestones, a souvenir that
+  returns its owner to a place, voluntary comparisons). They are proposals;
+  no badge, item, guild or leaderboard is built, and ADR-017 and ADR-018
+  stay unratified. Also open: a monitored role address for the recording
+  terms' contact (the Round 6 record asks for one before the configured
+  contact is replaced), the listening check of the score (#214) and of the
+  voices (#234), and when human testers are invited.
 - **Open:** M7 (pilot cohort) and M8; deployment and its launch gates; the
   cohort start date, set at the watch read-out (L6), and the other undecided
   items in the [November decision packet](decision-packet-2026-11.md);
@@ -289,6 +361,8 @@ rehearsal without naming the harm it prevents at the project's scale.
 | [Owner decisions, 2026-11-20](owner-decisions-2026-11-20.md) | The owner's batch, O1 to O17: the watch route and data-use note, dollar amounts, call caps, notice values, the backup bucket, people and dates, the old map's path, merge order, rehearsals, alerts and the read-out defaults | Adopted by the owner's merge. Performs no act and supplies no owner-held value; the read-out declarations are not made in advance |
 | [Owner decisions, 2026-12-13](owner-decisions-2026-12-13.md) | The solo, lean watch, L1 to L7: one operator, no off-host backups on the disposable twin, a short retention statement, six remaining watch requirements, and the list deferred to before the first cohort invitation | Adopted by the owner's merge (#204). Amends the 20 November record for the watch only; changes nothing for the cohort or a kept world |
 | [Staging setup checklist](../infrastructure/staging-setup-checklist.md) | The owner's ordered steps for the Fly staging twin | Phases A, B, D and E done 2026-12-13; C deferred (L2, L5); tester keys wait for the owner |
+| [Round 6: what players earn](../evaluation/2026-12-20-round-6.md) | Two agent play tests of one staging build: what players could see, the Round 6 changes to verify together, and reward experiments that need a product decision | Findings (2026-12-20), small samples. The changes it lists are merged (#229–#236) and not yet checked in play on the twin. Its experiments are proposals and ratify nothing |
+| [Round 6: who answered?](../evaluation/2026-12-21-voice-inputs.md) | What a place and a traveler receive in a voice request after #234, measured offline, and the staging comparison to run next | Findings (2026-12-21). Prompt tests establish what the model receives. No live call, cache hit or reply quality was measured; reading and listening evidence is still needed |
 | [Batch plan, 2026-11-20](batch-plan-2026-11-20.md) | The next parallel batch for the three coding agents, its single-writer holds and merge order, and the owner's items that O1 to O17 decide | Plan; authorizes no merge, deployment or spend |
 
 The owner's 2026-10-04 provider/model optionality direction is recorded in
@@ -331,7 +405,7 @@ pages link to it.
 | D4 Budgeted inhabitant cognition and an open agent roster | [ADR-032](../decisions/ADR-032-inhabitant-cognition.md) | Yes, after pilot evidence |
 | D5 A scale registry and lateral kinds; no twelfth depth | [ADR-033](../decisions/ADR-033-scale-registry.md) | Yes to the registry; keep ADR-008 |
 | D6 What must precede first production history | none | Only the identity/alias and provenance schema. Decided 2026-11-18 (item 17): the identity/alias migration comes before the first structural operation, not before the pilot |
-| D7 One client | [ADR-005](../decisions/ADR-005-launch-operations.md) | Pilot `/app` default approved 2026-11-04 for consistent first arrival and return. Device and human gates remain. The current explorer moves to `/map` until the cohort read-out, and the shared React Map view lands at `/` (O10). The in-session World map is in `/app` beside the living scene (X1, #190). Since X2 (#191) the shared React map is at `/`, the living scene at `/app` and the original explorer at `/map` |
+| D7 One client | [ADR-005](../decisions/ADR-005-launch-operations.md) | Pilot `/app` default approved 2026-11-04 for consistent first arrival and return. Device and human gates remain. The current explorer moves to `/map` until the cohort read-out, and the shared React Map view lands at `/` (O10). The in-session World map is in `/app` beside the living scene (X1, #190). Since X2 (#191) the shared React map is at `/`, the living scene at `/app` and the original explorer at `/map`. Superseded on 2026-12-15: the owner retired the original explorer, and since #218 `/map` opens the React world map; one client remains. Device and human gates still remain |
 | D8 Budget posture | none | Dollars per day, not calls per day |
 | D9 Process re-tune | none | Keep five covenants; demote the rest to guidance. Closed as stale, 2026-11-18; no covenant is demoted, and three `AGENTS.md` wordings wait for the working-rules pull request (item 44) |
 
@@ -339,11 +413,18 @@ pages link to it.
 
 Migration numbers are assigned at merge time. The first batch to merge takes
 the next free number. Drafts must not reserve numbers. The current top
-migration on `main` is `0034_world_node_names_unique` (a unique index on place
-names within a world, [ADR-041](../decisions/ADR-041-natural-unique-names.md),
-#183). Before it, `0033_private_chat_reports` (#174) and `0032_model_spend`
-(#172) merged; none of these numbers is provisional, and none enables a
-provider. ADR-029
+migration on `main` is `0036_participant_former_names` (one empty table that
+reserves a participant's former names, #235, approved by the owner at that
+merge). Before it, `0035_participant_history` (three partial indexes over
+existing history for the owner's own speech and credit reads, #229),
+`0034_world_node_names_unique` (a unique index on place names within a world,
+[ADR-041](../decisions/ADR-041-natural-unique-names.md), #183),
+`0033_private_chat_reports` (#174) and `0032_model_spend` (#172) merged;
+none of these numbers is provisional, and none enables a provider. The
+runbook's
+[schema-36 upgrade note](../infrastructure/fly-deployment.md#same-schema-release-rollback)
+covers build time, disk space, backups and the limits of rollback for 0035
+and 0036. ADR-029
 through ADR-033 each describe a migration they would add; whichever of those
 batches merges first takes the next free number.
 
@@ -453,8 +534,12 @@ kept so the archived text can be cross-read.
   [staging candidate record](../evaluation/2026-11-10-staging-candidate.md)
   holds the scope and the held operator settings). As of 2026-11-11, the
   last time it was checked, the twin had not been deployed through that
-  workflow: `deploy-staging.yml` had zero runs. That hosted state has not
-  been re-checked since. No `v0.1.2-qa.1` tag exists in the repository.
+  workflow: `deploy-staging.yml` had zero runs. Re-checked on 2026-12-21:
+  the workflow has run eight times since 13 December, the latest from
+  `f744fbd`. Those are deploys of the twin for agent play tests. The
+  rehearsal items themselves (observed newcomer sessions, the soak, the
+  probes and the restore) are not recorded as run. No `v0.1.2-qa.1` tag
+  exists in the repository.
 - **3.3** Cohort rhythm: a recurring gathering and a weekly read of
   `scripts/beta_metrics.py`. The
   [pilot protocol](../evaluation/2026-09-12-pilot-protocol.md) defines the
@@ -467,8 +552,9 @@ kept so the archived text can be cross-read.
 - **4.2** The `/app` device, accessibility and onboarding checks before using
   the cohort's devices. The owner selected `/app` as the pilot default on
   2026-11-04 (ADR-005); that choice does not supply the missing device or human
-  evidence. Since X2 (#191), `/` serves the React map and the original
-  explorer is at `/map` until the cohort read-out (decision D7, O10).
+  evidence. Since #218 one React client remains: `/` and `/map` open its
+  world map and `/app` its living scene (the original explorer was retired
+  on 2026-12-15, superseding O10's `/map` arrangement).
 - **4.3** The world-speaks-first experiment, now subsumed by the ADR-032 draft.
 - **4.4** A task-specific comparison of suitable providers, models and versions
   under [ADR-034](../decisions/ADR-034-provider-and-model-optionality.md). The
@@ -480,9 +566,11 @@ kept so the archived text can be cross-read.
   an eval harness that can run it are on `main` (#134, #146); no live
   evaluation has been run (checklist M3).
 - **4.5** Routing extraction from `server/handlers.py` (2,276 lines at
-  `00fa804`). The
+  `00fa804`; 2,486 at `f744fbd`). The
   sub-API modules (`server/intervention_api.py`, `ideas_api.py`,
-  `participant_api.py`, `situation_api.py`) are the pattern to follow.
+  `participant_api.py`, `situation_api.py`, and since then `community_api.py`,
+  `scene_image_api.py`, `speech_api.py` and `analytics_api.py`) are the
+  pattern to follow.
 - **4.6** Constellation-style arcs at a third scale pair, as evolution content
   under ADR-029 if it is ratified.
 - **4.8** Publish the cost-engineering case study.

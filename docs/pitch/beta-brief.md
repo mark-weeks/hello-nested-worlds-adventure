@@ -8,6 +8,8 @@ and [readiness record](../evaluation/2026-10-03-beta-readiness.md). Preserving t
 brief does not restore the retired scripted-choice experience or certify deployment. A 2026-10-03 documentation pass corrected the
 test counts, puzzle-ecology figures, delivery-recovery note and senses
 description below and added an Act step; the tour itself was not re-run.
+A 2026-12-21 pass replaced the seed-382 puzzle figures in step 3 with those
+measured after the puzzle rework (#227); nothing else was re-verified.
 
 
 ---
@@ -96,8 +98,8 @@ sessions" / "travelers panel"). Difficulty is a per-node ★ rating spread acros
 the full 1–4 range at *every* scale — never a depth curve — so you pick your
 challenge, not your altitude. The answer is validated server-side and never
 appears in the prompt, hints, or the node's shipped properties. The full
-seed-382 ecology is release-gated: decode families are **33.75%**, world-reading
-families **65.59%**, and no single family exceeds **19.94%**
+seed-382 ecology is release-gated: decode families are **6.84%**, no retired
+lookup family remains, and no single family of the 19 exceeds **9.41%**
 (`scripts/puzzle_quality.py`; CHANGELOG "The world becomes the puzzle" and
 "The laws become learnable"). The question a node first served is stored with
 its evidence, so a renewal never silently swaps the puzzle under you.

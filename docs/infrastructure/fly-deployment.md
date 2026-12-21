@@ -1891,6 +1891,47 @@ database to schema 30. After it runs, retain a fallback image that also ships
 pre-0030 restore discards every later world and player record, not just block
 preferences, and is a disaster restore rather than a routine release rollback.
 
+**Upgrading to schema 36 (`0035_participant_history`,
+`0036_participant_former_names`).** `main` ships 36 migrations since #235. A
+database at schema 34 takes both steps on the first boot of a schema-36
+image, inside `persistence.init_db` and before the port opens.
+
+- *What they do.* 0035 builds three partial indexes over the existing
+  `world_mutations` rows (recorded speech to places, recorded speech to
+  travelers, and puzzle credit, each by owner). 0036 creates one empty table
+  that reserves a participant's former names. Neither rewrites or deletes a
+  row, and neither adds a chronicle write path.
+- *Time and disk.* The index build reads the whole `world_mutations` table
+  once and writes new pages for the matching rows, so the first boot is
+  slower and the database file and its WAL grow. Neither has been measured on
+  a hosted volume. Before a kept world upgrades, check free space on the
+  volume (`fly ssh console -a <app> -C "df -h /data"`) and expect `/health`
+  to answer later than on an ordinary deploy. 0036 costs nothing to apply.
+- *Backup first.* `scripts/deploy.sh` backs up before it deploys and refuses
+  a failed backup. For a kept world, also confirm that backup validates
+  ([Backups](#7-backups)) before the new image boots, because it is the only
+  way back to schema 34.
+- *One writer.* Let the deploy stop the old machine before the new one
+  opens the database, and run no operator command (`fly ssh console … python
+  main.py …`) against the database while the first boot migrates.
+- *Afterwards.* Every binary that opens the database must ship 0036: the
+  server image, any fallback image you keep, and any checkout used for
+  operator commands. A schema-34 or schema-35 image is refused at startup
+  and changes nothing.
+- *Rollback.* [Same-schema rollback](#same-schema-release-rollback) works
+  only between images that both ship 0036. There is no in-place downgrade.
+  Going back to a pre-0035 image means restoring the pre-upgrade backup,
+  which abandons everything written after it.
+
+The owner approved 0036 when merging #235. That approval is not a record
+that any hosted database was upgraded. The Deploy staging workflow finished
+green from `f744fbd` on 2026-12-21
+([run](https://github.com/mark-weeks/hello-nested-worlds-adventure/actions/runs/50727732034)),
+which shows a schema-36 image booted and answered `/health` on the
+disposable twin. The applied `schema_version`, the build time and the disk
+growth there were not read. Production does not exist yet, so nothing has
+been upgraded there.
+
 **Budget caps are not copied by the script.** Both images read and write
 `anthropic` and `fal_ai`, including the `:u:<hash>` per-user keys, so a
 spent counter stays spent. An older binary does not read
