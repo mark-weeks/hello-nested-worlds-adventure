@@ -663,7 +663,7 @@ def test_the_startup_check_survives_an_unreadable_database(monkeypatch, caplog):
     def broken(**_):
         raise sqlite3.OperationalError("database is locked")
 
-    monkeypatch.setattr(persistence, "list_invite_keys", broken)
+    monkeypatch.setattr(persistence, "claimed_player_names", broken)
     with caplog.at_level(logging.WARNING, logger="nested_worlds.heartbeat"):
         assert heartbeat.report_benched_cast() == {}
     assert "invite duplicates" in caplog.records[0].getMessage()
@@ -700,25 +700,18 @@ def test_a_failed_collision_read_keeps_a_held_cast_name_quiet(srv, voice, monkey
     seed = 4615
     node = generate_node_hierarchy(seed=seed, max_depth=1)
     _register_under_the_old_rules()
-    real = persistence.list_invite_keys
 
     def broken(*args, **kwargs):
         raise sqlite3.OperationalError("database is locked")
 
-    monkeypatch.setattr(persistence, "list_invite_keys", broken)
+    monkeypatch.setattr(persistence, "claimed_player_names", broken)
     assert identities.voiced("Cartographer") is None
     assert identities.voiced("Tessera") is None
     assert identities.voiced(identities.SCOUT) == identities.SCOUT
     assert identities.voiced(identities.OBSERVER) == identities.OBSERVER
     assert identities.voiced("nobody the world knows") is None
 
-    # The endpoint, with the read failing only inside the ownership check.
-    def fails_for_the_cast_check(*args, **kwargs):
-        if kwargs.get("include_revoked"):
-            raise sqlite3.OperationalError("database is locked")
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(persistence, "list_invite_keys", fails_for_the_cast_check)
+    # The endpoint, with the same failure in the ownership check.
     status, data = _request(srv, "/agent/voice", body={
         "seed": seed, "node_name": node.name, "agent_name": "Cartographer",
         "message": "hello, old light"})
@@ -726,3 +719,25 @@ def test_a_failed_collision_read_keeps_a_held_cast_name_quiet(srv, voice, monkey
     assert data == _quiet("Cartographer", node.name, persona=data["persona"])
     assert screens == [] and stub.calls == []
     assert _agent_rows(seed, "AGENT_VOICE") == []
+
+
+def test_former_cast_name_remains_reserved_after_rotation_and_revocation(capsys):
+    import main
+    from persistence import participants
+
+    _register_under_the_old_rules()
+    owner = participants.identify(CARTOGRAPHER_KEY)["id"]
+    participants.rename(CARTOGRAPHER_KEY, owner, "Mira", expected_name="Cartographer")
+    rotated = "nw_" + "e" * 32
+    participants.rotate(CARTOGRAPHER_KEY, rotated)
+    assert identities.cast_held_by_players() == {"Cartographer": ("Cartographer",)}
+    assert "Cartographer" not in identities.walking_cast()
+    assert persistence.revoke_invite_key(rotated)
+    assert identities.voiced("Cartographer") is None
+    with pytest.raises(SystemExit) as exc:
+        main.main(["invite", "duplicates"])
+    assert exc.value.code == 1
+    out = capsys.readouterr().out
+    assert "'Cartographer'" in out and "former name, revoked invite" in out
+    assert persistence._credential_digest(rotated)[:12] in out
+    assert "Mira" not in out and rotated not in out

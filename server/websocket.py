@@ -457,40 +457,50 @@ def handle_websocket(
         )
         room = get_room(seed)
         # The position carries its address from here on, so the rosters
-        # below are built from memory. Every read is made before a lock is
-        # taken: a slow one delays this join, never another player's move.
+        # below are built from memory. Resolve addresses before locking so
+        # a slow read delays this join without delaying another player's move.
         if entry_address is None:
             entry_address = node_address(room, entry_node)
         player.move_to(entry_node, entry_address)
         ensure_addresses(room)
+        session = _Session(player, sock, ws_key, credentialed,
+                           authorized_at, logger)
         with BLOCKS_LOCK:
-            if participant_id:
-                player.set_blocks(blocks.list_blocks(participant_id))
-            player.start_writer()
-            with room.lock:
-                room.players[session_id] = player
-                player.send(
-                    {
-                        "type": "welcome",
-                        "session_id": session_id,
-                        "participant_id": participant_id,
-                        "blocks": list(player.blocks),
-                        "players": snapshot(room, player, lookup=False),
-                        "agents": agents_snapshot(room, player, lookup=False),
-                    }
-                )
-                broadcast(
-                    room,
-                    {"type": "player_join", "name": name, "session_id": session_id,
-                     "participant_id": participant_id, "node": entry_node,
-                     "address": entry_address},
-                    exclude=session_id,
-                )
+            # A rename may have committed since authorization. Either welcome
+            # carries the new name, or sync_name sees this session and follows it.
+            join_name = guard.registered_name(ws_key) if credentialed else name
+            if join_name is not None:
+                player.name = join_name
+                if participant_id:
+                    player.set_blocks(blocks.list_blocks(participant_id))
+                player.start_writer()
+                with room.lock:
+                    room.players[session_id] = player
+                    player.send(
+                        {
+                            "type": "welcome",
+                            "session_id": session_id,
+                            "participant_id": participant_id,
+                            "blocks": list(player.blocks),
+                            "players": snapshot(room, player, lookup=False),
+                            "agents": agents_snapshot(room, player, lookup=False),
+                        }
+                    )
+                    broadcast(
+                        room,
+                        {"type": "player_join", "name": join_name, "session_id": session_id,
+                         "participant_id": participant_id, "node": entry_node,
+                         "address": entry_address},
+                        exclude=session_id,
+                    )
+        if join_name is None:
+            session.close(CLOSE_POLICY_VIOLATION)
+            return
         persistence.record_mutation(
             seed,
             entry_node,
             "PLAYER_JOIN",
-            name,
+            join_name,
             {},
             actor_identity=ws_identity,
         )
@@ -501,8 +511,6 @@ def handle_websocket(
             ws_key if credentialed else None)
 
         last_authorized = float("-inf")
-        session = _Session(player, sock, ws_key, credentialed,
-                           authorized_at, logger)
 
         def still_authorized(*, fresh: bool = False) -> bool:
             # A revoked credential or a newly closed gate ends the session.
@@ -614,23 +622,26 @@ def handle_websocket(
                     address = naming.node_address(target)
                     with room.lock:
                         player.move_to(node_name, address)
-                    broadcast(
-                        room,
-                        {
-                            "type": "player_move",
-                            "name": name,
-                            "node": node_name,
-                            "address": address,
-                            "session_id": session_id,
-                            "participant_id": participant_id,
-                        },
-                        exclude=session_id,
-                    )
+                        # Queue in the same order as renames, then persist that
+                        # moment's name even if another rename follows.
+                        move_name = player.name
+                        broadcast(
+                            room,
+                            {
+                                "type": "player_move",
+                                "name": move_name,
+                                "node": node_name,
+                                "address": address,
+                                "session_id": session_id,
+                                "participant_id": participant_id,
+                            },
+                            exclude=session_id,
+                        )
                     persistence.record_mutation(
                         seed,
                         node_name,
                         "PLAYER_MOVE",
-                        name,
+                        move_name,
                         {},
                         actor_identity=ws_identity,
                     )
@@ -696,7 +707,7 @@ def handle_websocket(
                                 user_key=ws_key if credentialed else None,
                                 session_id=session_id, world_seed=seed,
                                 node_name=player.current_node or root_name,
-                                text=text, display_name=name,
+                                text=text, display_name=player.name,
                                 retention_days=declared.chat_days,
                                 retention_mode=declared.chat_retention_mode,
                                 policy_snapshot=declared.snapshot_json,
@@ -748,17 +759,18 @@ def handle_websocket(
             player.stop_writer()
             with room.lock:
                 room.players.pop(session_id, None)
-            broadcast(
-                room,
-                {"type": "player_leave", "name": name, "session_id": session_id,
-                 "participant_id": participant_id},
-            )
+                leave_name = player.name
+                broadcast(
+                    room,
+                    {"type": "player_leave", "name": leave_name, "session_id": session_id,
+                     "participant_id": participant_id},
+                )
             try:
                 persistence.record_mutation(
                     seed,
                     player.current_node or root_name,
                     "PLAYER_LEAVE",
-                    name,
+                    leave_name,
                     {},
                     actor_identity=ws_identity,
                 )

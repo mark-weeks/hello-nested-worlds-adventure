@@ -455,14 +455,13 @@ def delete_tester_chat(tester: str) -> dict:
     name = _text(tester, maximum=1000)
     _require_deletion_store()
     with db.transaction() as conn:
-        matches = [digest for digest, registered in conn.execute("SELECT key,name FROM invite_keys")
-                   if db.name_key(registered) == db.name_key(name)]
+        matches = db._name_claims(conn, name)
         if not matches:
             raise UnknownTester()
         if len(matches) != 1:
             raise AmbiguousTester()
         owner = conn.execute("SELECT participant_id FROM participant_credentials WHERE credential_digest=?",
-                             (matches[0],)).fetchone()
+                             (matches[0]["key"],)).fetchone()
         if owner is None:
             return {**_delete_chat(conn, "0", ()), "note": "No retained messages for this tester."}
         return _delete_chat(conn, "participant_id=?", (owner[0],))

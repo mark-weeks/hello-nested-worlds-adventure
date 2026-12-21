@@ -263,3 +263,23 @@ def test_with_moderation_off_the_hosted_world_says_names_cannot_be_checked(
     monkeypatch.setenv("NESTED_WORLDS_CANONICAL_SEED", "")
     _speak(["--seed", "42", "--name", "Bea", "--message", "hello"])
     assert voice == ["hello"]
+
+
+def test_former_name_stays_taken_on_the_hosted_world_without_a_false_duplicate(
+        monkeypatch, voice, capsys):
+    from persistence import participants
+
+    monkeypatch.setenv("NESTED_WORLDS_CANONICAL_SEED", str(HOSTED))
+    key = "nw_" + "a" * 32
+    persistence.mint_invite_key(key, "Élodie")
+    owner = participants.identify(key)["id"]
+    participants.rename(key, owner, "Mira", expected_name="Élodie")
+    with pytest.raises(SystemExit, match="registered player's name"):
+        _speak(["--seed", str(HOSTED), "--name", "e\u0301lodie", "--message", "hello"])
+    with pytest.raises(SystemExit, match="registered player's name"):
+        main.cmd_play(_PlayArgs("Ｅ\u0301lodie", HOSTED))
+    assert not voice and not _speak_rows(HOSTED)
+
+    participants.rename(key, owner, "Élodie", expected_name="Mira")
+    main.main(["invite", "duplicates"])
+    assert "No two registered names" in capsys.readouterr().out

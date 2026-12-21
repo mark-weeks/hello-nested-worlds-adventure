@@ -76,6 +76,53 @@ def identify(key: str) -> dict:
     return {"id": participant, "name": name}
 
 
+class StaleName(ValueError):
+    """The invitation's name changed after the player opened the editor."""
+
+
+def validate_name(name: str) -> str:
+    """Validate a new player name. The HTTP boundary also screens it locally."""
+    from agents.identities import canonical
+
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("A name is required.")
+    name = name.strip()
+    if len(name) > 32:
+        raise ValueError("A name can contain at most 32 characters.")
+    try:
+        name.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("A name must be plain text.") from None
+    if not db.name_is_visible_text(name):
+        raise ValueError(db.INVISIBLE_NAME_ERROR)
+    if canonical(name) is not None:
+        raise ValueError("That name belongs to the world. Choose another name.")
+    return name
+
+
+def rename(key: str, participant: str, name: str, *, expected_name: str) -> dict:
+    """Change just the current display name, preserving attribution and ownership."""
+    name = validate_name(name)
+    with db.transaction() as conn:
+        # An invitation can rotate, be revoked or become suspended after the
+        # request starts. Check ownership again under the same lock as minting.
+        digest, current = require_live_credential(conn, key)
+        owner = conn.execute("SELECT participant_id FROM participant_credentials "
+                             "WHERE credential_digest=?", (digest,)).fetchone()
+        if not owner or owner[0] != participant:
+            raise Unauthorized("A current personal invite is required.")
+        if expected_name != current:
+            raise StaleName("Your name has changed in another session. Reload to see your current name.")
+        if current != name:
+            if any(claim["key"] != digest for claim in db._name_claims(conn, name)):
+                raise db.NameUnavailable(f"the name {name!r} is already registered")
+            conn.execute("""INSERT INTO participant_former_names(participant_id, name)
+                            VALUES (?, ?) ON CONFLICT(participant_id, name) DO NOTHING""",
+                         (participant, current))
+            conn.execute("UPDATE invite_keys SET name=? WHERE key=?", (name, digest))
+    return {"id": participant, "name": name}
+
+
 def rotate(credential: str, replacement: str) -> dict:
     """Operator-only replacement, by secret or unique digest prefix; atomic."""
     if not replacement.startswith("nw_") or len(replacement) < 35:

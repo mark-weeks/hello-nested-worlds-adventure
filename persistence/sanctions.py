@@ -126,13 +126,8 @@ def _resolve_on(conn, target: str) -> dict[str, Any]:
     if not isinstance(target, str) or not target.strip():
         raise ValueError("Name a registered player or a participant id.")
     target = target.strip()
-    # Every registered name is compared by its key in Python: SQLite's
-    # lower() folds ASCII only. invite_keys holds one row per invited
-    # player, so reading all of it is cheap.
-    wanted = db.name_key(target)
-    matches = [(key, name) for key, name in conn.execute(
-        "SELECT key, name FROM invite_keys ORDER BY key")
-        if db.name_key(name) == wanted]
+    # A complaint can name the player as they appeared on an earlier line.
+    matches = [(row["key"], row["name"]) for row in db._name_claims(conn, target)]
     if len(matches) > 1:
         raise ValueError(_ambiguous_name(conn, target, matches))
     named = matches[0] if matches else None
@@ -143,7 +138,8 @@ def _resolve_on(conn, target: str) -> dict[str, Any]:
         if by_id is not None and by_id[0] != participant:
             raise ValueError(f"{target!r} is both a player's name and another "
                              "player's participant id; nothing changed.")
-        return {"id": participant, "name": named[1]}
+        current = conn.execute("SELECT name FROM invite_keys WHERE key=?", (named[0],)).fetchone()
+        return {"id": participant, "name": current[0]}
     if by_id is not None:
         name = conn.execute(
             """SELECT i.name FROM participant_credentials c

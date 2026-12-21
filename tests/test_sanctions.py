@@ -175,11 +175,12 @@ class TestSchema:
         previous = max(v for v, _ in migrations if v < version)
         monkeypatch.setattr(persistence, "_list_migrations",
                             lambda: [m for m in migrations if m[0] <= previous])
-        persistence.mint_invite_key(KEY_A, "Ada")
-        # Enrol the participant as identify() does; identify() itself reads
-        # the sanction tables, which a 0028 database does not have yet.
+        # Seed the old schema directly. Current mint and identify read
+        # former names and sanctions, neither available in 0028.
         with persistence.transaction() as conn:
-            owner = participants._ensure(conn, persistence._credential_digest(KEY_A))
+            digest = persistence._credential_digest(KEY_A)
+            conn.execute("INSERT INTO invite_keys (key, name) VALUES (?, 'Ada')", (digest,))
+            owner = participants._ensure(conn, digest)
         participants.save_note(owner, 382, "Room-1", "kept", "note-0001")
         persistence.record_mutation(382, "Room-1", "PLAYER_CHAT", "Ada", {"text": "hi"})
         before = {t: _table(t) for t in ("invite_keys", "participants",

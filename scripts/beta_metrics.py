@@ -58,9 +58,9 @@ server), or against any backup file:
   python scripts/beta_metrics.py --json              # machine-readable
 
 Server-owned and agent-tagged actions never count as human progress.
---exclude-identity NAME drops a registered player by name, through every
-credential their participant has held (the facilitator, a disclosed second
-traveler), from the visitor counts and from the model-written rows. It
+--exclude-identity NAME drops a player by current or former registered
+name, through every credential they have held (the facilitator, a disclosed
+second traveler), from the visitor counts and from the model-written rows. It
 cannot reach the daily voice and moderation counters, which carry no
 identity.
 
@@ -447,7 +447,7 @@ def resolve_excluded(conn: sqlite3.Connection,
                      names: tuple[str, ...] | list[str]) -> set[str]:
     """Every actor_identity belonging to the named players.
 
-    A name matches a registered invite name under ``persistence.name_key``
+    A current or former invite name matches under ``persistence.name_key``
     (revoked keys included: a facilitator's key may be revoked before the
     read). Each matching credential's participant contributes all of its
     credentials' identities, so a rotated key is excluded under every key
@@ -458,14 +458,21 @@ def resolve_excluded(conn: sqlite3.Connection,
     if not names:
         return set()
     from persistence import name_key
-    invites = (conn.execute("SELECT key, name FROM invite_keys").fetchall()
-               if _has_table(conn, "invite_keys") else [])
     has_credentials = _has_table(conn, "participant_credentials")
+    invites = []
+    if _has_table(conn, "invite_keys"):
+        # Resolve only against this archive. Older snapshots have no rename history.
+        query = "SELECT key, name FROM invite_keys"
+        if has_credentials and _has_table(conn, "participant_former_names"):
+            query += """ UNION SELECT i.key, f.name FROM participant_former_names f
+                         JOIN participant_credentials c USING (participant_id)
+                         JOIN invite_keys i ON i.key=c.credential_digest"""
+        invites = conn.execute(query).fetchall()
     excluded: set[str] = set()
     for name in names:
         wanted = name_key(str(name))
-        digests = [_digest_of(key) for key, registered in invites
-                   if name_key(registered) == wanted]
+        digests = sorted({_digest_of(key) for key, registered in invites
+                          if name_key(registered) == wanted})
         if not digests:
             if conn.execute(
                     "SELECT 1 FROM world_mutations WHERE actor_identity = ? LIMIT 1",
@@ -834,7 +841,7 @@ def main(argv: list[str] | None = None) -> None:
                     help="Restrict to one world")
     ap.add_argument("--exclude-identity", action="append", default=[],
                     metavar="NAME",
-                    help="Leave out a registered player by name, under every "
+                    help="Leave out a player by current or former name, under every "
                          "credential they have held (repeatable)")
     ap.add_argument("--timeline", action="store_true",
                     help="Add each participant's first steps, as P1, P2, ...")

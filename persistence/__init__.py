@@ -2878,6 +2878,45 @@ def _hash_legacy_credentials(conn: sqlite3.Connection) -> None:
                       len(rows), table)
 
 
+def _name_claims(conn, name: str | None = None) -> list[dict[str, Any]]:
+    """Current and former names, including revoked credentials, on one snapshot.
+
+    Match under the same Unicode rule as registration. A participant reclaiming
+    a former spelling or changing case counts once, with the current spelling
+    preferred. People who have never signed in have only an invite digest.
+    """
+    wanted = None if name is None else name_key(name)
+    rows = conn.execute("""
+        SELECT i.key, i.name, i.created_at, i.revoked_at, c.participant_id, 0 AS former
+        FROM invite_keys i LEFT JOIN participant_credentials c ON c.credential_digest=i.key
+        UNION ALL
+        SELECT i.key, f.name, i.created_at, i.revoked_at, f.participant_id, 1
+        FROM participant_former_names f
+        JOIN participant_credentials c ON c.participant_id=f.participant_id
+        JOIN invite_keys i ON i.key=c.credential_digest
+        ORDER BY former, revoked_at, key, name""")
+    result = []
+    seen = set()
+    for digest, spelling, created, revoked, owner, former in rows:
+        normalized = name_key(spelling)
+        if wanted is not None and normalized != wanted:
+            continue
+        claim = (owner or digest, normalized)
+        if claim in seen:
+            continue
+        seen.add(claim)
+        result.append({"key": digest, "name": spelling, "created_at": created,
+                       "revoked_at": revoked, "former": bool(former)})
+    return result
+
+
+@_with_db
+def claimed_player_names() -> list[dict[str, Any]]:
+    """Names unavailable to new players, CLI sessions and server identities."""
+    with _connection() as conn:
+        return _name_claims(conn)
+
+
 def _mint_invite_key_on(conn, key: str, name: str,
                         note: str | None = None) -> None:
     """Name-uniqueness check + INSERT on an already-open connection.
@@ -2891,15 +2930,11 @@ def _mint_invite_key_on(conn, key: str, name: str,
     claim of the same name waits for this one to commit and then sees it.
     The UNIQUE index on `lower(trim(name))` folds ASCII only, so it cannot
     stop 'Élodie' beside 'élodie'; the check compares `name_key` against
-    every registered name, revoked ones included (a revoked name stays
-    taken). That is a full read of `invite_keys`, which holds one row per
-    invited player (a cohort of about twelve), so it is cheap.
+    every current or former name, revoked ones included.
     """
     _begin_write(conn)
-    wanted = name_key(name)
-    for (existing,) in conn.execute("SELECT name FROM invite_keys"):
-        if name_key(existing) == wanted:
-            raise NameUnavailable(f"the name {name!r} is already registered")
+    if _name_claims(conn, name):
+        raise NameUnavailable(f"the name {name!r} is already registered")
     conn.execute(
         "INSERT INTO invite_keys (key, name, note) VALUES (?, ?, ?)",
         (_credential_digest(key), name, note),

@@ -417,7 +417,7 @@ def _company(seed: int, node_name: str, player_name: str | None,
 _RATE_LIMITED_PATHS = frozenset({
     "/speak", "/agent/voice", "/image", "/puzzle/attempt", "/act",
     "/interventions/preview", "/interventions/commit",
-    "/client-error", "/register", "/participation", "/reports", "/journal/note", "/profile/save", "/profile/avatar", "/profile/home", "/blocks", "/situation/discover", "/situation/choose", "/situation/follow-up",
+    "/client-error", "/register", "/participation", "/reports", "/journal/note", "/profile/save", "/profile/avatar", "/profile/name", "/profile/home", "/blocks", "/situation/discover", "/situation/choose", "/situation/follow-up",
 })
 
 # API reads are limited by default, including newly added routes. Static shells
@@ -1920,7 +1920,7 @@ class Handler(BaseHTTPRequestHandler):
         # model. The write rate limit is what bounds repeated attempts.
         refusal = moderation.name_refusal(name)
         if refusal:
-            # A registered name is permanent, unique, and visible everywhere.
+            # A registered name is reserved to one player and visible everywhere.
             # The token is kept; the registrant picks differently or retries
             # when the screen can judge names again (ADR-004 §2).
             return self._send_error(refusal, 403)
