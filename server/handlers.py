@@ -44,9 +44,8 @@ from server.rooms import (
     puzzle_attempt, refresh_puzzle_session, will_store_guess,
 )
 from server.world_mechanics import (
-    CONSTELLATION_LEVELS as _CONSTELLATION_LEVELS,
     check_constellation as _check_constellation,
-    constellation_progress as _constellation_progress,
+    constellation_fields as _constellation_fields,
     entangled_twin as _entangled_twin,
     node_addresses as _node_addresses,
     resolve_entangled_twin as _resolve_entangled_twin,
@@ -2176,7 +2175,7 @@ class Handler(BaseHTTPRequestHandler):
         # Renewal epochs: decay that lands on a solved node re-arms it with
         # a fresh puzzle (see causality/wiring); the epoch renames and
         # reseeds the build so old solved-state doesn't apply.
-        epochs = persistence.count_rearms_by_node(seed)
+        epochs = persistence.count_rearms_by_node(seed, target.name)
         engine.attach_puzzles(target, epochs, persist=True, recursive=False)
         puzzles = engine.collect_puzzles(target)
 
@@ -2213,16 +2212,7 @@ class Handler(BaseHTTPRequestHandler):
             "solver":       session.solver,
             "contributors": sorted(session.contributors),
         }
-        # Constellation containers also report their nested progress: how
-        # much of what they enfold is already resolved.
-        if target.level in _CONSTELLATION_LEVELS and target.children:
-            solved, total = _constellation_progress(seed, target)
-            payload["constellation"] = {
-                "solved": solved, "total": total,
-                "of": _CONSTELLATION_LEVELS[target.level],
-                "complete": bool(persistence.count_node_mutations(
-                    seed, target.name, "CONSTELLATION_COMPLETE")),
-            }
+        payload.update(_constellation_fields(seed, target))
         self._send_json(payload)
 
     def _do_act(self, body: dict, user_key: str = "") -> None:
@@ -2352,7 +2342,7 @@ class Handler(BaseHTTPRequestHandler):
         # Renewal epochs: decay that lands on a solved node re-arms it with
         # a fresh puzzle (see causality/wiring); the epoch renames and
         # reseeds the build so old solved-state doesn't apply.
-        epochs = persistence.count_rearms_by_node(seed)
+        epochs = persistence.count_rearms_by_node(seed, target.name)
         engine.attach_puzzles(target, epochs, persist=True, recursive=False)
         puzzles = engine.collect_puzzles(target)
 
@@ -2366,6 +2356,7 @@ class Handler(BaseHTTPRequestHandler):
 
         changed = None
         secondary_notifications = []
+        parent_progress = None
         if body.get("puzzle_name") is not None and body["puzzle_name"] != p.name:
             return self._send_error("This question has renewed. Reopen it before answering.", 409)
         # Screen only a guess this attempt will store, and never the puzzle's
@@ -2408,19 +2399,22 @@ class Handler(BaseHTTPRequestHandler):
                             sorted(session.contributors),
                             _actor_identity(user_key, player_name),
                             notifications=secondary_notifications)
-                    _check_constellation(
+                    parent_progress = _check_constellation(
                         seed, room, target.parent, session.solver,
                         _actor_identity(user_key, player_name),
                         notifications=secondary_notifications)
         except PuzzleRenewed as exc:
             return self._send_error(str(exc), 409)
 
+        progress = _constellation_fields(seed, target, parent_progress=parent_progress)
         # If the puzzle was already solved by an earlier player, return that
         # state without re-firing broadcasts or mutations.
         if session.solver is not None and not just_solved:
             return self._send_json({
                 "correct":        True,
                 "result":         "SOLVED",
+                "already_solved": True,
+                **progress,
                 "hint":           None,
                 "attempt":        session.attempts,
                 "max_attempts":   p.max_attempts,
@@ -2443,7 +2437,7 @@ class Handler(BaseHTTPRequestHandler):
         if just_solved:
             broadcast(room, {"type": "puzzle_solved", "node": effective_node,
                              "puzzle": p.name, "solver": session.solver,
-                             "contributors": contributors})
+                             "contributors": contributors, **progress})
 
             # Staged cascade: the origin fires immediately — instant
             # feedback for everyone in the room — and every subsequent ring
@@ -2460,6 +2454,11 @@ class Handler(BaseHTTPRequestHandler):
 
             for message in secondary_notifications:
                 broadcast(room, message)
+                if message["type"] == "constellation_complete":
+                    # This receipt is personal. A sibling viewer gets the
+                    # new set state but did not make the final solve.
+                    progress["parent_constellation"] = {
+                        **progress["parent_constellation"], "just_completed": True}
 
         if failed:
             # The human who made the final attempt IS the actor — dropping
@@ -2485,4 +2484,5 @@ class Handler(BaseHTTPRequestHandler):
             # client uses it for immediate feedback, then refreshes /world so
             # the visible property panel comes from canonical state.
             "changed":         changed,
+            **progress,
         })

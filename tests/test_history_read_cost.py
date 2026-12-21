@@ -55,6 +55,8 @@ def test_node_epoch_lookup_ignores_other_places_renewals(busy_place):
     with db.agent_work_budget(5_000):
         assert db.count_rearms_by_node(382, node) == {node: 1}
         assert db.count_rearms_by_node(382, 'Unvisited') == {}
+        assert db.count_rearms_by_node(382, [node, 'Unvisited']) == {node: 1}
+        assert db.count_rearms_by_node(382, []) == {}
         assert db.count_rearms_by_node(999, node) == {}
 
 
