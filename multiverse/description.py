@@ -25,6 +25,7 @@ def describe_place(level, properties, resonance):
         return 'an' if value[0].lower() in 'aeiou' else 'a'
 
     current = []
+    details = []
     if level == 'Multiverse':
         if text('stability'):
             current.append(f"the membranes are {text('stability')}")
@@ -42,10 +43,11 @@ def describe_place(level, properties, resonance):
             current.append(f"stellar density is {number('star_density'):g}")
         if number('drift_kmps') is not None:
             current.append(f"the galaxy drifts at {number('drift_kmps'):g} km/s")
+        # Keep traces close to the opening even with all four galaxy readings.
         if shape := text('shape'):
-            current.append(f"the stars hold {article(shape)} {shape} form")
+            details.append(f"the stars hold {article(shape)} {shape} form")
         if text('dust'):
-            current.append(f"{text('dust')} dust lies between the stars")
+            details.append(f"{text('dust')} dust lies between the stars")
     elif level == 'Planetary System':
         if number('ecliptic_tilt_deg') is not None:
             current.append(f"the orbital plane tilts by {number('ecliptic_tilt_deg'):g} degrees")
@@ -107,6 +109,9 @@ def describe_place(level, properties, resonance):
         traces.append('a disturbance lingers here')
     elif p.get('stabilized') is True:
         traces.append('an answered question steadies this place')
+    elif level == 'Region' and p.get('stabilized') is False:
+        # An alert clears earlier settling here. A fresh region has no flag.
+        traces.append('the region is restless')
     for key, line in (('constellated', 'its constellation has been completed'),
                       ('attuned', 'the membranes have been attuned'),
                       ('calibrated', 'the vacuum has been calibrated'),
@@ -135,4 +140,4 @@ def describe_place(level, properties, resonance):
 
     # A snapshot says what holds here, not which change came last. Keep
     # readings and traces ahead of the longer, unchanging birth passage.
-    return ' '.join(sentence(part) for part in (*current, *traces, text('aspect')) if part)
+    return ' '.join(sentence(part) for part in (*current, *traces, *details, text('aspect')) if part)
