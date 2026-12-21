@@ -5,4 +5,4 @@ CREATE TABLE participant_former_names (
     participant_id TEXT NOT NULL REFERENCES participants(id),
     name TEXT NOT NULL,
     PRIMARY KEY (participant_id, name)
-) WITHOUT ROWID;
+);

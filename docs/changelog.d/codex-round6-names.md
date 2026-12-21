@@ -13,6 +13,9 @@ Section: Added
   claims, stale edits, local moderation, privacy and rate limits. The
   163 socket and room tests covered live tabs and join races. The schema-35 upgrade
   fixture preserves saved position, consent, notebook and recorded speech.
+  A full-suite upgrade check caught the new table missing its SQLite
+  row identifier. With ordinary row storage restored, 35 schema, name
+  and wheel-inventory tests passed, including that upgrade check.
   Ruff passed. See the PR for full checks and browser integration.
   **Irreversibility check:** migration 0036 adds the operational table
   `participant_former_names` for the owner-requested uniqueness check.
