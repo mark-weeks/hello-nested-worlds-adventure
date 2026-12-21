@@ -162,9 +162,11 @@ Steps:
   reply carries `"ai": false`, then set it back to `0` and confirm
   `"ai": true`.
 - [ ] Know the three operator commands before anyone plays, each run as
-  `fly ssh console -a enfolded-staging -C "python main.py …"`. Until the twin
-  runs an image with the data-directory fix, write `env HOME=/data python
-  main.py …` instead, or the command acts on an empty database
+  `fly ssh console -a enfolded-staging -C "python main.py …"`. Images built
+  from #205 or later carry the data-directory fix, and the Deploy staging
+  workflow has deployed such images since 13 December, so the plain command
+  reaches the served database. On an older image, write `env HOME=/data
+  python main.py …` instead, or the command acts on an empty database
   ([why](fly-deployment.md#operator-sessions-and-the-database)):
   - `report list` and `report list --state acknowledged`: the two unresolved
     report queues. The first alone hides acknowledged cases. Check both after
@@ -180,6 +182,16 @@ Steps:
 
 A latched spend stop during a session ends the AI-on part of that session.
 Do not attempt a clear on the twin (L5).
+
+## After a deploy that adds a migration
+
+A deploy from `main` at #235 or later moves the twin's database to schema 36
+on its first boot (`0035_participant_history`, `0036_participant_former_names`).
+The runbook's
+[schema-36 upgrade note](fly-deployment.md#same-schema-release-rollback)
+says what that costs and why an older image can no longer be rolled back to.
+On the disposable twin the Deploy staging workflow's own backup and `/health`
+steps are the check; nothing further is asked of the watch.
 
 ## When testing ends
 

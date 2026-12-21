@@ -1,5 +1,7 @@
 # Discovery/return interfaces
 
+*The name, speech-history and contribution contracts below were checked against `main` at #236 (`f744fbd`) on 2026-12-21. Shared constellation progress on `/puzzle` is described in the [Player's Guide](../../static/guide.html) and implemented in `server/world_mechanics.py`.*
+
 **Current browser contract (2026-10-03):** New work uses Act and v3
 `/interventions/commit`, described in [ADR-028](../decisions/ADR-028-scale-native-autonomy.md).
 The situation routes below document legacy continuity: `/situation/choose` refuses
@@ -26,7 +28,8 @@ player sees the default until the owner publishes the profile.
 | `POST /profile/save` | `{bio,goals,avatar,published}` accepts a preset avatar ID, bio and goals of up to 500 characters each, and a boolean publication choice. Published text passes existing moderation. A definitive hold is HTTP 422 `{"error","held":true}` (same shape as an Ideas hold). A block stays HTTP 400. |
 | `POST /profile/avatar` | `{avatar}` accepts a preset avatar ID. Changes the avatar alone and leaves bio, goals, visibility and home as stored, so it runs no moderation screen. Used by the account menu. |
 | `POST /profile/home` | `{node}`; choose a previously visited canonical node, or empty string to clear. Private bookmark only. |
-| `GET /journal/data` | Owner, profile, at most 100 notes and at most eight relevant recorded material changes. Recency is not falsely labeled “since you left.” |
+| `GET /journal/data` | Owner, profile, at most 100 notes and at most eight relevant recorded material changes. Recency is not falsely labeled “since you left.” Its `achievements` hold the participant's own direct solves and first lightings in this world, across linked credentials, with the newest eight receipts (`persistence/participants.py::achievements`). The Journal shows them under **My contributions** (`/journal#contributions`). A receipt whose owner is ambiguous is left out; names, ambient solves, incoming ripples and mirrored twins earn nothing. |
+| `GET /speech/history?node_name=<name>` or `?agent_name=<name>` | The caller's own recorded Speak turns with exactly one place or one traveler, newest 20 (`server/speech_api.py`, `persistence/speech.py`). Read by participant across key rotation, so the caller owns the history; ambiguous owners, redacted turns and live traveler chat are excluded. Each turn carries `ai`, false for an authored identity answer. A reply that was never recorded (a quiet line, a hold, a decline) is not in this read; the client keeps recent unrecorded authored replies in page memory only until reload. This is a personal view: it changes nothing about what shared world history records or publishes. |
 | `POST /journal/note` | `{id,node,text}`; stable note ID of 8–80 characters, text up to 2,000 characters; empty text deletes that owner's note. A different owner cannot replace/delete it. |
 | `GET /situation` | Public definition/state plus this participant's choices/discoveries. Null if no situation was installed. |
 | `POST /situation/discover` | `{node}`; requires the caller's saved position there. Returns the authored clue and records operational discovery, not a chronicle visit. |
@@ -84,7 +87,7 @@ The normalized material intent is fingerprinted. Same ID/same intent returns
 the committed response; same ID/different intent returns 409. Receipt and effect
 commit or roll back together. A network timeout is ambiguous: retry the **same**
 ID. A deliberate later act needs a new ID. Legacy no-ID requests remain distinct
-acts. Both clients persist IDs until an authoritative response, with an in-memory
+acts. The browser client persists IDs until an authoritative response, with an in-memory
 fallback when browser storage is unavailable; that fallback cannot survive reload.
 
 `POST /interventions/commit` follows the same receipt rules (ADR-028) with one

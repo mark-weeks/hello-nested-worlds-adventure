@@ -389,6 +389,10 @@ receives the current question and its own movement memory. Both receive a
 short shared record from the place, rendered from the speaker’s perspective.
 On a place request the local event ID removes a duplicate from that record
 when the full exchange is already in the transcript. The ID stays local.
+The player's own view of up to 20 recorded exchanges (`GET /speech/history`,
+[contract](discovery-return.md)) is a read for the player and supplies no
+model context. These prompt tests establish what the model receives; whether
+the replies read better needs listening evidence, which has not been gathered.
 See the [Round 6 request captures and comparison plan](../evaluation/2026-12-21-voice-inputs.md).
 
 When changing models or cache structure, verify the selected provider/model's
