@@ -200,11 +200,11 @@ class TestAPlaceRemembersWhatWasAsked:
         assert all("earlier" not in t for t in turns[1:])
 
     def test_a_short_conversation_carries_no_count(self):
-        persistence.record_mutation(
+        event_id = persistence.record_mutation(
             5, "Fen", "PLAYER_SPEAK", "Ada",
             {"message": "hello", "reply": "hush", "identity": "ada"})
         assert persistence.get_player_exchanges(5, "Fen", "ada") == [
-            {"user": "hello", "assistant": "hush"}]
+            {"event_id": event_id, "user": "hello", "assistant": "hush"}]
 
     def test_the_voice_is_told_the_turns_are_its_memory(self, monkeypatch):
         seen = self._speak(monkeypatch, [

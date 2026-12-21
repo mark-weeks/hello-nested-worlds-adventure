@@ -153,7 +153,7 @@ class TestSpeakResolution:
         _post(f"{srv}/speak", {"node_name": real.name, "seed": 42,
                                "message": "second words", "player_name": "Ada"})
         assert seen["transcript"] == [
-            {"user": "first words", "assistant": "I heard: first words"},
+            {"event_id": speak_rows[0]["id"], "user": "first words", "assistant": "I heard: first words"},
         ]
 
     def test_speak_stores_full_message_and_reply_untruncated(self, srv, monkeypatch):
@@ -223,14 +223,14 @@ class TestNodeMemoryContent:
         assert "r" * (consciousness._MEM_REPLY_CHARS + 1) not in block
 
     def test_player_exchanges_round_trip(self):
-        persistence.record_mutation(
+        event_id = persistence.record_mutation(
             5, "Vault-11", "PLAYER_SPEAK", "Ada",
             {"message": "hello", "reply": "hush", "identity": "Ada"})
         persistence.record_mutation(
             5, "Vault-11", "PLAYER_SPEAK", "Bob",
             {"message": "other player", "identity": "Bob"})
         exchanges = persistence.get_player_exchanges(5, "Vault-11", "Ada")
-        assert exchanges == [{"user": "hello", "assistant": "hush"}]
+        assert exchanges == [{"event_id": event_id, "user": "hello", "assistant": "hush"}]
 
     def test_transcripts_key_on_credential_not_display_name(self):
         # Two players who both call themselves "Ada" must not share a

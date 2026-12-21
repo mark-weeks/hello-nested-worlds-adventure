@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 import pytest
 
 import consciousness
+import persistence
 from consciousness import LEVEL_VOICES, _level_voice, runtime
 from multiverse.generator import LEVELS
 from multiverse.node import SpatialNode
@@ -220,9 +221,8 @@ class TestSpeakSystemBlocks:
         assert "Tessera" in dyn
 
     def test_dynamic_block_names_the_current_speaker(self, captured_speak_call):
-        # The bible instructs "greet a returning visitor as returning"; that
-        # is inert unless the node is told who is speaking now. Passing the
-        # visitor's name closes the loop against the "by <name>" memory lines.
+        # Let a place address its visitor without asserting that anyone
+        # in the shared record with this name is the same person.
         node = SpatialNode(name="Vault-3", level="Room", properties={})
         consciousness.speak(node, "Remember me?", speaker="Ada")
         dyn = captured_speak_call["system"][1]["text"]
@@ -236,6 +236,26 @@ class TestSpeakSystemBlocks:
         consciousness.speak(node, "Who is there?")
         dyn = captured_speak_call["system"][1]["text"]
         assert "gives the name" not in dyn
+
+
+@pytest.mark.parametrize("law", [
+    "Newtonian", "Quantum", "Fractal", "Inverted", "Probabilistic", "Recursive",
+    "Viscous", "Crystalline", "Tidal", "Threadbare", "Palindromic", "Slow light", None,
+])
+def test_universe_laws_come_from_the_place_only(captured_speak_call, law):
+    # Cover every law in _props_universe and a place without a reading.
+    properties = {"laws_of_physics": law} if law else {}
+    node = SpatialNode("Test cosmos", "Universe", properties=properties)
+    consciousness.speak(node, "What laws do you obey?")
+    bible, context = (block["text"] for block in captured_speak_call["system"])
+    lore = consciousness.LEVEL_LORE["Universe"]
+    assert lore in bible
+    assert "laws_of_physics" in lore
+    if law:
+        assert law.casefold() not in lore.casefold()
+        assert f"laws_of_physics={law}" in context
+    else:
+        assert "laws_of_physics=" not in context
 
 
 @pytest.mark.parametrize("traveler", [False, True])
@@ -335,12 +355,10 @@ class TestAgentBibleStructure:
             )
 
     def test_agent_bible_carries_every_scale(self):
-        # The agent bible embeds all 11 scales so an agent voiced at any level
-        # has the full register catalog in its (would-be-cached) prefix.
-        for level in LEVEL_VOICES:
-            assert level in consciousness._AGENT_BIBLE, (
-                f"{level} missing from AGENT_BIBLE"
-            )
+        assert set(consciousness._TRAVELER_SCALES) == set(LEVELS)
+        for level, note in consciousness._TRAVELER_SCALES.items():
+            assert f"{level} — {note}" in consciousness._AGENT_BIBLE
+            assert LEVEL_VOICES[level] not in consciousness._AGENT_BIBLE
 
 
 class TestBibleCacheEffectiveness:
@@ -355,7 +373,7 @@ class TestBibleCacheEffectiveness:
     def test_world_bible_carries_lore_for_every_level(self):
         for level in consciousness.LEVEL_LORE:
             assert consciousness.LEVEL_LORE[level] in consciousness._WORLD_BIBLE
-            assert consciousness.LEVEL_LORE[level] in consciousness._AGENT_BIBLE
+            assert consciousness.LEVEL_LORE[level] not in consciousness._AGENT_BIBLE
 
     def test_bibles_teach_the_effect_properties(self):
         for marker in ("stabilized", "disturbed", "corrupted", "fractured"):
@@ -565,3 +583,145 @@ class TestCadenceIsNotShared:
     def test_travelers_are_told_the_scale_notes_are_not_their_voice(self):
         assert "Do not take the voice" in consciousness._AGENT_BIBLE
         assert "Do not take the voice" not in consciousness._WORLD_BIBLE
+
+
+class TestSpeakerAttribution:
+    """Capture each speaker's request after the real SQLite memory reads."""
+
+    def test_a_room_carries_its_reply_once_and_sela_knows_who_said_it(self, captured_speak_call):
+        room = SpatialNode("Gallery", "Room", properties={"lighting": "bright"})
+        line = "I have light again."
+        identity = "opaque-participant"
+        persistence.record_mutation(
+            382, room.name, "PLAYER_SPEAK", "Visitor",
+            {"message": "Is the light back?", "reply": line, "identity": identity})
+        persistence.record_mutation(
+            382, room.name, "AGENT_VOICE", "Visitor",
+            {"agent": "Sela", "message": "Are you staying?", "reply": "I'm passing through."})
+        persistence.record_mutation(
+            382, room.name, "AGENT_TALK", None,
+            {"a": "Tessera", "b": "Vex", "lines": [{"speaker": "Vex", "line": "A good repair."}]})
+        history = consciousness.history_for_voice(382, room.name)
+        turns = persistence.get_player_exchanges(382, room.name, identity)
+        question = "Who said that?"
+        consciousness.speak(room, question, history=history, transcript=turns)
+        context = captured_speak_call["system"][1]["text"]
+        assert "Is the light back?" not in context and line not in context
+        assert captured_speak_call["messages"] == [
+            {"role": "user", "content": "Is the light back?"},
+            {"role": "assistant", "content": line},
+            {"role": "user", "content": question},
+        ]
+        assert 'Sela answered: "I\'m passing through."' in context
+        assert "you overheard Tessera and Vex" in context
+        assert identity not in context and "event_id" not in context
+
+        consciousness.voice_agent(types.SimpleNamespace(name="wanderer"), "Sela", room,
+                                  question, history=history)
+        context = captured_speak_call["system"][1]["text"]
+        assert context.count(line) == 1 and f'the place answered: "{line}"' in context
+        assert "you answered" not in context and "you overheard" not in context
+        assert 'Sela answered: "I\'m passing through."' in context
+        assert "the place recorded Tessera and Vex" in context
+        assert captured_speak_call["messages"] == [{"role": "user", "content": question}]
+        assert identity not in context and "event_id" not in context
+
+    def test_matching_words_or_names_never_identify_an_exchange(self, captured_speak_call):
+        room = SpatialNode("Gallery", "Room", properties={})
+        message, reply = "Is it fixed?", "It's still broken."
+        for identity in ("mine", "other"):
+            persistence.record_mutation(
+                382, room.name, "PLAYER_SPEAK", "Visitor",
+                {"message": message, "reply": reply, "identity": identity})
+        history = consciousness.history_for_voice(382, room.name)
+        turns = persistence.get_player_exchanges(382, room.name, "mine")
+        consciousness.speak(room, "What broke?", history=history, transcript=turns)
+        context = captured_speak_call["system"][1]["text"]
+        assert context.count(f'you answered: "{reply}"') == 1
+        assert captured_speak_call["messages"][1] == {"role": "assistant", "content": reply}
+        # Direct callers can still supply plain pairs without an event ID.
+        del turns[0]["event_id"]
+        assert consciousness._history_block(history, transcript=turns).count(reply) == 2
+
+    def test_omitting_a_turn_never_expands_the_shared_window(self, captured_speak_call):
+        room = SpatialNode("Gallery", "Room", properties={})
+        for i in range(11):
+            persistence.record_mutation(
+                382, room.name, "PLAYER_SPEAK", "Visitor",
+                {"message": f"Question {i}?", "reply": f"Answer {i}.", "identity": "mine"})
+        history = consciousness.history_for_voice(382, room.name)
+        turns = persistence.get_player_exchanges(382, room.name, "mine")
+        consciousness.speak(room, "Anything else?", history=history, transcript=turns)
+        context = captured_speak_call["system"][1]["text"]
+        assert "Answer 0." not in context
+        assert all(f"Answer {i}." in context for i in range(1, 5))
+        assert all(f"Answer {i}." not in context for i in range(5, 11))
+        assert [m["content"] for m in captured_speak_call["messages"] if m["role"] == "assistant"] == [
+            f"Answer {i}." for i in range(5, 11)]
+
+    def test_redaction_leaves_no_words_or_extra_count(self, captured_speak_call):
+        room = SpatialNode("Gallery", "Room", properties={})
+        for i in range(7):
+            persistence.record_mutation(
+                382, room.name, "PLAYER_SPEAK", "Visitor",
+                {"message": f"Visible {i}", "reply": f"Reply {i}", "identity": "mine"})
+        for kind in ("PLAYER_SPEAK", "AGENT_VOICE", "AGENT_TALK"):
+            event = persistence.record_mutation(
+                382, room.name, kind, "Withheld",
+                {"message": "Hidden question", "reply": "Hidden reply", "identity": "mine",
+                 "lines": [{"speaker": "Vex", "line": "Hidden line"}]})
+            persistence.redact_mutation(event, reason="Hidden reason")
+        persistence.record_mutation(382, room.name, "PLAYER_CHAT", "Withheld", {"text": "Hidden chat"})
+        turns = persistence.get_player_exchanges(382, room.name, "mine")
+        assert [t["user"] for t in turns] == [f"Visible {i}" for i in range(1, 7)]
+        assert turns[0]["earlier"] == 1
+        assert len(consciousness.history_for_voice(382, room.name, limit=7)) == 7
+        # The renderer must also defend callers that supplied a raw window.
+        raw = persistence.get_node_history(382, room.name)
+        for traveler in (True, False):
+            if traveler:
+                consciousness.voice_agent(types.SimpleNamespace(name="wanderer"), "Sela", room,
+                                          "What happened?", history=raw)
+            else:
+                consciousness.speak(room, "What happened?", history=raw, transcript=turns)
+            prompt = str(captured_speak_call)
+            assert "Visible 0" in prompt
+            for text in ("Hidden", "[redacted]", "Withheld"):
+                assert text not in prompt
+
+    def test_travelers_see_the_places_scars_without_wearing_them(self, captured_speak_call, monkeypatch):
+        monkeypatch.setattr(consciousness, "_senses_of", lambda node: {"memory": True, "scar": 2})
+        room = SpatialNode("Gallery", "Room", properties={})
+        consciousness.speak(room, "What happened?")
+        assert "2 scars across you" in captured_speak_call["system"][1]["text"]
+        consciousness.voice_agent(types.SimpleNamespace(name="tender"), "Tessera", room,
+                                  "What happened?")
+        context = captured_speak_call["system"][1]["text"]
+        assert "2 scars across the place" in context and "across you" not in context
+
+
+def test_practical_followup_goes_to_the_place_and_each_traveler_in_their_own_voice(captured_speak_call):
+    from agents.roster import PROFILES
+
+    room = SpatialNode("Library", "Room", properties={"lighting": "dim"})
+    history = [{"type": "PUZZLE_SOLVED", "player": "Visitor", "data": {}}]
+    question = "Who opened it? Say it plainly."
+    for profile in (None, *PROFILES):
+        if profile:
+            consciousness.voice_agent(types.SimpleNamespace(name=profile.persona), profile.name,
+                                      room, question, history=history)
+        else:
+            consciousness.speak(room, question, history=history)
+        bible, context = (block["text"] for block in captured_speak_call["system"])
+        assert "answer in plain language in the first sentence" in bible
+        assert "NEVER reveal" in bible
+        assert "lighting=dim" in context and "puzzle solved, by Visitor" in context
+        assert captured_speak_call["messages"] == [{"role": "user", "content": question}]
+        if profile:
+            assert consciousness.CAST_VOICES[profile.name] in context
+            assert consciousness._ARCHETYPE_EXEMPLARS in bible
+            assert consciousness.LEVEL_LORE["Room"] not in bible
+        else:
+            assert consciousness.place_temperament(room.name)[1] in context
+            assert consciousness.LEVEL_LORE["Room"] in bible
+            assert consciousness._ARCHETYPE_EXEMPLARS not in bible

@@ -382,6 +382,15 @@ For flat voices, inspect which world-state the dynamic prompt omits before chang
 model. This is a diagnostic starting point, not a conclusion that model capability can
 never be the bottleneck. Compare representative voices when evaluating a model change.
 
+Keep first-person scale examples in the place prompt. A traveler sees separate
+field notes, their archetype and, for a cast member, their individual voice.
+The place receives up to six exchanges with this visitor. The traveler
+receives the current question and its own movement memory. Both receive a
+short shared record from the place, rendered from the speaker’s perspective.
+On a place request the local event ID removes a duplicate from that record
+when the full exchange is already in the transcript. The ID stays local.
+See the [Round 6 request captures and comparison plan](../evaluation/2026-12-21-voice-inputs.md).
+
 When changing models or cache structure, verify the selected provider/model's
 current cache semantics and minimum against official documentation. The existing
 `cached_prefix_meets_minimum()` and startup `warn_if_cache_ineffective()` guard
@@ -454,8 +463,9 @@ below and not verified live with any provider.
   (`ANSWERS_EVER_SHIPPED`). A place's answer stays only in the
   asker's own transcript with that place (`persistence.get_player_exchanges`, keyed
   by their invite credential, or by display name without one), so the place's next
-  turns with them (the transcript holds their last three exchanges there) see it as
-  an earlier exchange; an agent's answer reaches no later prompt. That retention
+  turns with them see it as an earlier exchange. Redacted rows contribute
+  neither text nor counts to that transcript. An agent's authored identity
+  answer reaches no later prompt. That retention
   is itself a relay path: a reply on one of those turns that restates the answer, as
   a model given the transcript may, is recorded as an ordinary `PLAYER_SPEAK` row,
   and later voices at that node quote it, authored words and all. Neither it nor
@@ -463,10 +473,10 @@ below and not verified live with any provider.
   path is filtered. A later reply that is exactly an authored line, whitespace
   aside, is left out with its question like the authored answer itself. Voices
   read history through `consciousness.history_for_voice`, which keeps the newest
-  10 rows that are not identity exchanges. It reads 50 rows, and further back
-  (up to the 1,000-row cap) only while identity exchanges leave fewer than 10,
-  so they push no ordinary row out of a voice's window unless more than 990 of
-  a node's newest 1,000 rows are identity exchanges. With the AI kill switch on, or with the flag
+  10 eligible rows of public history. It reads 50 rows, then further back
+  (up to the 1,000-row cap) only while redactions or identity exchanges leave
+  fewer than 10. Removing duplicates happens after this limit. With the
+  AI kill switch on, or with the flag
   unset and no provider configured for the route (places then answer in per-scale
   silence), the answer is given and nothing is recorded: in those modes every other
   line gets authored silence and writes no row. With the kill switch on, a line the

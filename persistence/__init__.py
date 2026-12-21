@@ -838,8 +838,10 @@ def get_player_exchanges(world_seed: int, node_name: str, identity: str,
     themselves "Ada" do not share a memory, and renaming yourself does not
     orphan yours. (SQLite-ism: json_extract — see the dialect seam note.)
 
-    Each entry is {"user": <what they said>, "assistant": <what the node
-    answered, if recorded>}. When the two have spoken more often than
+    Each entry carries user and assistant text plus the source event_id.
+    The ID is for matching the short shared history against this transcript
+    locally, never a model message. Redacted exchanges contribute neither
+    words nor counts. When the two have spoken more often than
     `limit`, the first entry carries "earlier": how many older exchanges
     are not included, so a voice can say that it remembers more than it can
     quote, and never that nothing was said.
@@ -851,9 +853,10 @@ def get_player_exchanges(world_seed: int, node_name: str, identity: str,
     placeholders = ",".join("?" for _ in aliases)
     with _connect() as conn:
         rows = conn.execute(
-            f"""SELECT data FROM world_mutations
+            f"""SELECT id, data FROM world_mutations
                WHERE world_seed = ? AND node_name = ?
                  AND mutation_type = 'PLAYER_SPEAK'
+                 AND json_extract(data, '$.redacted') IS NULL
                  AND json_extract(data, '$.identity') IN ({placeholders})
                ORDER BY recorded_at DESC, id DESC LIMIT ?""",
             (world_seed, node_name, *aliases, limit),
@@ -862,14 +865,15 @@ def get_player_exchanges(world_seed: int, node_name: str, identity: str,
             f"""SELECT COUNT(*) FROM world_mutations
                WHERE world_seed = ? AND node_name = ?
                  AND mutation_type = 'PLAYER_SPEAK'
+                 AND json_extract(data, '$.redacted') IS NULL
                  AND json_extract(data, '$.identity') IN ({placeholders})""",
             (world_seed, node_name, *aliases),
         ).fetchone()[0] if len(rows) == limit else len(rows)
     out: list[dict[str, Any]] = []
-    for (blob,) in reversed(rows):
+    for event_id, blob in reversed(rows):
         data = json.loads(blob) if blob else {}
         if data.get("message"):
-            out.append({"user": data["message"], "assistant": data.get("reply")})
+            out.append({"event_id": event_id, "user": data["message"], "assistant": data.get("reply")})
     if out and total > len(rows):
         out[0]["earlier"] = total - len(rows)
     return out
