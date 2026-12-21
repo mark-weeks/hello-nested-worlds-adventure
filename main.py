@@ -1007,7 +1007,7 @@ def cmd_speak(args):
     history = consciousness.history_for_voice(args.seed, target.name)
     try:
         response = consciousness.speak(
-            target, args.message, history=history,
+            target, args.message, history=history, world_seed=args.seed,
             ripple_score=persistence.get_ripple_score(args.seed, target.name),
             hinge=wrap.is_hinge(args.seed, target.name),
         )

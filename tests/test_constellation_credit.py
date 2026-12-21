@@ -221,3 +221,52 @@ def test_container_attempt_and_child_attempt_group_only_their_sets_renewals(http
     assert 'constellation' not in child and child['parent_constellation']['node'] == place.name
     assert _read(http, place)['constellation'] == child['parent_constellation']
     assert groups == [members, members, members]
+
+
+@pytest.mark.parametrize('level', ['Region', 'Galaxy'])
+def test_voices_know_first_light_after_renewal_outside_recent_history(
+        level, accounts, http, monkeypatch):
+    """Exercise both voice routes with Puzzle's public record and a local provider stub."""
+    from types import SimpleNamespace
+    from consciousness import runtime
+    from server import guard, moderation
+
+    a, b = accounts
+    place = _container(level)
+    left, right = place.children
+    _solve(http, left, a)
+    progress = _solve(http, right, b)['parent_constellation']
+    assert progress['completed_by'] == 'Bea'
+    persistence.record_mutation(SEED, right.name, 'PUZZLE_REARM', None, {})
+    again = _solve(http, right, a, epoch=1)['parent_constellation']
+    assert again['members'][1]['solver'] == 'Ada'
+    for _ in range(11):
+        persistence.record_mutation(SEED, place.name, 'AGENT_VISIT', None, {'agent': 'Tessera'})
+    persistence.record_mutation(SEED, place.name, 'CONSTELLATION_COMPLETE', 'Elsewhere',
+                                {'_hop': 1, '_origin': 'Another', 'children': 2})
+    captured = []
+
+    def generate(**request):
+        captured.append(request)
+        return runtime.Completion('A spoken response.', True)
+
+    monkeypatch.delenv(guard.DISABLE_AI_ENV, raising=False)
+    monkeypatch.setattr(runtime, 'configured', lambda *args, **kwargs: True)
+    monkeypatch.setattr(runtime, 'generate', generate)
+    monkeypatch.setattr(moderation, 'screen', lambda *args, **kwargs: SimpleNamespace(allowed=True))
+    question = 'Who first lit this constellation? Which question was last?'
+    for path, extra in [('/speak', {}), ('/agent/voice', {'agent_name': 'Tessera'})]:
+        status, response, _ = http(path, key=a, body={
+            'message': question, 'node_name': place.name, **extra})
+        assert status == 200 and response['response'] == 'A spoken response.'
+        request = captured[-1]
+        fixed, context = request['system']
+        assert fixed.cacheable and not context.cacheable
+        assert request['messages'][-1]['content'] == question
+        assert 'first lit by "Bea"' in context.text
+        assert progress['completed_at'][:10] + ' UTC' in context.text
+        assert 'first lit by "Ada"' not in context.text
+        assert 'first lit by "Elsewhere"' not in context.text
+        for private in (participants.identify(b)['id'], persistence._credential_digest(b)[:16],
+                        get_puzzle(SEED, right, 1).answer):
+            assert private not in context.text
