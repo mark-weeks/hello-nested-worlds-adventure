@@ -99,11 +99,13 @@ test('scene: four scales, two objects and observed before/after states',async({p
       const choice=act(page).getByRole('button',{name:sample.operation[0].toUpperCase()+sample.operation.slice(1),exact:true});
       await expect(choice).toBeEnabled();await page.waitForLoadState('networkidle');
       const before=await page.locator('.world-layout').getAttribute('style');
+      const description=page.locator('#node-description');
+      const beforeText=await description.textContent();
       const bounds=await choice.boundingBox();
       await capture(page,`comparison-${index}-before`);
       await choice.click();await expect(act(page).getByRole('status')).toContainText('attempts');
       await expect.poll(()=>page.locator('.world-layout').getAttribute('style')).not.toBe(before);
-      await expect(page.locator('#node-description')).not.toHaveText(sample.before.senses.description);
+      await expect(description).not.toHaveText(beforeText);
       await expect(choice).toBeEnabled();
       const afterBounds=await choice.boundingBox();
       expect(afterBounds.width).toBe(bounds.width);expect(afterBounds.x).toBe(bounds.x);

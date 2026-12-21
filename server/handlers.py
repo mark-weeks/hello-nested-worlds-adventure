@@ -687,7 +687,7 @@ class Handler(BaseHTTPRequestHandler):
                         "/guide", "/register", "/register.js", "/favicon.ico",
                         "/participation.js", "/participation.css", "/reporting.js", "/reporting.css",
                         "/journal", "/journal.js", "/identity", "/identity.js", "/privacy", "/privacy.js",
-                        "/account-page.js", "/account.css", "/contributions.js", "/ideas", "/ideas.js"):
+                        "/account-page.js", "/account.css", "/avatars.js", "/contributions.js", "/ideas", "/ideas.js"):
             return True
         if stripped == "/app" or path.startswith("/app/") or path.startswith("/media/"):
             return True
@@ -789,13 +789,11 @@ class Handler(BaseHTTPRequestHandler):
             file_path.resolve().relative_to(_FRONTEND_DIR.resolve())
         except ValueError:
             return self._send_error("forbidden", 403)
-        # Hashed assets are content-addressed: a missing one must never be
-        # answered with the SPA shell, which would then be cached immutably
-        # under a script URL. The fallback is for application routes only.
-        if rel.startswith("assets/") and (not file_path.exists() or file_path.is_dir()):
-            return self._send_error("not found", 404)
-        # SPA fallback: unknown paths get index.html so client-side routing works
-        if not file_path.exists() or file_path.is_dir():
+        # The SPA fallback is only for application routes. Never substitute
+        # HTML for artwork or cache it under an immutable script URL.
+        if not file_path.is_file():
+            if rel.startswith(("assets/", "avatars/")) or rel in ("favicon.ico", "favicon.svg"):
+                return self._send_error("not found", 404)
             file_path = _FRONTEND_DIR / "index.html"
         if not file_path.exists():
             return self._send_error("not built — run: cd frontend && npm install && npm run build", 404)
@@ -806,6 +804,10 @@ class Handler(BaseHTTPRequestHandler):
             mime = "application/javascript"
         elif file_path.suffix == ".css":
             mime = "text/css"
+        elif file_path.suffix == ".svg":
+            mime = "image/svg+xml"
+        elif file_path.suffix == ".ico":
+            mime = "image/x-icon"
         content_type = mime or "application/octet-stream"
         self.send_response(200)
         self.send_header("Content-Type", content_type)
@@ -990,7 +992,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_file(_STATIC_DIR / "ideas.js", content_type="application/javascript; charset=utf-8")
         elif path in ("/journal", "/identity", "/privacy"):
             self._send_file(_STATIC_DIR / (path[1:] + ".html"))
-        elif path in ("/journal.js", "/identity.js", "/privacy.js", "/account-page.js", "/contributions.js"):
+        elif path in ("/journal.js", "/identity.js", "/privacy.js", "/account-page.js", "/avatars.js", "/contributions.js"):
             self._send_file(_STATIC_DIR / path[1:], content_type="application/javascript; charset=utf-8")
         elif path in ("", "/", "/map"):
             # /map was the original explorer's address. Old links and
@@ -1039,13 +1041,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"status": "ok"})
 
         elif path == "/favicon.ico":
-            # Browsers request this automatically; there's no icon, so answer
-            # 204 (ungated) instead of letting it fall through to a gated 403
-            # that clutters every tester's devtools console and the access log.
-            self.send_response(204)
-            self._send_security_headers()
-            self.end_headers()
-            self._resp_len = 0
+            # Serve the same icon for automatic browser requests and the app.
+            self._send_file(_FRONTEND_DIR / "favicon.ico", "image/x-icon")
 
         elif path == "/worlds":
             worlds = persistence.list_worlds()

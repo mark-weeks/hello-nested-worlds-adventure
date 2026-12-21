@@ -32,10 +32,22 @@ const MAX_WORLD_DEPTH = 11;
 const MAX_EVENTS    = 40;
 const MAX_TRANSIENTS = 12;
 const MAX_HISTORY   = 12;  // how much of the world's past backfills the feed
+// Only these causal events can alter a place's properties at the material
+// threshold (multiverse/effects.py). Other ripples are still seen and heard.
+const MATERIAL_EVENTS = new Set(["PUZZLE_SOLVED", "DANGER_ALERT", "STRUCTURAL_CHANGE"]);
+const EFFECT_THRESHOLD = 0.3;
+const PAGE_KEY = betaKey();
 const NAME_KEY      = "nw_player_name";
 const LAST_NODE_KEY = "nw_last_node";   // resume: the node the player last stood on
 const LAST_DEPTH_KEY = "nw_view_depth"; // resume: enough of the prefix to contain it
 const INTRO_SEEN    = "nw_seen_intro";  // also read by the no-build pages
+
+// Another tab can open a different invitation while this socket is alive.
+function rememberName(name) {
+  try {
+    if ((localStorage.getItem("nw_beta_key") || "") === PAGE_KEY) localStorage.setItem(NAME_KEY, name);
+  } catch { /* the name still changes on screen */ }
+}
 
 // The world's recent past is rendered into the event feed on load (via the
 // shared mutations.js) so a new arrival sees a world already in motion —
@@ -155,7 +167,16 @@ export default function App() {
   // Why the world did not open, while it has not: { kind, line } from the
   // shared rule (an invite to open, a refused invitation, or a retry).
   const [unopened, setUnopened]   = useState(null);
-  const [playerName, setPlayerName] = useState(() => localStorage.getItem(NAME_KEY) || urlName() || "");
+  // Changing a display name must not reconnect the socket or repeat a join.
+  // For invited players the server resolves the current name on every join.
+  const [joinName, setJoinName] = useState(() => localStorage.getItem(NAME_KEY) || urlName() || "");
+  const [registeredName, setRegisteredName] = useState("");
+  const playerName = registeredName || joinName;
+  function showRegisteredName(name) {
+    if (!PAGE_KEY || !name) return;
+    setRegisteredName(name);
+    rememberName(name);
+  }
   const [introSeen, setIntroSeen] = useState(() => !!localStorage.getItem(INTRO_SEEN));
   const [soundOn, setSoundOn] = useState(false);
   // The chosen volume is kept with the browser, like the pause choice.
@@ -436,6 +457,20 @@ export default function App() {
     if (!name) return Promise.resolve();
     return nodeRefresher.current(seed, name, notice).catch(() => {});
   }, [currentNodeName, seed]);
+  // A pump batch can land many times at the same place. Read its current
+  // state once for the burst, and only if the viewer is still there.
+  const causalRefresh = useRef(null);
+  useEffect(() => () => {
+    clearTimeout(causalRefresh.current);
+    causalRefresh.current = null;
+  }, [currentNodeName, seed]);
+  const scheduleRefresh = () => {
+    if (causalRefresh.current !== null) return;
+    causalRefresh.current = setTimeout(() => {
+      causalRefresh.current = null;
+      refreshCurrentNode();
+    }, 250);
+  };
   // The composer reports its own acceptance; keyed on the same event as the
   // broadcast, the two refreshes become one read.
   const onComposerChanged = useCallback((name, notice) => refreshCurrentNode(name, notice), [refreshCurrentNode]);
@@ -447,12 +482,16 @@ export default function App() {
   const [chatDraft] = useState(createChatDraft);
   const [chatRestore] = useState(createChatRestore);
 
-  const { connected, sendMessage } = useWorldSocket(seed, playerName, {
+  const { connected, sendMessage } = useWorldSocket(seed, joinName, {
     // The welcome roster: everyone already present when we connect. Without
     // this, a joining player sees an empty world until someone acts.
     onWelcome: (msg) => {
       const previousViewer = liveViewerId.current;
       const viewer = msg.participant_id || null;
+      if (viewer && msg.session_id) {
+        const self = msg.players?.find(p => p.session_id === msg.session_id && p.participant_id === viewer);
+        showRegisteredName(self?.name);
+      }
       setEvents(feed => globalThis.EnfoldedClient.liveEventsAfterWelcome(feed, previousViewer, viewer));
       setChatLines(lines => globalThis.EnfoldedClient.liveEventsAfterWelcome(lines, previousViewer, viewer));
       // The first welcome says whose tab this is; saved lines are for that viewer only.
@@ -538,6 +577,14 @@ export default function App() {
       setPlayers(p => [...p.filter(x => x.session_id !== msg.session_id), { ...msg, node: msg.node || "" }]);
       pushEvent({ type: "system", liveParticipant: msg.participant_id, text: `${msg.name} joined` });
     },
+    onPlayerRenamed: ({ participant_id, name }) => {
+      if (!participant_id || !name || blockIds.current.has(participant_id)) return;
+      if (participant_id === liveViewerId.current) showRegisteredName(name);
+      // Rename existing live sessions only. A name is neither an arrival
+      // nor a reason to rewrite the attribution on an earlier message.
+      setPlayers(roster => roster.map(player =>
+        player.participant_id === participant_id ? { ...player, name } : player));
+    },
     onPlayerLeave: (msg) => {
       setPlayers(p => {
         const leaving = p.find(x => x.session_id === msg.session_id);
@@ -563,6 +610,11 @@ export default function App() {
       const text = causalNoticeLine(msg);
       if (text) pushEvent({ type: "causal", ...eventLine(msg, text), kind: msg.kind, node: msg.node, strength: msg.strength });
       if (msg.node === currentNodeName) {
+        // Staged arrivals and heartbeat actions carry a recorded event ID.
+        // A player's puzzle solve has its own refresh and an unnumbered echo.
+        if (msg.event_id != null && MATERIAL_EVENTS.has(msg.kind) && msg.strength >= EFFECT_THRESHOLD) {
+          scheduleRefresh();
+        }
         pushTransient({ kind: "ripple", strength: msg.strength ?? 1.0,
                         eventKind: msg.kind, duration: 1500 });
       }
@@ -595,6 +647,7 @@ export default function App() {
                         `${msg.children} ${msg.of || "children"} is resolved` +
                         (msg.by ? ` (completed by ${msg.by})` : "") });
       if (msg.node === currentNodeName) {
+        scheduleRefresh();
         pushTransient({ kind: "solve", duration: 2500 });
       }
     },
@@ -778,7 +831,16 @@ export default function App() {
   const travel = useCallback((path) => {
     const outside = sealRef.current && !sealRef.current.opened ? sealRef.current.room : null;
     const stop = thresholdOn(path, stackRef.current, outside);
-    if (!stop) { setNodeStack(path); return; }
+    if (!stop) {
+      setNodeStack(path);
+      // Travel immediately on the cached path. A peer's action or delayed
+      // arrival while we were away can have changed the destination.
+      const destination = path.at(-1)?.name;
+      if (destination && destination !== currentNodeNameRef.current) {
+        nodeRefresher.current(seedRef.current, destination).catch(() => {});
+      }
+      return;
+    }
     setSealNotice(stop.notice);
     setNodeStack(stop.stack);
     nodeRefresher.current(seedRef.current, stop.notice.room).catch(() => {});
@@ -1011,8 +1073,8 @@ export default function App() {
   if (screen === "name") {
     return <NameEntry onSubmit={(name) => {
       enablePreferredSound();
-      localStorage.setItem(NAME_KEY, name);
-      setPlayerName(name);
+      rememberName(name);
+      setJoinName(name);
     }} />;
   }
 

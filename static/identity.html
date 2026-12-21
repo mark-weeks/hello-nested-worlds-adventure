@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="/app/favicon.svg" type="image/svg+xml" sizes="any">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Identity · Enfolded</title>
   <link rel="stylesheet" href="/account.css">
@@ -17,18 +19,35 @@
   <button id="retry" type="button" hidden>Load this page again</button>
   <main>
     <section id="identity" hidden>
-      <h2>Name on your invitation</h2>
-      <strong id="profile-name"></strong>
-      <p class="muted">Your traveler name comes from your invitation and cannot be edited here.</p>
+      <div class="portrait">
+        <span id="preview"></span>
+        <div>
+          <div class="row">
+            <strong id="profile-name"></strong>
+            <button id="edit-name" type="button" aria-expanded="false" aria-controls="name-form" hidden>Edit name</button>
+          </div>
+          <p class="muted">Other players see your traveler name even if your profile is unpublished.</p>
+        </div>
+      </div>
+      <form id="name-form" hidden>
+        <label for="traveler-name">New traveler name</label>
+        <input id="traveler-name" required type="text" autocomplete="off" spellcheck="false"
+               aria-describedby="name-help name-status">
+        <p id="name-help" class="muted">Choose a unique name up to 32 characters long. Earlier messages and actions keep the name you used then. Your previous names stay reserved for you.</p>
+        <div class="row">
+          <button type="submit">Save name</button>
+          <button type="button" id="cancel-name">Cancel</button>
+        </div>
+      </form>
+      <p id="name-status" role="status" aria-live="polite"></p>
       <p>Publishing shares your bio, goals and avatar with invited players. Your journal notes, home bookmark and live location stay off your profile.</p>
       <form id="profile-form">
         <label for="bio">Bio</label><textarea id="bio" maxlength="500"></textarea>
         <label for="goals">Goals you choose to share</label><textarea id="goals" maxlength="500"></textarea>
-        <label for="avatar">Avatar</label>
-        <select id="avatar">
-          <option value="lantern">Lantern</option><option value="leaf">Leaf</option>
-          <option value="star">Star</option><option value="river">River</option>
-        </select>
+        <fieldset>
+          <legend>Avatar</legend>
+          <div id="avatars"></div>
+        </fieldset>
         <label class="row"><input type="checkbox" id="published"> Publish this profile to invited players</label>
         <button type="submit">Save profile</button>
       </form>

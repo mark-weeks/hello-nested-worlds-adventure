@@ -8,7 +8,13 @@ import sqlite3
 
 import persistence as db
 
-AVATARS = ("lantern", "leaf", "star", "river")
+# Stable profile IDs. Artwork may change without rewriting a saved choice.
+AVATARS = (
+    "lantern", "leaf", "star", "river",
+    "moth", "fox", "whale", "owl",
+    "compass", "key", "lyre", "prism",
+    "pilot", "scribe", "scout", "weaver",
+)
 
 
 class Unauthorized(ValueError):

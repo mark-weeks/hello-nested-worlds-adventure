@@ -15,7 +15,10 @@
     if (!key || !storage) return name;
     const previousKey = storage.getItem("nw_beta_key");
     const previousName = normalize(storage.getItem("nw_player_name"));
-    if (name ? name !== previousName : key !== previousKey) {
+    // An old copy of this very invitation can still carry a former name.
+    // Keep the last known name and arrival until the welcome confirms them.
+    if (key === previousKey && previousName) return previousName;
+    if (key !== previousKey && (!name || name !== previousName)) {
       storage.removeItem("nw_last_node");
       storage.removeItem("nw_last_address");
       storage.removeItem("nw_view_depth");

@@ -48,6 +48,18 @@ describe("pilot invitation and return", () => {
     expect(values.has("nw_view_depth")).toBe(false);
   });
 
+  it("an old invitation for the same key keeps the newer name and fallback position", async () => {
+    const {auth, values} = await enter("https://world.test/app?key=nw_same&name=Former", {
+      nw_beta_key: "nw_same", nw_player_name: "Current", nw_last_node: "Home-111",
+      nw_last_address: "111", nw_view_depth: "8",
+    });
+    expect(auth.urlName()).toBe("Current");
+    expect(values.get("nw_player_name")).toBe("Current");
+    expect(values.get("nw_last_node")).toBe("Home-111");
+    expect(values.get("nw_last_address")).toBe("111");
+    expect(values.get("nw_view_depth")).toBe("8");
+  });
+
   it("keeps the arrival fallback through credential rotation", async () => {
     const {auth, values} = await enter("https://world.test/app?key=nw_rotated&name=%20Ada%20", {
       nw_beta_key: "nw_previous", nw_player_name: "Ada",

@@ -274,6 +274,9 @@ def main() -> None:
             "static/media/score/pizzicato_d3.mp3",
             "static/media/score/pizzicato_d5.mp3",
             "static/clientlogic.js",
+            "static/avatars.js",
+            "static/app/favicon.ico",
+            "static/app/favicon.svg",
             "static/app/index.html",
         }
         missing = sorted(required - names)
@@ -301,9 +304,11 @@ def main() -> None:
             "persistence.init_db(); "
             f"assert persistence.known_schema_version() == {_SCHEMA_VERSIONS[-1]}; "
             "from consciousness import model_policy, model_dispatch; "
-            "from persistence import model_spend, community; "
+            "from persistence import model_spend, community, participants; "
             "from server import community_policy, community_api; "
             "from server.handlers import _STATIC_DIR; "
+            "assert all((_STATIC_DIR / 'app' / 'avatars' / f'{name}.svg').is_file() "
+            "for name in participants.AVATARS), 'Missing preset avatar artwork'; "
             "assert (_STATIC_DIR / 'guide.html').is_file(); "
             "assert persistence._MIGRATIONS_DIR.is_dir(); "
             "from server import idea_promotion; "
