@@ -21,6 +21,9 @@ def describe_place(level, properties, resonance):
         value = value.strip()
         return value[:1].upper() + value[1:].rstrip('.; ') + '.' if value else ''
 
+    def article(value):
+        return 'an' if value[0].lower() in 'aeiou' else 'a'
+
     current = []
     if level == 'Multiverse':
         if text('stability'):
@@ -28,30 +31,29 @@ def describe_place(level, properties, resonance):
         if number('hum_period_years') is not None:
             current.append(f"their hum cycles every {number('hum_period_years'):g} years")
     elif level == 'Universe':
-        if text('light_temper'):
-            current.append(f"the light is {text('light_temper')}")
+        if number('dark_matter_ratio') is not None:
+            current.append(f"the dark matter fraction is {number('dark_matter_ratio') * 100:g}%")
         if number('vacuum_hum_hz') is not None:
             current.append(f"the vacuum hums at {number('vacuum_hum_hz'):g} Hz")
-        if number('dark_matter_ratio') is not None:
-            current.append(f"dark matter holds {number('dark_matter_ratio') * 100:g}% of its balance")
+        if text('light_temper'):
+            current.append(f"the light is {text('light_temper')}")
     elif level == 'Galaxy':
-        if shape := text('shape'):
-            article = 'an' if shape[0].lower() in 'aeiou' else 'a'
-            current.append(f"the stars hold {article} {shape} form")
-        if text('dust'):
-            current.append(f"{text('dust')} dust lies between them")
         if number('star_density') is not None:
-            current.append(f"its stellar density is {number('star_density'):g}")
+            current.append(f"stellar density is {number('star_density'):g}")
         if number('drift_kmps') is not None:
-            current.append(f"it drifts at {number('drift_kmps'):g} km/s")
+            current.append(f"the galaxy drifts at {number('drift_kmps'):g} km/s")
+        if shape := text('shape'):
+            current.append(f"the stars hold {article(shape)} {shape} form")
+        if text('dust'):
+            current.append(f"{text('dust')} dust lies between the stars")
     elif level == 'Planetary System':
         if number('ecliptic_tilt_deg') is not None:
             current.append(f"the orbital plane tilts by {number('ecliptic_tilt_deg'):g} degrees")
         if type(p.get('asteroid_belt')) is bool:
             current.append('an asteroid belt circles here' if p['asteroid_belt'] else 'there is no concentrated asteroid belt')
     elif level == 'Planet':
-        if text('biome'):
-            current.append(f"the surface carries a {text('biome')} biome")
+        if biome := text('biome'):
+            current.append(f"{article(biome)} {biome} biome covers the surface")
         if number('day_length_hours') is not None:
             current.append(f"a day lasts {number('day_length_hours'):g} hours")
         if number('population') is not None:
@@ -101,7 +103,12 @@ def describe_place(level, properties, resonance):
 
     # These are durable material traces, not guesses about who acted or why.
     traces = []
-    for key, line in (('attuned', 'the membranes have been attuned'),
+    if p.get('disturbed') is True:
+        traces.append('a disturbance lingers here')
+    elif p.get('stabilized') is True:
+        traces.append('an answered question steadies this place')
+    for key, line in (('constellated', 'its constellation has been completed'),
+                      ('attuned', 'the membranes have been attuned'),
                       ('calibrated', 'the vacuum has been calibrated'),
                       ('kindled', 'a kindling remains in its history'),
                       ('aligned', 'its orbits have been aligned'),
@@ -126,4 +133,6 @@ def describe_place(level, properties, resonance):
     if resonance['echo']:
         traces.append('an outward resonance lingers' if resonance['echo'] > 0 else 'an inward resonance lingers')
 
-    return ' '.join(filter(None, (sentence(text('aspect')), sentence('; '.join(current)), sentence('; '.join(traces)))))
+    # A snapshot says what holds here, not which change came last. Keep
+    # readings and traces ahead of the longer, unchanging birth passage.
+    return ' '.join(sentence(part) for part in (*current, *traces, text('aspect')) if part)

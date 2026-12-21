@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from types import SimpleNamespace
+from urllib.parse import quote
 import json
 
 import pytest
@@ -24,6 +25,51 @@ def commit(http, name, steps, request, key=None):
         'node':name,'steps':[{'op':s} for s in steps],'version':3,'request_id':request})
     assert status == 200, result
     return result
+
+
+def description(http, name, key):
+    status, data, _ = http('/node?node_name=' + quote(name), key)
+    assert status == 200, data
+    return data['node']['senses']['description']
+
+
+def test_local_conditions_and_marks_lead_for_both_readers_without_rewriting_birth(http, accounts):
+    room = NODES['gallery']
+    arrive(http, room)
+    before = description(http, room, accounts[0])
+    assert before.startswith('The light is flickering. The air is smoke tinged.')
+    commit(http, room, ['illuminate'], 'gallery-light')
+    bright = description(http, room, accounts[1])
+    assert bright == before.replace('The light is flickering.', 'The light is bright.')
+    repeated = commit(http, room, ['illuminate'], 'gallery-light-again')
+    assert repeated['changed'] == {} and description(http, room, accounts[0]) == bright
+    commit(http, room, ['inscribe'], 'gallery-mark')
+    assert description(http, room, accounts[1]) == bright.replace(
+        'The air is smoke tinged.', 'The air is smoke tinged. An inscription remains.')
+    assert http('/wayback?node_name=' + quote(room) + '&at=0')[1]['node']['senses']['description'] == before
+
+    mechanism = NODES['regulator']
+    arrive(http, mechanism)
+    before = description(http, mechanism, accounts[1])
+    assert before.startswith('Its stone is corrupted. The surface is wax sealed.')
+    commit(http, mechanism, ['mend', 'polish'], 'mechanism-repair')
+    after = description(http, mechanism, accounts[1])
+    assert after == before.replace('corrupted', 'damaged').replace('wax sealed', 'mirror smooth')
+
+
+def test_delayed_action_does_not_change_the_description_before_settlement(http, accounts, monkeypatch):
+    galaxy = store.world_tree(382).children[0].children[0]
+    arrive(http, galaxy.name)
+    monkeypatch.setenv('NESTED_WORLDS_MATURATION_SCALE', '1')
+    monkeypatch.setattr(work, '_now', lambda: START)
+    before = description(http, galaxy.name, accounts[0])
+    assert before.startswith('Stellar density is 418.')
+    commit(http, galaxy.name, ['scatter'], 'scatter-later')
+    due = START + timedelta(seconds=work.maturation_seconds(galaxy.level))
+    assert work.advance(382, now=due - timedelta(seconds=1)) == 0
+    assert description(http, galaxy.name, accounts[1]) == before
+    assert work.advance(382, now=due) == 1
+    assert description(http, galaxy.name, accounts[1]) == before.replace('418', '376')
 
 
 def model(monkeypatch, answers):
