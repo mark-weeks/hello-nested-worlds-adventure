@@ -8,14 +8,12 @@ export default function SpeechThread({viewer, draft, node, seed, playerName, tar
   const place = target === "node";
   const name = place ? "this place" : target;
   const thread = JSON.stringify([seed, place ? "place" : "agent", place ? node : target]);
-  const [history, setHistory] = useState([]);
+  const [history, setHistory] = useState(null);
   const [unavailable, setUnavailable] = useState(false);
   const transcript = useRef(null);
-  // Count a send still in flight as local, including when the player
-  // returns before it lands. Older answers must come from the new read.
+  // A send still in flight when the player returns remains live.
   const [answered] = useState(() => new Set(draft.turns.filter(t => t.reply).map(t => t.key)));
-  const sent = draft.turns.filter(t => t.thread === thread && !answered.has(t.key));
-  const rows = joinedTurns(history, sent);
+  const rows = joinedTurns(history, draft.turns.filter(t => t.thread === thread), answered);
   const latest = rows.at(-1);
   const loading = latest?.reply === null;
   const active = draft.invite === inviteMark();
@@ -52,7 +50,7 @@ export default function SpeechThread({viewer, draft, node, seed, playerName, tar
   if (!active) return <p className="quiet">Your invitation changed. Reload to continue.</p>;
   return <>
     <p id="speech-audience" className="quiet">
-      {!place && "You’re speaking to an AI traveler. "}These exchanges become part of shared world history.
+      {!place && "You’re speaking to an AI traveler. "}Recorded exchanges become part of shared world history.
     </p>
     {unavailable && <p className="quiet">Earlier exchanges are unavailable. You can still speak.</p>}
     <div className="speech-thread" ref={transcript} role="region" aria-label={`Recent exchanges with ${name}`} tabIndex={rows.length ? 0 : undefined}>

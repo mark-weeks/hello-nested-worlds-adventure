@@ -73,13 +73,28 @@ export function useSpeech() {
   return {invite, session, drafts, turns, clear, edit, send};
 }
 
-// Only a fresh authenticated read restores earlier turns. A redacted or
-// unavailable turn cannot be resurrected from a local transcript on return.
-// Pending sends can overlap the read. One recorded turn gets one row.
-export function joinedTurns(history, sent) {
-  const posted = new Set(sent.map(turn => turn.reply?.turnId).filter(id => id != null));
-  return [...history.filter(row => !posted.has(row.id)).map(row => ({
+// Only a fresh authenticated read restores recorded text. Pending sends
+// can overlap that read, so one recorded turn must get just one row.
+export function joinedTurns(history, sent, answered) {
+  const live = sent.filter(turn => !answered.has(turn.key));
+  if (!history) return live.slice(-20);
+  const posted = new Set(live.map(turn => turn.reply?.turnId).filter(id => id != null));
+  const restored = history.filter(row => !posted.has(row.id)).map(row => ({
     key: "event-" + row.id, text: row.message, restored: true,
     reply: {kind: "reply", line: row.response, disclosure: row.ai === true ? "AI-generated reply" : null},
-  })), ...sent].slice(-20);
+  }));
+  // Insert temporary answers before the next confirmed turn in this
+  // thread. A missing receipt row (e.g. redaction) stays missing.
+  let before = restored.length;
+  for (let i = sent.length - 1; i >= 0; i--) {
+    const turn = sent[i];
+    if (!answered.has(turn.key)) continue;
+    if (turn.reply.temporary) {
+      restored.splice(before, 0, turn);
+    } else if (turn.reply.turnId != null) {
+      const index = restored.findIndex(row => row.key === "event-" + turn.reply.turnId);
+      if (index >= 0) before = index;
+    }
+  }
+  return [...restored, ...live].slice(-20);
 }

@@ -203,10 +203,21 @@ describe("speech that is not answered", () => {
 
   it("keeps the server's reply for any 2xx", async () => {
     const quiet = "The place is quiet for now.";
-    expect(await hear(answering(200, { response: quiet, ai: false }))).toEqual({ kind: "reply", line: quiet });
+    expect(await hear(answering(200, { response: quiet, ai: false })))
+      .toEqual({ kind: "reply", line: quiet, temporary: true });
     // A hold or a decline is the world's own voice, answered 200.
     const held = { response: "Say it another way.", ai: false, held: true };
     expect(await hear(answering(200, held))).toEqual({ kind: "reply", line: held.response });
+  });
+
+  it("never marks recorded, uncertain, declined or keyless replies as temporary", async () => {
+    const answer = { response: "I am a place.", ai: false };
+    expect(await hear(answering(200, { ...answer, turn_id: 42 })))
+      .toEqual({ kind: "reply", line: answer.response, turnId: 42 });
+    for (const change of [{ turn_id: "42" }, { turn_id: null }, { declined: true }, { response: " " }]) {
+      expect(await hear(answering(200, { ...answer, ...change }))).not.toHaveProperty("temporary");
+    }
+    expect(await hear(answering(200, answer), false)).not.toHaveProperty("temporary");
   });
 
   it("discloses a confirmed generated reply without changing the speaker's words", async () => {

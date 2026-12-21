@@ -19,10 +19,18 @@ Section: Fixed
   or programmatic saves on both account forms. Event summaries and details
   use local time with the original UTC timestamp retained. The glossary now
   matches Conditions, and fully solved sets missing a first lighting explain
-  how renewal can light them.
+  how renewal can light them. A second review found that opening Puzzle
+  erased an unrecorded identity answer. After a successful history check,
+  Speak now keeps recent authored replies without a receipt in page memory
+  across switches. Recorded text still comes from the new read. Reloading
+  or changing invitations clears temporary replies. Holds and declines
+  stay out of the restored conversation.
   **Verified:** 49 focused Chromium cases passed after review. The three
   account-form and notice cases also passed on the final code.
-  457 Vitest tests passed, along with 122 focused action tests in
+  The new browser case failed before the fix and passed with the real
+  history service in the combined build. The follow-up passed 14 targeted
+  Chromium cases, 88 Python tests and 460 Vitest tests. See the PR for CI.
+  Earlier checks passed 122 focused action tests in
   Python. Chromium at 390 pixels against the companion credit changes showed
   two solves, one finish and three dated Journal links. A delayed image after
   a repair triggered no extra generation request. Initial CI revealed early

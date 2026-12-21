@@ -5,6 +5,49 @@ import {enterUX, key, serveUX} from './ux-fixture.js';
 const orchard = 'Emberlit Orchard Terraces';
 const history = url => url.pathname === '/speech/history';
 
+test('an authored reply survives Puzzle in the same tab, but not a reload or a different viewer', async ({page}) => {
+  const server = await serveUX();
+  try {
+    // AI is off in the real fixture. The speech service answers without
+    // recording a turn. Supply only the companion history endpoint.
+    await page.route(history, route => route.fulfill({json: {turns: []}}));
+    const ready = () => page.waitForResponse(r => history(new URL(r.url())));
+    await Promise.all([ready(), enterUX(page, server, '/app', orchard)]);
+    const panel = page.getByRole('region', {name: 'Interact here'});
+    const transcript = panel.getByRole('region', {name: 'Recent exchanges with this place'});
+    const ask = async () => {
+      const box = panel.getByLabel('Message to this place');
+      await box.fill('Are you human?');
+      const [result] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === '/speak'),
+        box.press('Control+Enter'),
+      ]);
+      const answer = await result.json();
+      expect(answer.ai).toBe(false);
+      expect(answer.turn_id).toBeUndefined();
+      await expect(transcript).toContainText(answer.response);
+      return answer.response;
+    };
+    const answer = await ask();
+    await panel.getByRole('button', {name: 'Puzzle', exact: true}).click();
+    await Promise.all([ready(), panel.getByRole('button', {name: 'Speak', exact: true}).click()]);
+    await expect(transcript.getByText(answer, {exact: true})).toHaveCount(1);
+    await expect(transcript).toContainText('Are you human?');
+    const storage = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+    expect(storage).not.toContain(answer);
+    expect(storage).not.toContain('Are you human?');
+    await Promise.all([ready(), page.reload()]);
+    await expect(panel.locator('.speech-thread')).toBeEmpty();
+    await ask();
+    await page.evaluate(() => {
+      localStorage.setItem('nw_beta_key', 'nw_' + 'b'.repeat(32));
+      window.dispatchEvent(new Event('storage'));
+    });
+    await expect(panel.getByText('Your invitation changed.', {exact: false})).toBeVisible();
+    await expect(panel).not.toContainText(answer);
+  } finally { await server.close(); }
+});
+
 test('Speak keeps separate place and traveler threads, including authorized history after a reload', async ({page}) => {
   const server = await serveUX();
   try {
