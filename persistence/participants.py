@@ -76,6 +76,85 @@ def identify(key: str) -> dict:
     return {"id": participant, "name": name}
 
 
+# One current and up to three former names per participant, across key rotations.
+NAME_LIMIT = 4
+
+
+class NameLimitReached(ValueError):
+    """A new claim would exceed this participant's name allowance."""
+
+
+class ReservedName(ValueError):
+    """The name belongs to a world identity."""
+
+
+class StaleName(ValueError):
+    """The invitation's name changed after the player opened the editor."""
+
+
+def validate_name(name: str) -> str:
+    """Validate a new player name. The HTTP boundary also screens it locally."""
+    from agents.identities import canonical
+
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("A name is required.")
+    name = name.strip()
+    if len(name) > 32:
+        raise ValueError("A name can contain at most 32 characters.")
+    try:
+        name.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("A name must be plain text.") from None
+    if not db.name_is_visible_text(name):
+        raise ValueError(db.INVISIBLE_NAME_ERROR)
+    if canonical(name) is not None:
+        raise ReservedName("That name belongs to the world. Choose another name.")
+    return name
+
+
+def _reserve_previous_name(conn, participant: str, current: str, name: str) -> None:
+    """Keep each distinct claim exactly once, inside the rename transaction."""
+    requested = db.name_key(name)
+    if requested == db.name_key(current):
+        return  # Spelling changes need no extra reservation.
+    former = {db.name_key(raw): raw for (raw,) in conn.execute(
+        "SELECT name FROM participant_former_names WHERE participant_id=?", (participant,))}
+    if requested in former:
+        # The reclaimed name moves to invite_keys. Swap it with the old name
+        # so returning never costs a slot or releases a claim to someone else.
+        conn.execute("UPDATE participant_former_names SET name=? WHERE participant_id=? AND name=?",
+                     (current, participant, former[requested]))
+    elif len(former) >= NAME_LIMIT - 1:
+        raise NameLimitReached(
+            f"You can keep up to {NAME_LIMIT} different names. Choose a name you used before.")
+    else:
+        conn.execute("INSERT INTO participant_former_names(participant_id, name) VALUES (?, ?)",
+                     (participant, current))
+
+
+def rename(key: str, participant: str, name: str, *, expected_name: str) -> dict:
+    """Change just the current display name, preserving attribution and ownership."""
+    name = validate_name(name)
+    with db.transaction() as conn:
+        # An invitation can rotate, be revoked or become suspended after the
+        # request starts. Check ownership again under the same lock as minting.
+        digest, current = require_live_credential(conn, key)
+        owner = conn.execute("SELECT participant_id FROM participant_credentials "
+                             "WHERE credential_digest=?", (digest,)).fetchone()
+        if not owner or owner[0] != participant:
+            raise Unauthorized("A current personal invite is required.")
+        if expected_name != current:
+            raise StaleName("Your name has changed in another session. Reload to see your current name.")
+        if current != name:
+            # Speech history excludes keyless rows where the actor is the display name.
+            if db.name_key(name) == digest[:16] or any(
+                    claim["key"] != digest for claim in db._name_claims(conn, name)):
+                raise db.NameUnavailable(f"the name {name!r} is already registered")
+            _reserve_previous_name(conn, participant, current, name)
+            conn.execute("UPDATE invite_keys SET name=? WHERE key=?", (name, digest))
+    return {"id": participant, "name": name}
+
+
 def rotate(credential: str, replacement: str) -> dict:
     """Operator-only replacement, by secret or unique digest prefix; atomic."""
     if not replacement.startswith("nw_") or len(replacement) < 35:
@@ -93,6 +172,8 @@ def rotate(credential: str, replacement: str) -> dict:
         digest, name = rows[0]
         participant = _ensure(conn, digest)
         new_digest = db._credential_digest(replacement)
+        if new_digest[:16] == db.name_key(name):
+            raise ValueError("Choose a different replacement credential.")
         # Never merge independently issued accounts or resurrect an old alias.
         if conn.execute("SELECT 1 FROM participant_credentials WHERE credential_digest=?",
                         (new_digest,)).fetchone():

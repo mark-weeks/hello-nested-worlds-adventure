@@ -1271,3 +1271,27 @@ class TestAmbientMetricsSafeguards:
         assert _metrics(seed=SEED)["puzzle_failures"] == 3
         assert _metrics(seed=7)["puzzle_failures"] == 1
         assert _metrics()["puzzle_failures"] == 4
+
+
+def test_exclusion_follows_former_names_in_the_selected_archive(tmp_path):
+    key, rotated = "nw_" + "a" * 32, "nw_" + "b" * 32
+    persistence.mint_invite_key(key, "Élodie")
+    owner = participants.identify(key)["id"]
+    participants.rename(key, owner, "Mira", expected_name="Élodie")
+    participants.rotate(key, rotated)
+    assert persistence.revoke_invite_key(rotated)
+    archive = tmp_path / "renamed.db"
+    persistence.backup_to(archive)
+    identities = {_identity(key), _identity(rotated)}
+    with beta_metrics._connect_ro(archive) as conn:
+        assert beta_metrics.resolve_excluded(conn, [" e\u0301LODIE "]) == identities
+        assert beta_metrics.resolve_excluded(conn, ["Mira"]) == identities
+
+    # An older archive has only the then-current name. Never look to the
+    # live database for subsequent name claims or install new tables.
+    with sqlite3.connect(archive) as conn:
+        conn.execute("DROP TABLE participant_former_names")
+    with beta_metrics._connect_ro(archive) as conn:
+        assert beta_metrics.resolve_excluded(conn, ["Mira"]) == identities
+        with pytest.raises(ValueError, match="no registered player"):
+            beta_metrics.resolve_excluded(conn, ["Élodie"])

@@ -73,15 +73,14 @@ def cast_held_by_players() -> dict[str, tuple[str, ...]]:
     the cast member "Cartographer-9" took it (ADR-041 D5). The player keeps
     the name, the credential and the history. The cast member stays out of
     the world instead (`walking_cast`, `voiced`), so no agent acts or speaks
-    under a name a player holds. Revoked names count: they stay taken, and
-    their rows stay in the chronicle. One read of `invite_keys`, a row per
-    invited player. `python main.py invite duplicates` lists the same rows
-    for the operator.
+    under a name a player holds. Former and revoked names count because
+    their rows stay in the chronicle. `python main.py invite duplicates`
+    lists the same claims for the operator.
     """
     import persistence
     cast = set(WANDERER_CAST)
     held: dict[str, list[str]] = {}
-    for row in persistence.list_invite_keys(include_revoked=True):
+    for row in persistence.claimed_player_names():
         name = canonical(row["name"])
         if name in cast:
             held.setdefault(name, []).append(row["name"])

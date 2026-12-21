@@ -21,7 +21,7 @@ from server.rooms import (Player, agent_enter, agent_leave, agent_move, agents_s
                           broadcast, clear_rooms, get_room, snapshot)
 from tests.test_day_one_recording import _ws_connect, _ws_send_json
 from tests.test_server_rooms import FakeSock, StallSock, _wait_for
-from tests.test_ws_credential_lifetime import _until_type
+from tests.test_ws_credential_lifetime import _until_close, _until_type, _wait_rows
 
 
 KEY_C = 'nw_' + 'c' * 32
@@ -43,8 +43,8 @@ def server(accounts):
     thread.start()
     sockets = []
 
-    def request(key, body=None):
-        req = urllib.request.Request(f'http://127.0.0.1:{srv.server_port}/blocks',
+    def request(key, body=None, *, path='/blocks'):
+        req = urllib.request.Request(f'http://127.0.0.1:{srv.server_port}{path}',
             data=json.dumps(body).encode() if body is not None else None,
             headers={'X-Beta-Key': key, 'Content-Type': 'application/json'})
         try:
@@ -54,12 +54,12 @@ def server(accounts):
         with response:
             return response.status, json.load(response), dict(response.headers)
 
-    def join(key):
+    def join(key, *, wait=True):
         _acknowledge_study(key)
         sock, status = _ws_connect(srv.server_port, 382, 'ignored', invite_key=key)
         assert b'101' in status
         sockets.append(sock)
-        return sock, _until_type(sock, 'welcome')[0]
+        return sock, _until_type(sock, 'welcome')[0] if wait else None
 
     yield request, join
     for sock in sockets:
@@ -241,6 +241,89 @@ def test_real_sockets_one_way_all_tabs_reconnect_unblock_and_history(server, acc
     assert b not in json.dumps(leave)
 
 
+def test_rename_updates_live_tabs_and_visible_rosters_without_rewriting_history(
+        server, accounts, community_collection):
+    request, join = server
+    persistence.mint_invite_key(KEY_C, 'Cleo')
+    ada, first = join(accounts[0])
+    other, second = join(accounts[0])
+    bea, before = join(accounts[1])
+    cleo, blocked = join(KEY_C)
+    a, b, c = [participants.identify(key)['id'] for key in (*accounts, KEY_C)]
+    assert first['participant_id'] == second['participant_id'] == handle(a, a)
+    assert request(KEY_C, {'participant': handle(c, a), 'blocked': True})[0] == 200
+    assert {p['name'] for p in before['players']} == {'Ada', 'Bea'}
+    assert any(p['participant_id'] == handle(c, a) for p in blocked['players'])
+    for sock in (ada, other, bea, cleo):
+        _through_pong(sock)
+    history = persistence.get_mutations(382)
+    assert sum(r['player'] == 'Ada' and r['type'] == 'PLAYER_JOIN' for r in history) == 2
+
+    body = {'name': 'Mira', 'expected_name': 'Ada'}
+    assert request(accounts[0], body, path='/profile/name')[0] == 200
+    for sock, viewer in ((ada, a), (other, a), (bea, b)):
+        assert _through_pong(sock) == [
+            {'type': 'player_renamed', 'participant_id': handle(viewer, a), 'name': 'Mira'}]
+    assert _through_pong(cleo) == []
+    assert persistence.get_mutations(382) == history
+
+    # A stale edit must not publish, even to the editor's own tabs.
+    body['name'] = 'Rosa'
+    assert request(accounts[0], body, path='/profile/name')[0] == 409
+    for sock in (ada, other, bea, cleo):
+        assert _through_pong(sock) == []
+    _, after = join(accounts[1])
+    assert {p['session_id']: p['name'] for p in after['players']
+            if p['participant_id'] == handle(b, a)} == {
+                first['session_id']: 'Mira', second['session_id']: 'Mira'}
+    _ws_send_json(other, {'type': 'move', 'node': store.root_name(382)})
+    move, _ = _until_type(bea, 'player_move')
+    assert (move['name'], move['session_id']) == ('Mira', second['session_id'])
+    _ws_send_json(ada, {'type': 'chat', 'text': 'Hello from the first tab.'})
+    assert _until_type(bea, 'chat')[0]['name'] == 'Mira'
+    other.close()
+    leave, _ = _until_type(bea, 'player_leave')
+    assert (leave['name'], leave['session_id']) == ('Mira', second['session_id'])
+    assert len(_wait_rows(382, 'PLAYER_LEAVE', 'Mira', 1)) == 1
+    assert len(_wait_rows(382, 'PLAYER_MOVE', 'Mira', 1)) == 1
+    assert not any(m.get('participant_id') == handle(c, a) for m in _through_pong(cleo))
+
+
+@pytest.mark.parametrize('revoke', [False, True])
+def test_credential_change_between_upgrade_and_welcome(server, accounts, monkeypatch, revoke):
+    from server import protocol, websocket
+    request, join = server
+    bea, _ = join(accounts[1])
+    proceed = threading.Event()
+    original = websocket.ensure_addresses
+
+    def pause_before_enrollment(room):
+        original(room)
+        assert proceed.wait(5)
+
+    monkeypatch.setattr(websocket, 'ensure_addresses', pause_before_enrollment)
+    ada, _ = join(accounts[0], wait=False)  # Upgraded, not yet in the room.
+    try:
+        if revoke:
+            assert persistence.revoke_invite_key(accounts[0])
+        else:
+            body = {'name': 'Mira', 'expected_name': 'Ada'}
+            assert request(accounts[0], body, path='/profile/name')[0] == 200
+    finally:
+        proceed.set()
+    if revoke:
+        assert _until_close(ada) == (protocol.CLOSE_POLICY_VIOLATION, [])
+        assert _through_pong(bea) == []
+    else:
+        welcome, _ = _until_type(ada, 'welcome')
+        own = next(p for p in welcome['players'] if p['session_id'] == welcome['session_id'])
+        assert (own['name'], own['participant_id']) == ('Mira', welcome['participant_id'])
+        joined, prior = _until_type(bea, 'player_join')
+        assert joined['name'] == 'Mira' and not prior
+        assert len(_wait_rows(382, 'PLAYER_JOIN', 'Mira', 1)) == 1
+    assert all(row['player'] != 'Ada' for row in persistence.get_mutations(382))
+
+
 def test_writer_discards_queued_preblock_traffic_even_after_unblock():
     sock = FakeSock()
     player = Player('Ada', 382, 'root', 'a', sock, participant_id='a' * 32)
@@ -250,6 +333,7 @@ def test_writer_discards_queued_preblock_traffic_even_after_unblock():
     try:
         player.send({'type': 'chat', 'participant_id': target, 'text': 'stale'})
         assert _wait_for(lambda: player.outbox.empty())  # Dequeued, waiting for send lock.
+        player.send({'type': 'player_renamed', 'participant_id': target, 'name': 'stale'})
         player.set_blocks([{'id': target, 'name': 'Bea'}])
         player.set_blocks([])
     finally:

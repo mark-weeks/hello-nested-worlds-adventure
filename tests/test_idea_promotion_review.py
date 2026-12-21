@@ -215,7 +215,10 @@ def test_promotion_upgrade_preserves_main_and_board_data(monkeypatch, base_versi
                          'SELECT name FROM invite_keys WHERE key=? AND revoked_at IS NULL')
         db.init_db()
         key = 'nw_' + 'd' * 32
-        db.mint_invite_key(key, 'Upgrade fixture')
+        # The old schema predates the reservation check in current minting.
+        with db.transaction() as conn:
+            conn.execute("INSERT INTO invite_keys (key, name) VALUES (?, 'Upgrade fixture')",
+                         (db._credential_digest(key),))
         member = participants.identify(key)['id']
         participants.save_note(member, 382, 'Fixture place', 'Keep this private note', 'upgrade-note')
         idea_id = None

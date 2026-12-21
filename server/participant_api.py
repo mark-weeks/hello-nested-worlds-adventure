@@ -1,17 +1,18 @@
 """Authenticated profile/journal endpoints, kept outside fictional world writes."""
-from persistence import blocks, participants
+from persistence import NameUnavailable, blocks, participants
 from multiverse import store
 from server import guard, moderation
 from server.world_mechanics import node_addresses
 
 
 def handle(handler, path, qs, body=None):
-    routes = {'/me', '/profile', '/journal/data', '/journal/note', '/profile/save', '/profile/avatar', '/profile/home', '/blocks'}
+    routes = {'/me', '/profile', '/journal/data', '/journal/note', '/profile/save', '/profile/avatar', '/profile/name', '/profile/home', '/blocks'}
     if path not in routes:
         return False
     handler._private_response = True
     try:
-        me = participants.identify(guard.supplied_key(handler.headers, qs))
+        key = guard.supplied_key(handler.headers, qs)
+        me = participants.identify(key)
         if path == '/blocks':
             from server.rooms import BLOCKS_LOCK, sync_blocks
             from server.block_targets import resolve, wire_blocks
@@ -31,6 +32,9 @@ def handle(handler, path, qs, body=None):
             elif path == '/profile':
                 target = qs.get('participant', [me['id']])[0]
                 data = {'profile': participants.profile(target, owner=target == me['id'])}
+                if target == me['id']:
+                    data['can_rename'] = True
+                    data['name_limit'] = participants.NAME_LIMIT
             elif path == '/journal/data':
                 data = {'seed': seed, 'participant': me,
                         'profile': participants.profile(me['id'], owner=True),
@@ -47,6 +51,25 @@ def handle(handler, path, qs, body=None):
                     *(item['node'] for item in (data['achievements'] or {}).get('recent', []))])
             else:
                 raise ValueError('This action requires a submission.')
+        elif path == '/profile/name':
+            # A name is shared even if the profile is private. Apply the
+            # registration screen before taking any live roster lock.
+            from server.rooms import BLOCKS_LOCK, sync_name
+            name = participants.validate_name(body.get('name'))
+            expected = body.get('expected_name')
+            if not isinstance(expected, str) or not expected:
+                raise ValueError('Load your current name before changing it.')
+            refusal = moderation.name_refusal(name)
+            if refusal:
+                handler._send_error(refusal, 403)
+                return True
+            # Serialize publication with joins and block changes. A failed
+            # claim must never change what the other players see.
+            with BLOCKS_LOCK:
+                saved = participants.rename(key, me['id'], name, expected_name=expected)
+                if saved['name'] != expected:
+                    sync_name(saved['id'], saved['name'])
+            data = {'participant': saved}
         elif path == '/profile/save':
             # Validate the whole save before moderation, so no invalid request
             # spends a screen or sends text anywhere; only Boolean true publishes.
@@ -84,8 +107,14 @@ def handle(handler, path, qs, body=None):
         else:
             raise ValueError('This page is read-only.')
         handler._send_json(data)
-    except participants.Unauthorized as exc:
+    except (participants.Unauthorized, participants.ReservedName) as exc:
         handler._send_error(str(exc), 403)
+    except participants.NameLimitReached as exc:
+        handler._send_error(str(exc), 409)
+    except NameUnavailable:
+        handler._send_error('That name is taken. Choose another name.', 409)
+    except participants.StaleName:
+        handler._send_error('Your name changed elsewhere. Reload this page before renaming again.', 409)
     except moderation.PolicyHold as exc:
         handler._send_json({"error": str(exc), "held": True}, 422)
     except (ValueError, TypeError) as exc:

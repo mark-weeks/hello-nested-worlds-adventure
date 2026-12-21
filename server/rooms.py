@@ -31,11 +31,12 @@ OUTBOX_LIMIT = 64
 
 _STOP = object()  # outbox sentinel: writer thread exits
 
-# Serialize preference writes with connection enrollment. Delivery itself only
+# Serialize name and preference writes with connection enrollment. Delivery only
 # reads each player's immutable preference snapshot; no database read or global
 # lock is added to room broadcasts or socket writes.
 BLOCKS_LOCK = threading.RLock()
 _LIVE_TYPES = frozenset({"chat", "player_join", "player_move", "player_leave",
+                         "player_renamed",
                          "agent_enter", "agent_move", "agent_leave", "agent_done"})
 
 
@@ -488,6 +489,24 @@ def company_at(room: Room, node_name: str, asker: str | None, *,
         names += [n for n, pos in room.active_agents.items()
                   if pos == node_name and agent_target(n) not in hidden]
     return sorted(set(names))
+
+
+def sync_name(participant_id: str, name: str) -> None:
+    """Called under BLOCKS_LOCK after commit. Send one update per occupied room."""
+    if not participant_id:
+        return
+    with _rooms_lock:
+        rooms = list(_rooms.values())
+    for room in rooms:
+        with room.lock:
+            changed = False
+            for player in room.players.values():
+                if player.participant_id == participant_id and player.name != name:
+                    player.name = name
+                    changed = True
+            if changed:
+                broadcast(room, {"type": "player_renamed", "participant_id": participant_id,
+                                 "name": name})
 
 
 def sync_blocks(participant: str, blocks: list[dict]) -> None:

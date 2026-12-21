@@ -27,6 +27,44 @@ Private responses carry `Cache-Control: no-store`.
 | `POST /situation/follow-up` | `{request_id}`; after the outcome and Fold/chain discoveries. One reference-marker event per participant. |
 | `GET /puzzle/evidence?node_name=<name>&epoch=<epoch>` | Escaped HTML showing public conditions pinned with that question. An unopened past epoch is unavailable; future epochs cannot be created through this parameter. |
 
+**Changing a traveler name.** The owner's `GET /profile` includes
+`can_rename: true` and `name_limit: 4` beside `profile`.
+`POST /profile/name` takes `{name, expected_name}`
+and returns `{participant: {id, name}}`. Supply the name loaded by the editor as
+`expected_name`. A stale editor or a taken name gets HTTP 409. A stale editor
+must read the current name before saving again. A taken name can be edited
+and retried immediately. The endpoint requires a live invitation, applies
+the write rate limit and runs the local registration screen even when the
+profile is unpublished. Reserved world names get HTTP 403, as at registration.
+A name is visible independently of publication.
+Saving it leaves the draft, avatar, publication choice and home untouched.
+
+The comparison uses the registration rule in
+[ADR-004 §7](../decisions/ADR-004-day-one-data-policy.md#7-unique-player-names-no-anonymous-play-implemented).
+The four distinct names include the current one. Capitalization changes,
+equivalent Unicode spellings and returning to an earlier name use no extra
+slot. A fifth distinct name gets HTTP 409 and leaves the current name intact.
+Other players cannot claim an earlier name by
+registering or renaming, even after revocation or replacement of the original
+credential. Recorded messages and events keep their original attribution.
+Mint, rename and credential replacement prevent a display name from matching
+its own active speech identity, which would hide new turns as keyless speech.
+For live connections the session's entry in `welcome.players` gives its
+current name. A `player_renamed` frame carries the new name and the same
+viewer-specific participant handle as the roster. The server honors blocks.
+
+Migration 0036 adds an empty `participant_former_names` table. It reserves
+up to three earlier names for the stable participant. Returning to an earlier
+name swaps that reservation with the current name in one transaction. No credentials
+or past events are copied into that table. The operator can use a former
+name for sanctions, private chat deletion and metrics exclusions.
+An archive from before the change only knows the name held at that time.
+Follow the [launch rehearsal](../infrastructure/fly-deployment.md#8-launch-window)
+with a verified backup and all writers stopped. After upgrade, keep all
+writers on a schema-36-compatible release that enforces former-name claims.
+The schema guard rejects older builds. Do not bypass it, since those
+builds have no former-name check.
+
 Normal `/puzzle` responses now include `epoch`. `/puzzle/attempt` accepts
 `puzzle_name`; a mismatch or a renewal racing acceptance returns 409 without
 consuming an attempt. Old clients omitting the name still answer the current

@@ -151,12 +151,12 @@ MODERATION_OFF_NAME_REFUSAL = (
 def _registered_name_refusal(name: str) -> str | None:
     """The refusal for a registered or revoked player's name, else None.
 
-    Every spelling under `persistence.name_key` counts; revoked names stay
-    theirs too, as minting keeps them taken.
+    Every spelling under `persistence.name_key` counts. A name stays
+    taken after a rename or revocation.
     """
     wanted = persistence.name_key(name)
     if any(persistence.name_key(row["name"]) == wanted
-           for row in persistence.list_invite_keys(include_revoked=True)):
+           for row in persistence.claimed_player_names()):
         return (f"'{name}' is a registered player's name — choose another "
                 "with --name.")
     return None
@@ -820,10 +820,10 @@ def _invite_duplicates() -> None:
 
     Read-only. Registration refuses a second name with the same key, so a
     group can only come from rows written before that check or restored
-    from such a backup. Revoked names are included, because they stay
-    taken. A registered name whose key is a reserved name's (one of the
-    world's own agents, `agents.identities.canonical`) is listed as a group
-    too, under that agent's name: registration refuses it now, but a row
+    from such a backup. Former and revoked names stay taken. Reclaiming
+    one's own former name is a single claim. A registered name that matches
+    one of the world's own agents (`agents.identities.canonical`) is listed
+    under that agent's name. Registration refuses it now, but a row
     written before the key dropped invisible characters can hold one
     (`Scout` + U+200B registered beside the reserved `Scout` until then).
     Each name is printed through `_shown` and as `ascii()`, so a composed
@@ -833,7 +833,7 @@ def _invite_duplicates() -> None:
     """
     from agents.identities import canonical
     groups: dict[str, list[dict]] = {}
-    for row in persistence.list_invite_keys(include_revoked=True):
+    for row in persistence.claimed_player_names():
         groups.setdefault(persistence.name_key(row["name"]), []).append(row)
     shared = []
     for rows in groups.values():
@@ -845,13 +845,15 @@ def _invite_duplicates() -> None:
               "one with a reserved world name.")
         return
     print(f"{len(shared)} group(s) of registered names share a name key with "
-          "each other or with a reserved world name (revoked names included):")
+          "each other or with a reserved world name (former and revoked names included):")
     for reserved, rows in shared:
         print()
         if reserved is not None:
             print(f"  {reserved:<20}  reserved: one of the world's own agents")
         for r in sorted(rows, key=lambda r: (r["created_at"], r["key"])):
             status = "revoked" if r["revoked_at"] else "active"
+            if r["former"]:
+                status = f"former name, {status} invite"
             print(f"  {_shown(r['name']):<20}  {ascii(r['name']):<28}  "
                   f"{r['key'][:12] + '…':<14}  {r['created_at']:<20}  {status}")
     raise SystemExit(1)
@@ -1148,7 +1150,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_chat_delete.add_argument("evidence_ref", help="Opaque chat evidence reference")
     p_chat_delete.set_defaults(func=community_cli.delete_chat)
     p_chat_tester = chat_sub.add_parser("delete-tester", help="Delete one tester's eligible private messages")
-    p_chat_tester.add_argument("tester", help="The tester's registered name")
+    p_chat_tester.add_argument("tester", help="The tester's current or former registered name")
     p_chat_tester.set_defaults(func=community_cli.delete_chat)
     for action in ("export-deletions", "replay-deletions"):
         ledger = chat_sub.add_parser(action, help=f"{action.split('-')[0].capitalize()} text-free deletion records")
@@ -1291,9 +1293,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_invite_cancel.set_defaults(func=cmd_invite)
 
     p_invite_duplicates = invite_sub.add_parser("duplicates",
-        help="List registered names (revoked included) that are one name "
-             "under persistence.name_key, with each other or with a reserved "
-             "world name; read-only, exits 1 if any")
+        help="List collisions under persistence.name_key with another player "
+             "or a reserved world name, including former and revoked names. "
+             "Read-only, exits 1 if any.")
     p_invite_duplicates.set_defaults(func=cmd_invite)
 
     reason_help = ("Why (required; private operator data, never shown to "
@@ -1309,7 +1311,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Suspend a player for a set time (1 hour to 365 days, whole "
              "hours or days)")
     p_sanction_suspend.add_argument(
-        "player", help="Registered name, or participant id")
+        "player", help="Current or former registered name, or participant ID")
     span = p_sanction_suspend.add_mutually_exclusive_group(required=True)
     span.add_argument("--hours", type=_positive_int, help="Length in hours")
     span.add_argument("--days", type=_positive_int, help="Length in days")
@@ -1321,7 +1323,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sanction_ban = sanction_sub.add_parser("ban",
         help="Ban a player until the ban is lifted")
     p_sanction_ban.add_argument(
-        "player", help="Registered name, or participant id")
+        "player", help="Current or former registered name, or participant ID")
     p_sanction_ban.add_argument(
         "--reason", required=True,
         help=reason_help)
