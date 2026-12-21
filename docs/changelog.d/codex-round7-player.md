@@ -16,7 +16,9 @@ Section: Fixed
   empty world history.
   **Verified:** 464 Vitest checks, 36 focused name and participant checks
   and 13 speech-history checks passed. Three Chromium cases covered map
-  and scene entry, a missed solve broadcast and an interrupted save.
+  and scene entry, a missed solve broadcast and consecutive interrupted
+  saves. The tab kept the room across both reloads and cleared its
+  recovery record after the server acknowledged entry.
   Separate browser runs covered both constellation scales, name reuse,
   Chronicle recovery and map search down to 320 pixels with doubled text.
   See the PR verification record for the combined run.

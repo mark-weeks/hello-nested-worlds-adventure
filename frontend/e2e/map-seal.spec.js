@@ -287,26 +287,39 @@ async function solveElsewhere(context, server, keeper) {
   await solveIn(await context.newPage(), server, keeper);
 }
 
-test('a reload still checks the new room if its arrival save was interrupted', async ({page}) => {
+test('repeated reloads keep an opened room until its arrival save succeeds', async ({page}) => {
   const samples = JSON.parse(await readFile(new URL('./fixtures/visual-language.json', import.meta.url), 'utf8'));
   const server = await serveUX();
+  const saved = async () => {
+    const response = await page.request.get(server.url + '/position', {headers: {'X-Beta-Key': key}});
+    return (await response.json()).position?.node;
+  };
   try {
     const keeper = samples[0].before.name;
     await enterUX(page, server, '/app', keeper);
+    await expect.poll(saved).toBe(keeper);
     await page.locator('enfolded-navigation').getByRole('button', {name: /Mossbound Orchard Alcove/}).click();
     await expect(page.locator('#node-level')).toContainText('you are outside');
     const room = await page.locator('#node-name').getAttribute('title');
-    const failed = page.waitForEvent('requestfailed', request => new URL(request.url()).pathname === '/position');
-    await page.route(url => url.pathname === '/position', route => route.abort(), {times: 1});
-    await answerSeal(page);
-    await failed;
+    // Reads still work. Lose every save of this room on both the solving
+    // page and the first reload, where there is no longer a seal notice.
+    const position = url => url.pathname === '/position';
+    const entering = request => request.method() === 'POST' && position(new URL(request.url()))
+      && request.postDataJSON().node === room;
+    await page.route(position, route => entering(route.request()) ? route.abort() : route.continue());
+    for (const enter of [() => answerSeal(page), () => page.reload()]) {
+      await Promise.all([page.waitForEvent('requestfailed', entering), enter()]);
+      await expect(page.locator('#node-name')).toHaveAttribute('title', room);
+      await expect(page.locator('#node-level')).toHaveText('Room');
+      expect(await saved()).toBe(keeper);
+      expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('nw_threshold'))?.room)).toBe(room);
+    }
+    await page.unroute(position);
     await page.reload();
     await expect(page.locator('#node-name')).toHaveAttribute('title', room, {timeout: 15000});
     await expect(page.locator('#node-level')).toHaveText('Room');
-    await expect.poll(async () => {
-      const response = await page.request.get(server.url + '/position', {headers: {'X-Beta-Key': key}});
-      return (await response.json()).position?.node;
-    }).toBe(room);
+    await expect.poll(saved).toBe(room);
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('nw_threshold'))).toBeNull();
   } finally { await server.close(); }
 });
 

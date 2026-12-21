@@ -810,12 +810,16 @@ export default function App() {
     if (places.current.here !== currentNodeName) places.current = { here: currentNodeName, before: places.current.here };
     const notice = sealNotice?.room === currentNodeName ? sealNotice : null;
     const remember = () => rememberThreshold(sessionStorage, notice, currentAddress, places.current.before, startedUnder.current, inviteMark());
-    if (!notice?.opened) { remember(); return; }
-    // A reload can interrupt the save. Keep the tab's threshold until the
-    // server acknowledges entry so a reload can recheck the gate. A late
-    // acknowledgement must never clear a subsequent threshold.
+    // A reload into an open room retires the notice before the new save.
+    // Keep the same tab's matching threshold through every failed retry.
+    const resuming = !notice && savedThreshold(sessionStorage, places.current.before, startedUnder.current)?.room === currentNodeName;
+    if (!notice?.opened && !resuming) { remember(); return; }
+    // A late acknowledgement must never clear a subsequent threshold.
     let here = true;
-    latestPosition.current?.promise.then(() => { if (here) remember(); }, () => {});
+    const arrival = latestPosition.current;
+    if (arrival?.node === currentNodeName) {
+      arrival.promise.then(() => { if (here) remember(); }, () => {});
+    }
     return () => { here = false; };
   }, [sealNotice, currentNodeName, currentAddress]);
   // The seal line belongs to the refused room; walking away retires it, and
