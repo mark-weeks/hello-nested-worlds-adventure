@@ -22,9 +22,14 @@ must remain easy to find and read.
 - Give the current place one identity block containing scale, readable name,
   position identifier and its evolving description. Keep that block in the
   interaction panel; do not repeat it over the scene or inside interaction tabs.
-  Reference the same description for accessible scene content. The description
-  reflects current conditions and persistent material traces; the born aspect
-  and historical state remain intact.
+  Reference the same description for accessible scene content. Lead with the
+  conditions and lasting traces in the displayed snapshot, then give the place's
+  original character. A disturbance can subside and a constellation's first
+  completion can outlast a renewed question. Describe only what the snapshot
+  supports. Show a settled local effect even while its wider consequences travel.
+  Leave a queued effect out until it arrives. The action receipt tells players
+  what changed. Replay History uses the conditions at the selected moment,
+  and a sealed threshold keeps its own text.
 - Preserve Speak | Puzzle | Act as the primary interaction structure.
 - Present four useful, scale-native actions as invitations into possibility.
   Four visible suggestions are not a permanent limit on the world's vocabulary.
