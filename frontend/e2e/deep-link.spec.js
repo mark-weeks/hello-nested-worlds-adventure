@@ -183,10 +183,11 @@ for (const route of ['/app']) {
   });
 }
 
-// Refuse the first reads of /node, then let them through.
+// Hold up the deep address lookup only. Travel while it is outstanding
+// refreshes each visited place through the same endpoint.
 async function refuseFirst(page, count) {
   const reads = { count: 0 };
-  await page.route('**/node?*', async route => {
+  await page.route(url => url.pathname === '/node' && url.searchParams.get('node_name') === DEEP, async route => {
     reads.count += 1;
     if (reads.count > count) return route.continue();
     return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"restarting"}' });

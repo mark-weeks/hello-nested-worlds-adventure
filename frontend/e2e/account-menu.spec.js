@@ -12,6 +12,7 @@ import {acknowledgeCurrentStudy} from './study-fixture.js';
 import {openAccount} from './disclosures.js';
 const samples=JSON.parse(await readFile(new URL('./fixtures/visual-language.json',import.meta.url),'utf8'));
 const region=samples[0].before.name;
+const expectAvatar = (button, id) => expect(button.locator('img')).toHaveAttribute('src', '/app/avatars/' + id + '.svg');
 const otherKey='nw_'+'b'.repeat(32);
 // Two invited players in one world, for what happens when a browser changes invitation.
 async function startTwo(){
@@ -33,6 +34,102 @@ store.ensure_born(382)
 }
 const profile=async server=>(await (await fetch(server.url+'/profile',{headers:{'X-Beta-Key':key}})).json()).profile;
 
+test('Identity explains invalid names in the editor and sends only the corrected name', async ({page}) => {
+  const server = await serveUX();
+  try {
+    const writes = [];
+    await acknowledgeCurrentStudy(server.url, key);
+    const before = await profile(server);
+    await page.route(url => url.pathname === '/profile', route => route.fulfill({
+      json: {profile: before, can_rename: true, name_limit: 4},
+    }));
+    await page.route(url => url.pathname === '/profile/name', route => {
+      const {name} = route.request().postDataJSON();
+      writes.push(name);
+      return route.fulfill({json: {participant: {id: before.id, name}}});
+    });
+    await enterUX(page, server, '/identity', region);
+    await page.getByRole('button', {name: 'Edit name'}).click();
+    const name = page.getByLabel('New traveler name');
+    const status = page.locator('#name-status');
+    for (const invalid of ['', '   ', 'x'.repeat(33)]) {
+      await name.fill(invalid);
+      await expect(name).not.toHaveAttribute('aria-invalid', 'true');
+      await expect(status).toBeEmpty();
+      await name.press('Enter');
+      await expect(status).toHaveText('Enter a name with 1 to 32 characters.');
+      await expect(name).toHaveAccessibleDescription(/Enter a name with 1 to 32 characters\./);
+      await expect(name).toHaveAttribute('aria-invalid', 'true');
+      await expect(name).toBeFocused();
+      await expect(name).toHaveValue(invalid);
+    }
+    expect(writes).toEqual([]);
+    await expect(name).toHaveAccessibleDescription(/4 distinct names, including your current one/);
+    const corrected = 'x'.repeat(31) + '🌙';
+    await name.fill(corrected);
+    await page.getByRole('button', {name: 'Save name'}).click();
+    await expect(status).toHaveText('Name saved.');
+    await expect(page.locator('#profile-name')).toHaveText(corrected);
+    expect(writes).toEqual([corrected]);
+  } finally { await server.close(); }
+});
+
+test('Identity keeps a taken name editable and saves an available one separately from drafts', async ({page}) => {
+  const server = await startTwo();
+  try {
+    await page.setViewportSize({width: 320, height: 640});
+    await acknowledgeCurrentStudy(server.url, key);
+    const before = await profile(server);
+    const canRename = (await (await fetch(server.url + '/profile', {headers: {'X-Beta-Key': key}})).json()).can_rename;
+    // The client and server can roll out separately. Exercise the contract
+    // with a fixture only on a server that predates the name endpoint.
+    if (!canRename) {
+      await page.route(url => url.pathname === '/profile', route => route.fulfill({
+        json: {profile: before, can_rename: true},
+      }));
+      await page.route(url => url.pathname === '/profile/name', route => {
+        const {name} = route.request().postDataJSON();
+        return name === 'Ｂｅａ'
+          ? route.fulfill({status: 409, json: {error: 'That name is taken. Choose another name.'}})
+          : route.fulfill({json: {participant: {id: before.id, name}}});
+      });
+    }
+    const writes = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.startsWith('/profile')) {
+        writes.push(request.postDataJSON());
+      }
+    });
+    await enterUX(page, server, '/identity', region);
+    await page.getByLabel('Bio', {exact: true}).fill('Still a draft.');
+    await page.getByRole('radio', {name: 'Fox'}).check();
+    const edit = page.getByRole('button', {name: 'Edit name'});
+    await edit.click();
+    const name = page.getByLabel('New traveler name');
+    await expect(name).toHaveValue('Ada');
+    await name.fill('Ｂｅａ');
+    await name.press('Enter');
+    await expect(page.locator('#name-status')).toHaveText('That name is taken. Choose another name.');
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue('Ｂｅａ');
+    await expect(page.locator('#profile-name')).toHaveText('Ada');
+    await name.fill('  Juniper  ');
+    await page.getByRole('button', {name: 'Save name'}).click();
+    await expect(page.locator('#name-status')).toHaveText('Name saved.');
+    await expect(page.locator('#profile-name')).toHaveText('Juniper');
+    await expect(page.getByLabel('Bio', {exact: true})).toHaveValue('Still a draft.');
+    await expect(page.getByRole('radio', {name: 'Fox'})).toBeChecked();
+    expect(writes).toEqual(['Ｂｅａ', 'Juniper'].map(name => ({name, expected_name: 'Ada', seed: ''})));
+    if (canRename) expect(await profile(server)).toEqual({...before, name: 'Juniper'});
+    await edit.click();
+    await name.fill('Pear');
+    await name.press('Escape');
+    await expect(edit).toBeFocused();
+    expect(writes).toHaveLength(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await server.close(); }
+});
+
 for(const route of ['/app','/']) test(`${route}: the corner holds sound and the account menu, and the panel keeps play`,async({page})=>{
   const server=await serveUX();const errors=[];page.on('pageerror',e=>errors.push(e.message));
   try{
@@ -48,11 +145,11 @@ for(const route of ['/app','/']) test(`${route}: the corner holds sound and the 
     expect(box.y).toBeLessThan(24);expect(1440-(box.x+box.width)).toBeLessThan(32);
     expect(name.y).toBeGreaterThanOrEqual(box.y+box.height);
     // The saved avatar is what the button shows.
-    await expect(account).toHaveText('🏮');
+    await expectAvatar(account,'lantern');
 
     const menu=await openAccount(page);
     await expect(menu.locator('.account-who')).toContainText('UX traveler');
-    await expect(menu.getByRole('menuitemradio')).toHaveCount(4);
+    await expect(menu.getByRole('menuitemradio')).toHaveCount(16);
     await expect(menu.getByRole('menuitemradio',{name:'Lantern',exact:true})).toBeFocused();
     const links=menu.getByRole('menuitem');
     await expect(links).toHaveText([/^Identity/,'Journal','Privacy & recording',"Player's Guide ↗",'Ideas']);
@@ -131,35 +228,35 @@ test('choosing an avatar saves the avatar alone, keeps the keyboard in the menu 
   try{
     await enterUX(page,server,'/app',region);
     await expect(page.locator('#node-name')).toBeVisible();
-    await expect(page.locator('#btn-account')).toHaveText('🏮');
+    await expectAvatar(page.locator('#btn-account'),'lantern');
     // The Identity page publishes a bio after this tab read the profile.
     const saved=await fetch(server.url+'/profile/save',{method:'POST',headers:{'X-Beta-Key':key,'Content-Type':'application/json'},
       body:JSON.stringify({bio:'Walks the cold places.',goals:'Open every seal.',avatar:'lantern',published:true,seed:382})});
     expect(saved.ok).toBe(true);
     const sent=[];page.on('request',r=>{if(r.method()==='POST' && new URL(r.url()).pathname.startsWith('/profile'))sent.push([new URL(r.url()).pathname,r.postDataJSON()]);});
     const menu=await openAccount(page);
-    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
     await expect(menu.getByRole('menuitemradio',{name:'Leaf',exact:true})).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(menu.getByRole('status')).toHaveText('Avatar saved.');
     await expect(menu.getByRole('menuitemradio',{name:'Leaf',exact:true})).toHaveAttribute('aria-checked','true');
     await expect(menu.getByRole('menuitemradio',{name:'Leaf',exact:true})).toBeFocused();
-    await expect(page.locator('#btn-account')).toHaveText('🍃');
+    await expectAvatar(page.locator('#btn-account'),'leaf');
     expect(sent).toEqual([['/profile/avatar',{avatar:'leaf',seed:382}]]);
     expect(await profile(server)).toMatchObject({avatar:'leaf',bio:'Walks the cold places.',goals:'Open every seal.',published:true});
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(page.locator('#btn-account')).toBeFocused();
     await page.reload();
-    await expect(page.locator('#btn-account')).toHaveText('🍃');
+    await expectAvatar(page.locator('#btn-account'),'leaf');
 
     // A refused save says so in the menu, leaves the avatar as it was, and Escape still closes.
     await page.route('**/profile/avatar',r=>r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'Choose an available avatar.'})}));
     const again=await openAccount(page);
-    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
     await expect(again.getByRole('status')).toHaveText('Choose an available avatar.');
     await expect(again.getByRole('menuitemradio',{name:'Star',exact:true})).toBeFocused();
-    await expect(page.locator('#btn-account')).toHaveText('🍃');
+    await expectAvatar(page.locator('#btn-account'),'leaf');
     expect((await profile(server)).avatar).toBe('leaf');
     await page.keyboard.press('Escape');
     await expect(again).toHaveCount(0);
@@ -178,9 +275,9 @@ test('a profile read that failed is asked again when the menu opens',async({page
     // Opened from the keyboard, the read is asked again and the keyboard ends on the avatar shown.
     await page.locator('#btn-account').focus();await page.keyboard.press('ArrowDown');
     const menu=page.getByRole('menu',{name:'Account',exact:true});
-    await expect(menu.getByRole('menuitemradio')).toHaveCount(4);
+    await expect(menu.getByRole('menuitemradio')).toHaveCount(16);
     expect(reads).toBe(2);
-    await expect(page.locator('#btn-account')).toHaveText('🏮');
+    await expectAvatar(page.locator('#btn-account'),'lantern');
     await expect(menu.getByRole('menuitemradio',{name:'Lantern',exact:true})).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
@@ -199,10 +296,10 @@ test('a profile read that failed is asked again when the menu opens',async({page
     await expect(retry).toBeFocused();
     down=false;
     await page.keyboard.press('Enter');
-    await expect(closed.getByRole('menuitemradio')).toHaveCount(4);
+    await expect(closed.getByRole('menuitemradio')).toHaveCount(16);
     await expect(retry).toHaveCount(0);
     await expect(closed.getByRole('menuitemradio',{name:'Lantern',exact:true})).toBeFocused();
-    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
     await expect(closed.getByRole('menuitemradio',{name:'Leaf',exact:true})).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(closed).toHaveCount(0);
@@ -255,7 +352,7 @@ for(const timing of ['before the world welcomed this tab','between a failed prof
       await switchInvite();releaseRead();
     }
     const late=['after the menu loaded','while the save was in flight'].includes(timing);
-    if(late)await expect(account).toHaveText('🏮');
+    if(late)await expectAvatar(account,'lantern');
     if(timing==='after the menu loaded')await switchInvite();
     const menu=await openAccount(page);
     await expect(menu.locator('.account-who')).toContainText('Ada');
@@ -276,7 +373,7 @@ for(const timing of ['before the world welcomed this tab','between a failed prof
         expect(await of(key)).toMatchObject({name:'Ada',avatar:'river',bio:'Ada bio'});
       }else{
         await expect(menu.getByRole('status')).toHaveText(SWITCHED);
-        await expect(account).toHaveText('🏮');
+        await expectAvatar(account,'lantern');
         expect(await of(key)).toMatchObject({name:'Ada',avatar:'lantern',bio:'Ada bio'});
       }
     }

@@ -39,13 +39,15 @@
 .corner-button.avatar { font-size:1.25rem;line-height:1; }
 .corner-button.avatar[aria-expanded=true] { border-color:var(--accent);color:var(--accent); }
 .corner-volume { width:90px;min-height:44px;padding:0;border:0;background:none;accent-color:var(--accent); }
-.account-menu { position:absolute;top:calc(100% + 8px);right:0;width:min(17rem,calc(100vw - 32px));padding:12px;display:flex;flex-direction:column;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:var(--contour);box-shadow:0 12px 32px rgb(0 0 0 / .45); }
+.account-menu { position:absolute;top:calc(100% + 8px);right:0;width:min(18rem,calc(100vw - 32px));max-height:calc(100dvh - 88px);overflow-y:auto;overscroll-behavior:contain;padding:12px;display:grid;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:var(--contour);box-shadow:0 12px 32px rgb(0 0 0 / .45); }
 .account-menu p { margin:0; }
 .account-who { display:flex;gap:8px;align-items:center;padding:4px 8px 12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere; }
-.account-avatars { display:flex;align-items:center;gap:8px;padding:8px; }
-.account-label { flex:1;font-size:.875rem;color:var(--muted); }
-.account-avatars button { width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;cursor:pointer;font-size:1.125rem; }
+.account-who img { flex:none; }
+.account-avatars { display:grid;grid-template-columns:repeat(4,1fr);justify-items:center;gap:8px;padding:6px 4px; }
+.account-label { grid-column:1/-1;justify-self:start;font-size:.875rem;color:var(--muted); }
+.account-avatars button { position:relative;width:46px;height:46px;min-height:46px;padding:0;border-radius:50%;cursor:pointer;display:grid;place-items:center; }
 .account-avatars button[aria-checked=true] { border-color:var(--accent);box-shadow:0 0 0 2px var(--accent); }
+.account-avatars button[aria-checked=true]::after { content:"✓" / "";position:absolute;right:-5px;top:-4px;background:var(--accent);color:var(--canvas);font:bold .8125rem/18px system-ui;width:18px;border-radius:50%; }
 .account-avatars button[aria-disabled=true] { opacity:.6;cursor:progress; }
 .account-retry { text-align:left;min-height:44px;padding:6px 8px;cursor:pointer; }
 .account-status { font-size:.875rem;padding:0 8px; }

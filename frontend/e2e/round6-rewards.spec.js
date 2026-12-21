@@ -93,6 +93,37 @@ test('credit from a room to a constellation and the private Journal, on a phone'
   } finally { await server.close(); }
 });
 
+test('a viewer in a region sees its first lighting in the current description', async ({page}) => {
+  const server = await serveUX();
+  try {
+    let toPage;
+    await page.routeWebSocket(/\/ws\?/, socket => {
+      const peer = socket.connectToServer();
+      peer.onMessage(message => {
+        if (JSON.parse(message).type === 'welcome') toPage = payload => socket.send(JSON.stringify(payload));
+        socket.send(message);
+      });
+    });
+    await enterUX(page, server, '/app', region);
+    await expect(page.locator('#node-name')).toHaveAttribute('title', region);
+    await expect.poll(() => !!toPage).toBe(true);
+    const description = page.locator('#node-description');
+    const after = 'Its constellation has been completed. ' + await description.textContent();
+    const reads = [];
+    await page.route(url => url.pathname === '/node', async route => {
+      const response = await route.fetch();
+      const data = await response.json();
+      reads.push(data.node.name);
+      data.node.senses.description = after;
+      await route.fulfill({response, json: data});
+    });
+    toPage({type: 'constellation_complete', node: room, children: 2, of: 'objects'});
+    toPage({type: 'constellation_complete', node: region, children: 2, of: 'rooms'});
+    await expect(description).toHaveText(after);
+    expect(reads).toEqual([region]);
+  } finally { await server.close(); }
+});
+
 test('a renewed question leaves the first finish intact on return to a region', async ({page}) => {
   const server = await serveUX();
   try {

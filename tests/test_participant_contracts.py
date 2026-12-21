@@ -101,6 +101,42 @@ def test_avatar_change_touches_nothing_else_in_the_profile(accounts):
     assert participants.profile(a)['avatar'] == 'star'
 
 
+def test_every_avatar_survives_both_profile_writes_and_a_fresh_read(accounts):
+    owner = participants.identify(accounts[0])['id']
+    assert participants.AVATARS[:4] == ('lantern', 'leaf', 'star', 'river')
+    assert len(set(participants.AVATARS)) == 16
+    assert participants.profile(owner, owner=True)['avatar'] == 'lantern'
+    for avatar in participants.AVATARS:
+        participants.save_profile(owner, {'bio': 'Kept bio', 'avatar': avatar})
+        assert participants.profile(owner, owner=True)['avatar'] == avatar
+    for avatar in participants.AVATARS:
+        participants.set_avatar(owner, avatar)
+        saved = participants.profile(owner, owner=True)
+        assert (saved['avatar'], saved['bio'], saved['published']) == (avatar, 'Kept bio', False)
+
+
+def test_avatar_choice_stays_private_until_profile_publication(http, accounts):
+    owner = http('/profile')[1]['profile']['id']
+    def visitor():
+        status, data, headers = http('/profile?participant=' + owner, key=accounts[1])
+        assert status == 200 and headers['Cache-Control'] == 'no-store'
+        return data['profile']
+
+    assert http('/profile/save', body={'avatar': 'pilot', 'bio': 'Draft'})[0] == 200
+    assert http('/profile/avatar', body={'avatar': 'moth'})[0] == 200
+    assert http('/profile')[1]['profile']['avatar'] == 'moth'
+    assert visitor() == {'id': owner, 'name': 'Ada', 'avatar': 'lantern', 'published': False, 'bio': '', 'goals': ''}
+    assert http('/profile/save', body={'avatar': 'scribe', 'published': True})[0] == 200
+    assert visitor()['avatar'] == 'scribe'
+    assert http('/profile/avatar', body={'avatar': 'whale'})[0] == 200
+    assert visitor()['avatar'] == 'whale'
+    for route in ('/profile/save', '/profile/avatar'):
+        assert http(route, body={'avatar': 'whale.svg'})[0] == 400
+    assert visitor()['avatar'] == 'whale'
+    assert http('/profile/save', body={'avatar': 'whale', 'published': False})[0] == 200
+    assert visitor()['avatar'] == 'lantern'
+
+
 def test_avatar_route_saves_for_the_key_that_asked_without_a_moderation_screen(http, accounts, monkeypatch):
     from server import moderation
     def forbidden(*args, **kwargs):

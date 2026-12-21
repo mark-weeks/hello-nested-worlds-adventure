@@ -1,8 +1,37 @@
 import { $, api, openPage, params, status } from './account-page.js';
+import { AVATARS, avatarFor, initial } from './avatars.js';
+
+function portrait(avatar, size) {
+  const image = new Image(size, size);
+  image.src = avatar.src;
+  image.alt = avatar.name + ' avatar';
+  return image;
+}
+
+function avatarChoices(profile) {
+  const choices = $('avatars');
+  choices.replaceChildren();
+  const selected = avatarFor(profile.avatar);
+  $('preview').replaceChildren(selected ? portrait(selected, 80) : initial(profile.name));
+  for (const avatar of AVATARS) {
+    const label = document.createElement('label');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'avatar';
+    radio.required = true;
+    radio.value = avatar.id;
+    radio.checked = selected === avatar;
+    radio.onchange = () => $('preview').replaceChildren(portrait(avatar, 80));
+    const image = portrait(avatar, 52);
+    image.alt = '';
+    label.append(radio, image, avatar.name);
+    choices.append(label);
+  }
+}
 
 function publication(profile) {
   const label = $('profile-link');
-  label.textContent = profile.published ? 'Published as ' + profile.name + '. ' : 'Your profile is unpublished.';
+  label.textContent = profile.published ? 'Published as ' + $('profile-name').textContent + '. ' : 'Your profile is unpublished.';
   if (profile.published) {
     const share = document.createElement('a');
     share.textContent = 'View and share your profile';
@@ -11,10 +40,77 @@ function publication(profile) {
   }
 }
 
+// A public name has its own save. Editing it must never publish a draft
+// or resubmit a stale avatar, and saving a draft must never claim a name.
+function nameEditor(profile, limit) {
+  const edit = $('edit-name'), form = $('name-form'), input = $('traveler-name');
+  const feedback = $('name-status'), cancel = $('cancel-name');
+  const submit = form.querySelector('button[type="submit"]');
+  const current = $('profile-name');
+  if (Number.isInteger(limit) && limit > 1) {
+    $('name-limit').textContent = `You can use up to ${limit} distinct names, including your current one.`;
+  }
+  const show = open => {
+    edit.setAttribute('aria-expanded', String(open));
+    form.hidden = !open;
+    input.removeAttribute('aria-invalid');
+    feedback.textContent = '';
+    if (open) {
+      input.value = current.textContent;
+      input.focus();
+      input.select();
+    } else edit.focus();
+  };
+  edit.hidden = false;
+  edit.onclick = () => show(form.hidden);
+  cancel.onclick = () => show(false);
+  form.onkeydown = event => {
+    if (event.key === 'Escape' && !submit.disabled) show(false);
+  };
+  input.oninput = () => {
+    input.removeAttribute('aria-invalid');
+    feedback.textContent = '';
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const name = input.value.trim();
+    const expected = current.textContent;
+    if (name === expected) { show(false); return; }
+    if (!name || [...name].length > 32) {
+      feedback.textContent = 'Enter a name with 1 to 32 characters.';
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+      return;
+    }
+    feedback.textContent = 'Checking name…';
+    edit.disabled = cancel.disabled = submit.disabled = input.readOnly = true;
+    try {
+      const {participant} = await api('/profile/name', {name, expected_name: expected});
+      if (participant?.id !== profile.id || !participant.name) throw new Error('Reload to check your current name.');
+      current.textContent = participant.name;
+      try { localStorage.setItem('nw_player_name', participant.name); } catch { /* welcome restores it */ }
+      publication(profile);
+      edit.disabled = false;
+      show(false);
+      feedback.textContent = 'Name saved.';
+    } catch (e) {
+      feedback.textContent = e.message;
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+      input.select();
+    } finally {
+      edit.disabled = cancel.disabled = submit.disabled = input.readOnly = false;
+    }
+  };
+}
+
 async function editIdentity() {
-  const { profile } = await api('/profile');
+  const { profile, can_rename, name_limit } = await api('/profile');
   $('profile-name').textContent = profile.name;
-  for (const id of ['bio', 'goals', 'avatar']) $(id).value = profile[id];
+  if (can_rename) nameEditor(profile, name_limit);
+  for (const id of ['bio', 'goals']) $(id).value = profile[id];
+  avatarChoices(profile);
   $('published').checked = profile.published;
   publication(profile);
   $('identity').hidden = false;
@@ -30,9 +126,10 @@ async function editIdentity() {
     try {
       const saved = await api('/profile/save', {
         bio: $('bio').value, goals: $('goals').value,
-        avatar: $('avatar').value, published: $('published').checked,
+        avatar: event.currentTarget.elements.avatar.value, published: $('published').checked,
       });
-      publication(saved.profile);
+      profile.published = saved.profile.published;
+      publication(profile);
       status('Profile saved.');
     } catch (e) { status(e.message); }
     finally { button.disabled = false; }
@@ -50,11 +147,9 @@ async function publicProfile() {
     status('This traveler has not published a profile.');
     return;
   }
-  const avatar = document.createElement('p');
-  avatar.textContent = ({lantern: '🏮', leaf: '🍃', star: '✦', river: '≋'})[profile.avatar] + ' ' + profile.avatar;
-  avatar.setAttribute('aria-label', profile.avatar + ' avatar');
+  const avatar = avatarFor(profile.avatar);
   const visitor = $('visitor');
-  visitor.replaceChildren(avatar);
+  visitor.replaceChildren(avatar ? portrait(avatar, 96) : initial(profile.name));
   for (const [title, value] of [['Bio', profile.bio], ['Goals', profile.goals]]) {
     const heading = document.createElement('h2');
     heading.textContent = title;

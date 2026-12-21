@@ -13,6 +13,7 @@ export function dispatchMessage(msg, h) {
     case "welcome":         h.onWelcome?.(msg); break;
     case "blocks_changed":  h.onBlocksChanged?.(msg); break;
     case "player_join":     h.onPlayerJoin?.(msg); break;
+    case "player_renamed":  h.onPlayerRenamed?.(msg); break;
     case "player_leave":    h.onPlayerLeave?.(msg); break;
     case "player_move":     h.onPlayerMove?.(msg); break;
     case "move_denied":     h.onMoveDenied?.(msg); break;

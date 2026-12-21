@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { betaKey } from "../auth.js";
-import { AVATARS, avatarGlyph, menuStep } from "../account.js";
+import { menuStep } from "../account.js";
+import { AVATARS, avatarFor, initial } from "../../../static/avatars.js";
 
 const SWITCHED = "This browser is now using a different invitation. Reload this page before changing the avatar.";
 
@@ -83,7 +84,7 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
     if (event.key === "Tab") { close(false); return; }
     const all = items();
     const at = all.indexOf(document.activeElement);
-    const next = menuStep(all.length, at, event.key);
+    const next = menuStep(all.length, at, event.key, profile ? AVATARS.length : 0);
     if (next !== at) { event.preventDefault(); all[next]?.focus(); }
   };
 
@@ -113,7 +114,9 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
     }
   };
 
-  const glyph = avatarGlyph(profile?.avatar, playerName);
+  const avatar = avatarFor(profile?.avatar);
+  const portrait = avatar ? <img src={avatar.src} alt="" width="40" height="40" />
+    : <span aria-hidden="true">{initial(playerName)}</span>;
   const journal = `/journal?seed=${seed}&node=${encodeURIComponent(node.name)}`;
   return <div className="account-bar" role="group" aria-label="Sound and account" ref={root}>
     <button id="btn-sound" className="corner-button" aria-label="Mute sound" aria-pressed={!soundOn}
@@ -129,18 +132,20 @@ export default function AccountBar({ playerName, participantId, seed, node, soun
       aria-controls="account-menu" aria-label={`Account menu for ${playerName}`} title="Account"
       onClick={() => setOpen(v => !v)}
       onKeyDown={e => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); } }}>
-      <span aria-hidden="true">{glyph}</span>
+      {portrait}
     </button>
     {open && <div id="account-menu" className="account-menu" role="menu" aria-label="Account" ref={menu} onKeyDown={onMenuKey}>
-      <p className="account-who"><span aria-hidden="true">{glyph}</span> <b>{playerName}</b></p>
+      <p className="account-who">{portrait} <b>{playerName}</b></p>
       {/* Reserve the initial focus target until the profile arrives. If the
           player has moved on, the active link keeps focus through the read. */}
       {PAGE_KEY && !profile && !retried && (reading === "idle" || reading === "loading") &&
         <span className="account-label" role="menuitem" tabIndex={-1} aria-disabled="true">Loading avatar…</span>}
       {profile && <div className="account-avatars" role="group" aria-label="Avatar">
-        <span className="account-label" aria-hidden="true">Avatar</span>
-        {AVATARS.map(([id, mark, label]) => <button key={id} role="menuitemradio" aria-checked={profile.avatar === id}
-          aria-label={label} title={label} aria-disabled={busy} onClick={() => choose(id)}><span aria-hidden="true">{mark}</span></button>)}
+        <span className="account-label">Avatar · {avatar?.name || "Choose one"}</span>
+        {AVATARS.map(({id, src, name}) => <button key={id} role="menuitemradio" aria-checked={profile.avatar === id}
+          aria-label={name} title={name} aria-disabled={busy} onClick={() => choose(id)}>
+          <img src={src} alt="" width="42" height="42" />
+        </button>)}
       </div>}
       {/* Kept in place while the read is asked again, so the keyboard is not dropped mid-retry. */}
       {!profile && (reading === "failed" || (reading === "loading" && retried)) && <button className="account-retry" role="menuitem"

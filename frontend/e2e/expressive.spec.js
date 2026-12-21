@@ -1,4 +1,5 @@
 import { disclose } from "./disclosures.js";
+import { tumblerCode } from "./tumbler.js";
 import {acknowledgeCurrentStudy, studyEnvironment} from './study-fixture.js';
 import { expect, test } from '@playwright/test';
 import { spawn } from 'node:child_process';
@@ -12,6 +13,7 @@ const repo = path.resolve(import.meta.dirname, '../..');
 const python = process.env.ENFOLDED_PYTHON || 'python';
 const key = 'nw_' + 'a'.repeat(32);
 const headers = {'X-Beta-Key': key};
+const other = {'X-Beta-Key': 'nw_' + 'b'.repeat(32)};
 const names = {
   region: 'Emberlit Orchard Terraces',
   instrument: 'Elder River Instrument',
@@ -68,7 +70,7 @@ heartbeat._PUMP_INTERVAL=0.2  # Accelerate only this disposable browser fixture.
 heartbeat.start_pump()
 print(server.server_address[1],flush=True)
 server.serve_forever()
-`, dir, intentions ? '1' : '0', partial ? '1' : '0'], {cwd: repo, env: {...process.env, ...studyEnvironment, NESTED_WORLDS_CANONICAL_SEED: '382', NESTED_WORLDS_DISABLE_AI: '1', NESTED_WORLDS_DISABLE_IMAGES: '1'}, stdio: ['ignore','pipe','pipe']});
+`, dir, intentions ? '1' : '0', partial ? '1' : '0'], {cwd: repo, env: {...process.env, ...studyEnvironment, NESTED_WORLDS_CANONICAL_SEED: '382', NESTED_WORLDS_DISABLE_AI: '1', NESTED_WORLDS_DISABLE_IMAGES: '1', NESTED_WORLDS_HOP_DELAY: '0'}, stdio: ['ignore','pipe','pipe']});
   let stderr = '';
   child.stderr.on('data', chunk => { stderr += chunk; });
   const port = await new Promise((resolve, reject) => {
@@ -271,7 +273,6 @@ for(const route of ['/app']) {
       const before=await identity.locator('#node-description').textContent();
       // A distinct player acts via the real endpoint. The first viewer receives
       // the shared update without navigation, a reload or their own action.
-      const other={'X-Beta-Key':'nw_'+'b'.repeat(32)};
       expect((await page.request.post(server.url+'/position',{headers:other,data:{node:names.instrument,seed:382,depth:9}})).ok()).toBe(true);
       const result=await page.request.post(server.url+'/interventions/commit',{headers:other,data:{node:names.instrument,steps:[{op:'engrave'}],version:3,request_id:'peer-description'}});
       expect(result.ok()).toBe(true);
@@ -289,6 +290,66 @@ for(const route of ['/app']) {
 }
 
 for(const route of ['/app']) {
+  test(`${route}: returning to a cached object reveals a change made while away`, async ({page}) => {
+    const server = await start();
+    try {
+      // Neither journey should need a deeper world tree.
+      await page.addInitScript(() => localStorage.setItem('nw_view_depth', '11'));
+      await enter(page, server, route, names.instrument);
+      await expect(page.getByText('● Connected to the shared world')).toBeVisible();
+      const description = page.locator('#node-description');
+      await expect(description).toContainText('surface is polished');
+      const nav = page.locator('enfolded-navigation');
+      const reads = [];
+      page.on('request', request => {
+        const url = new URL(request.url());
+        if (url.pathname === '/node') reads.push(url.searchParams.get('node_name'));
+        if (url.pathname === '/world') reads.push('world');
+      });
+      await nav.getByRole('button', {name:/Molecule .*Distant River Chain/}).click();
+      await expect(page.locator('#node-name')).toHaveText(names.chain);
+      await page.request.post(server.url + '/position', {headers:other, data:{node:names.instrument,seed:382,depth:11}});
+      const response = await page.request.post(server.url + '/interventions/commit', {
+        headers:other, data:{node:names.instrument, steps:[{op:'engrave'}], version:3, request_id:'peer-away'},
+      });
+      expect((await response.json()).accepted).toBe(true);
+      await expect(page.getByLabel('Recent events')).toContainText('Bea attempts Engrave');
+      expect(reads).not.toContain(names.instrument);
+      await nav.getByRole('button', {name:`↑ ${names.instrument}`}).click();
+      await expect(description).toContainText('surface is engraved');
+      expect(reads).toEqual([names.chain, names.instrument]);
+    } finally { await server.close(); }
+  });
+
+  test(`${route}: a room solve changes the description of its region for a viewer there`, async ({page}) => {
+    const server = await start();
+    try {
+      await enter(page, server, route, names.region);
+      await expect(page.getByText('● Connected to the shared world')).toBeVisible();
+      const description = page.locator('#node-description');
+      const before = await description.textContent();
+      const room = 'Mossbound Orchard Alcove';
+      const params = {node_name:room, seed:382, depth:8};
+      const question = await (await page.request.get(server.url + '/puzzle', {headers:other, params})).json();
+      const reads = [];
+      page.on('response', response => {
+        const url = new URL(response.url());
+        if (url.pathname === '/node' && url.searchParams.get('node_name') === names.region) reads.push(response);
+      });
+      const solved = await page.request.post(server.url + '/puzzle/attempt', {
+        headers:other, data:{...params, puzzle_name:question.name, answer:tumblerCode(question.prompt)},
+      });
+      expect((await solved.json()).correct).toBe(true);
+      // Only the staged hop changes this region. Its room's solve notice
+      // and the origin animation concern the room, not the region.
+      await expect(description).not.toHaveText(before);
+      expect(reads).toHaveLength(1);
+      const {node} = await reads[0].json();
+      expect(node.properties.danger_level).toBe(6);
+      await expect(description).toHaveText(node.senses.description);
+    } finally { await server.close(); }
+  });
+
   test(`${route}: intention clarification, refusal and lost receipt use the same Act surface`,async({page})=>{
     const server=await start(true), submissions=[];
     page.on('request',r=>{if(new URL(r.url()).pathname==='/interventions/commit')submissions.push(r.postDataJSON());});

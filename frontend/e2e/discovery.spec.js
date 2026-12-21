@@ -84,7 +84,7 @@ test('exploration has no quest controller; journals and profiles preserve privat
     await page.getByRole('link',{name:'Identity',exact:true}).click();
     await expect(page.locator('#profile-name')).toHaveText('Ada');
     await page.getByLabel('Bio',{exact:true}).fill('I follow echoes <script>bad()</script>');
-    await page.getByLabel('Avatar',{exact:true}).selectOption('river');
+    await page.getByRole('radio',{name:'River',exact:true}).check();
     await page.getByLabel('Publish this profile to invited players').check();
     await page.getByRole('button',{name:'Save profile',exact:true}).click();
     const link=page.getByRole('link',{name:'View and share your profile'});
@@ -98,11 +98,11 @@ test('exploration has no quest controller; journals and profiles preserve privat
       await visitor.goto(server.url+shared);
       await expect(visitor.locator('#profile-form, #journal')).toHaveCount(0);
       await expect(visitor.getByText('I follow echoes <script>bad()</script>',{exact:true})).toBeVisible();
-      await expect(visitor.getByLabel('river avatar')).toBeVisible();
+      await expect(visitor.getByRole('img',{name:'River avatar'})).toBeVisible();
       await expect(visitor.locator('body')).not.toContainText('Private:');
       await visitor.goto(server.url+shared.replace('/identity?', '/journal?'));
       await expect(visitor).toHaveURL(server.url+shared);
-      await expect(visitor.getByLabel('river avatar')).toBeVisible();
+      await expect(visitor.getByRole('img',{name:'River avatar'})).toBeVisible();
       await page.getByLabel('Publish this profile to invited players').uncheck();
       await page.getByRole('button',{name:'Save profile',exact:true}).click();
       await expect(link).toHaveCount(0);

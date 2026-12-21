@@ -12,12 +12,19 @@ personal invite, even in local mode with the general game gate open. The server
 owns participant identity; callers never choose it through a request body.
 Private responses carry `Cache-Control: no-store`.
 
+Both profile writes accept a preset avatar ID. The original IDs are `lantern`
+(the default), `leaf`, `star` and `river`. The additional IDs are `moth`, `fox`,
+`whale`, `owl`, `compass`, `key`, `lyre`, `prism`, `pilot`, `scribe`, `scout` and
+`weaver`. Each ID resolves to public artwork at `/app/avatars/<id>.svg`.
+An unpublished profile keeps the player's choice private. Another invited
+player sees the default until the owner publishes the profile.
+
 | Request | Contract |
 |---|---|
 | `GET /me` | Participant `{id,name}` and the caller's full profile. |
 | `GET /profile?participant=<id>` | Published profile fields for another participant; owner sees their own draft and home. No journal content. |
-| `POST /profile/save` | `{bio,goals,avatar,published}`; bio/goals up to 500 characters each; avatar `lantern`, `leaf`, `star` or `river`; published boolean. Published text passes existing moderation. A definitive hold is HTTP 422 `{"error","held":true}` (same shape as an Ideas hold). A block stays HTTP 400. |
-| `POST /profile/avatar` | `{avatar}`; `lantern`, `leaf`, `star` or `river`. Changes the avatar alone and leaves bio, goals, visibility and home as stored, so it runs no moderation screen. Used by the account menu. |
+| `POST /profile/save` | `{bio,goals,avatar,published}` accepts a preset avatar ID, bio and goals of up to 500 characters each, and a boolean publication choice. Published text passes existing moderation. A definitive hold is HTTP 422 `{"error","held":true}` (same shape as an Ideas hold). A block stays HTTP 400. |
+| `POST /profile/avatar` | `{avatar}` accepts a preset avatar ID. Changes the avatar alone and leaves bio, goals, visibility and home as stored, so it runs no moderation screen. Used by the account menu. |
 | `POST /profile/home` | `{node}`; choose a previously visited canonical node, or empty string to clear. Private bookmark only. |
 | `GET /journal/data` | Owner, profile, at most 100 notes and at most eight relevant recorded material changes. Recency is not falsely labeled “since you left.” |
 | `POST /journal/note` | `{id,node,text}`; stable note ID of 8–80 characters, text up to 2,000 characters; empty text deletes that owner's note. A different owner cannot replace/delete it. |

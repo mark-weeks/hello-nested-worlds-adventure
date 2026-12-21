@@ -1,26 +1,16 @@
 // The corner controls: what the avatar button shows, how the account menu
 // moves under the keyboard, and where this browser keeps the mute choice.
 
-// The four preset avatars a profile can hold (persistence/participants.py).
-export const AVATARS = [
-  ["lantern", "🏮", "Lantern"],
-  ["leaf", "🍃", "Leaf"],
-  ["star", "✦", "Star"],
-  ["river", "≋", "River"],
-];
-
-// Before the profile is read, or where it cannot be, the button shows the
-// first letter of the traveler's name.
-export function avatarGlyph(avatar, name = "") {
-  const found = AVATARS.find(([id]) => id === avatar);
-  if (found) return found[1];
-  return [...name.trim()][0]?.toUpperCase() || "◈";
-}
-
-// Arrow keys walk the menu and wrap; Home and End jump to its ends. Any
-// other key leaves the position alone.
-export function menuStep(count, index, key) {
+// The menu starts with a four-column picker when a profile is available.
+// Up and down leave the grid at its edges. Left and right visit each icon.
+export function menuStep(count, index, key, avatars = 0) {
   if (!count) return -1;
+  if (index >= 0 && index < avatars) {
+    if (key === "ArrowLeft") return (index + avatars - 1) % avatars;
+    if (key === "ArrowRight") return (index + 1) % avatars;
+    if (key === "ArrowDown") return Math.min(index + 4, avatars) % count;
+    if (key === "ArrowUp") return index < 4 ? count - 1 : index - 4;
+  }
   if (key === "ArrowDown") return (index + 1) % count;
   if (key === "ArrowUp") return (index - 1 + count) % count;
   if (key === "Home") return 0;

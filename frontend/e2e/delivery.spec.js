@@ -215,10 +215,13 @@ for(const route of ['/app']) for(const endpoint of ['/interventions/commit','/no
       const held=new Promise(resolve=>{release=resolve;});let reached;
       const requested=new Promise(resolve=>{reached=resolve;});
       await page.routeWebSocket(/\/ws\?/,socket=>{const peer=socket.connectToServer();peer.onMessage(message=>{if(JSON.parse(message).type!=='intervention_changed')socket.send(message);});});
-      await page.route(url=>url.pathname===endpoint,async route=>{const response=await route.fetch();reached();await held;await route.fulfill({response});});
+      // Keep the galaxy's late reply distinct from the destination's own
+      // refresh on arrival, which also reads /node.
+      const original=url=>url.pathname===endpoint && (endpoint!=='/node' || url.searchParams.get('node_name')===galaxy.name);
+      await page.route(original,async route=>{const response=await route.fetch();reached();await held;await route.fulfill({response});});
       await act.getByRole('button',{name:'Kindle',exact:true}).click();await requested;
       await page.locator('enfolded-navigation .top button').first().click();
-      const arrived=page.waitForResponse(r=>new URL(r.url()).pathname===endpoint);release();await arrived;
+      const arrived=page.waitForResponse(r=>original(new URL(r.url())));release();await arrived;
       await expect(act.getByRole('button',{name:'Calibrate',exact:true})).toBeVisible();
       await expect(act.getByRole('button',{name:'Kindle',exact:true})).toHaveCount(0);
       await expect(act.getByRole('status')).not.toContainText('Kindle');

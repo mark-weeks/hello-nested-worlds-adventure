@@ -23,6 +23,7 @@ export default defineConfig({
       "/community": "http://localhost:8080",
       "/reporting.js": "http://localhost:8080",
       "/account-page.js": "http://localhost:8080",
+      "/avatars.js": "http://localhost:8080",
       "/account.css": "http://localhost:8080",
       "/contributions.js": "http://localhost:8080",
       "/world":  "http://localhost:8080",

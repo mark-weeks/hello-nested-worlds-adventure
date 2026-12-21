@@ -11,11 +11,13 @@ import json
 import os
 import random
 import socket
+import struct
 import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 
@@ -871,10 +873,11 @@ class TestStaticAssetGate:
                 assert response.status == 200 and response.geturl() == base + route
                 assert response.headers.get_content_type() == "text/html"
                 assert response.read() == (static / shell).read_bytes(), route
-        for asset in ("account-page.js", "identity.js", "journal.js", "contributions.js", "privacy.js", "account.css"):
+        for asset in ("account-page.js", "avatars.js", "identity.js", "journal.js", "contributions.js", "privacy.js", "account.css"):
             with urllib.request.urlopen(f"{base}/{asset}") as response:
                 expected = "text/css" if asset.endswith(".css") else "application/javascript"
                 assert response.headers.get_content_type() == expected
+                assert "immutable" not in response.headers.get("Cache-Control", "")
                 assert response.read() == (static / asset).read_bytes()
         for route in ("/profile", "/journal/data"):
             assert _get_status(base + route) == 403
@@ -901,6 +904,7 @@ class TestStaticAssetGate:
         assert not Handler._is_public_asset("/explorer.js")
         assert Handler._is_public_asset("/d3.v7.min.js")
         assert Handler._is_public_asset("/favicon.ico")
+        assert Handler._is_public_asset("/avatars.js")
         # Data / paid endpoints are never public.
         for p in ("/world", "/ws", "/agent", "/observe", "/puzzle",
                   "/puzzle/attempt", "/speak", "/image", "/agent/voice",
@@ -920,12 +924,33 @@ class TestStaticAssetGate:
         # It is really D3 v7 (the UMD banner), not an error page.
         assert "d3js.org v7" in body
 
-    def test_favicon_returns_204_ungated(self, srv):
-        # The browser auto-requests /favicon.ico with no key; it must not fall
-        # through to a gated 403 in every tester's console.
+    def test_public_icons_and_avatar_art_are_images_with_replaceable_urls(self, srv):
+        from persistence import participants
+
         persistence.mint_invite_key("nw_gate", "Gatekeeper")
         base, _ = srv
-        assert _get_status(f"{base}/favicon.ico") == 204
+        app = Path(__file__).resolve().parents[1] / "static" / "app"
+
+        def image(route, mime):
+            with urllib.request.urlopen(base + route) as response:
+                assert response.status == 200
+                assert response.headers.get_content_type() == mime
+                assert "immutable" not in response.headers.get("Cache-Control", "")
+                assert response.headers["X-Content-Type-Options"] == "nosniff"
+                return response.read()
+
+        icon = image("/favicon.ico", "image/x-icon")
+        assert icon == image("/app/favicon.ico", "image/x-icon") == (app / "favicon.ico").read_bytes()
+        assert struct.unpack_from("<HHH", icon) == (0, 1, 3)
+        assert {icon[6 + n * 16] for n in range(3)} == {16, 32, 48}
+        avatars = {f"avatars/{avatar}.svg" for avatar in participants.AVATARS}
+        assert avatars == {path.relative_to(app).as_posix() for path in (app / "avatars").glob("*.svg")}
+        for asset in sorted(avatars | {"favicon.svg"}):
+            body = image(f"/app/{asset}", "image/svg+xml")
+            assert body == (app / asset).read_bytes()
+            root = ElementTree.fromstring(body)
+            assert root.tag == "{http://www.w3.org/2000/svg}svg" and len(root)
+        assert _get_status(f"{base}/app/avatars/missing.svg") == 404
 
 
 class TestWebSocketGate:
