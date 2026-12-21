@@ -74,6 +74,39 @@ test('Identity explains invalid names in the editor and sends only the corrected
   } finally { await server.close(); }
 });
 
+test('Identity counts distinct names and offers private reuse without saving on selection', async ({page}) => {
+  const server = await startTwo();
+  try {
+    await page.setViewportSize({width: 390, height: 844});
+    await acknowledgeCurrentStudy(server.url, key);
+    await enterUX(page, server, '/identity', region);
+    const edit = page.getByRole('button', {name: 'Edit name'});
+    const name = page.getByLabel('New traveler name');
+    await edit.click();
+    for (const [value, used] of [['ADA', 1], ['Elm', 2], ['Oak', 3], ['Fir', 4]]) {
+      await name.fill(value);
+      await name.press('Enter');
+      await expect(page.locator('#profile-name')).toHaveText(value);
+      await edit.click();
+      await expect(name).toHaveAccessibleDescription(new RegExp(used + ' of 4 names used'));
+    }
+    await page.reload();
+    await edit.click();
+    await expect(name).toHaveAccessibleDescription(/4 of 4 names used/);
+    const reusable = page.getByRole('group', {name: 'Reuse a previous name'});
+    await expect(reusable.getByRole('button')).toHaveText(['ADA', 'Elm', 'Oak']);
+    await reusable.getByRole('button', {name: 'Elm'}).click();
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue('Elm');
+    expect((await profile(server)).name).toBe('Fir');
+    await page.getByRole('button', {name: 'Save name'}).click();
+    await expect(page.locator('#profile-name')).toHaveText('Elm');
+    await edit.click();
+    await expect(reusable.getByRole('button')).toHaveText(['ADA', 'Fir', 'Oak']);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await server.close(); }
+});
+
 test('Identity keeps a taken name editable and saves an available one separately from drafts', async ({page}) => {
   const server = await startTwo();
   try {

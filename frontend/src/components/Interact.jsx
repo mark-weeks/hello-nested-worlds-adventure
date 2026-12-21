@@ -29,8 +29,13 @@ export default function Interact({ node, participantId, groupChat, seed, depth, 
   // Focus follows to the composer, including after loading a deeper place.
   useEffect(() => {
     if (!speakTo) return;
-    setTab("speak");
-    const frame = requestAnimationFrame(() => focusComposer(document.getElementById("speak-input")));
+    // A roster jump keeps group chat in Speak, but never overrides a
+    // refused entry bringing the seal puzzle forward.
+    const group = speakTo.name === null;
+    if (!group) setTab("speak");
+    const frame = requestAnimationFrame(() => focusComposer(
+      group ? document.querySelector(".group-chat input") : document.getElementById("speak-input")
+    ));
     return () => cancelAnimationFrame(frame);
   }, [speakTo]);
 
@@ -48,6 +53,20 @@ export default function Interact({ node, participantId, groupChat, seed, depth, 
   const keptTarget = chosen.current.node === nodeKey && chosen.current.session === speakDraft.session ? chosen.current.target : undefined;
   const speakTarget = speakTo && chosen.current.request !== speakTo.request ? speakTo.name : (keptTarget ?? speakTo?.name);
   const verb = node?.verb; // the scale-native act, from /world
+
+  // The question and its visit button unmount on travel. Announce the
+  // destination once it arrives, unless the player has focused another control.
+  const visiting = useRef(null);
+  function visitQuestion(name) {
+    visiting.current = name;
+    onJump(name);
+  }
+  useEffect(() => {
+    if (visiting.current === nodeKey && document.activeElement === document.body) {
+      document.getElementById("node-name")?.focus();
+    }
+    visiting.current = null;
+  }, [nodeKey]);
 
   return (
     <section id="interactions" aria-label="Interact here" tabIndex={-1} style={s.wrap}>
@@ -73,7 +92,7 @@ export default function Interact({ node, participantId, groupChat, seed, depth, 
       {tab === "speak" &&
         <Speak viewer={participantId} groupChat={groupChat} draft={speakDraft} key={`sp-${speakDraft.session}-${seed}-${nodeKey}-${speakTo?.request ?? 0}`} node={node} seed={seed} playerName={playerName} agentsHere={agentsHere} met={met} initialTarget={speakTarget} onTarget={keepTarget} />}
       {tab === "puzzle" &&
-        <Puzzle viewer={participantId} key={`pz-${nodeKey}`} outside={!!sealed && !sealed.opened} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} answered={answered} />}
+        <Puzzle viewer={participantId} key={`pz-${nodeKey}`} outside={!!sealed && !sealed.opened} node={node} seed={seed} depth={depth} playerName={playerName} onSolved={onSolved} answered={answered} onVisit={visitQuestion} />}
       {tab === "act" && verb &&
         <Interventions key={`act-${nodeKey}`} node={node} seed={seed} onJump={onJump} onNodeChanged={notice => onNodeChanged?.(node.name, notice)} onEnsurePosition={onEnsurePosition} />}
     </section>
@@ -121,7 +140,9 @@ function Evidence({ seed, node, epoch, outside = false }) {
 // ── Speak to a place or a traveler (POST /speak, /agent/voice) ─────────────────────────────────────────────
 
 function Speak({ viewer, groupChat, draft, node, seed, playerName, agentsHere = [], met = [], initialTarget, onTarget }) {
-  const [group, setGroup] = useState(false);
+  // Only an explicit roster jump (null) carries group chat over to a new
+  // place. Ordinary travel (undefined) starts at the place as before.
+  const [group, setGroup] = useState(initialTarget === null);
   // Who can be addressed here: the place itself, plus any agents whose
   // traces are in this node's history — the presences you found evidence of.
   const [target, setTarget] = useState(initialTarget || "node");
@@ -238,7 +259,7 @@ function Speak({ viewer, groupChat, draft, node, seed, playerName, agentsHere = 
 
 // ── Puzzle (GET /puzzle, POST /puzzle/attempt) ──────────────────────────────
 
-function Puzzle({ node, seed, depth, playerName, viewer, onSolved, answered = 0, outside = false }) {
+function Puzzle({ node, seed, depth, playerName, viewer, onSolved, onVisit, answered = 0, outside = false }) {
   const nodeName = node?.name;
   const [puzzle, setPuzzle] = useState(null);
   const [progress, setProgress] = useState(null);
@@ -425,7 +446,7 @@ function Puzzle({ node, seed, depth, playerName, viewer, onSolved, answered = 0,
           {result.hint && !resonant ? <div style={s.pHint}>Hint: {result.hint}</div> : null}
         </div>
       )}
-      <Constellation progress={progress} here={nodeName} justCompleted={result?.parent_constellation?.just_completed} />
+      <Constellation progress={progress} here={node} onVisit={onVisit} justCompleted={result?.parent_constellation?.just_completed} />
       {solved && betaKey() && <a className="control" href={`/journal?seed=${seed}&node=${encodeURIComponent(nodeName)}#contributions`}>My contributions in Journal</a>}
     </div>
   );

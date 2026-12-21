@@ -118,13 +118,18 @@ def validate_name(name: str) -> str:
     return name
 
 
+def _former_names(conn, participant: str) -> list[str]:
+    return [row[0] for row in conn.execute(
+        "SELECT name FROM participant_former_names WHERE participant_id=? ORDER BY name",
+        (participant,))]
+
+
 def _reserve_previous_name(conn, participant: str, current: str, name: str) -> None:
     """Keep each distinct claim exactly once, inside the rename transaction."""
     requested = db.name_key(name)
     if requested == db.name_key(current):
         return  # Spelling changes need no extra reservation.
-    former = {db.name_key(raw): raw for (raw,) in conn.execute(
-        "SELECT name FROM participant_former_names WHERE participant_id=?", (participant,))}
+    former = {db.name_key(raw): raw for raw in _former_names(conn, participant)}
     if requested in former:
         # The reclaimed name moves to invite_keys. Swap it with the old name
         # so returning never costs a slot or releases a claim to someone else.
@@ -140,6 +145,12 @@ def _reserve_previous_name(conn, participant: str, current: str, name: str) -> N
 
 def rename(key: str, participant: str, name: str, *, expected_name: str) -> dict:
     """Change just the current display name, preserving attribution and ownership."""
+    return rename_with_reservations(key, participant, name, expected_name=expected_name)[0]
+
+
+def rename_with_reservations(key: str, participant: str, name: str, *,
+                             expected_name: str) -> tuple[dict, list[str]]:
+    """Report the editor's own remaining claims from the same transaction as the save."""
     name = validate_name(name)
     with db.transaction() as conn:
         # An invitation can rotate, be revoked or become suspended after the
@@ -158,7 +169,7 @@ def rename(key: str, participant: str, name: str, *, expected_name: str) -> dict
                 raise db.NameUnavailable(f"the name {name!r} is already registered")
             _reserve_previous_name(conn, participant, current, name)
             conn.execute("UPDATE invite_keys SET name=? WHERE key=?", (name, digest))
-    return {"id": participant, "name": name}
+        return {"id": participant, "name": name}, _former_names(conn, participant)
 
 
 def rotate(credential: str, replacement: str) -> dict:
@@ -218,12 +229,18 @@ _PROFILE_NAME = ("SELECT invite_keys.name FROM invite_keys JOIN participant_cred
                  f"AND invite_keys.revoked_at IS NULL AND {db._UNSANCTIONED} LIMIT 1")
 
 
-def profile(participant: str, *, owner=False) -> dict:
+def profile(participant: str, *, owner=False, editor=False) -> dict:
     db.init_db()
     with db._connection() as conn:
+        # Keep the current name and its reserved alternatives in the same
+        # snapshot if another tab swaps them while this editor is opening.
+        if owner and editor and not conn.in_transaction:
+            conn.execute("BEGIN")
         row = conn.execute("""SELECT bio, goals, avatar, published, home_seed, home_node
             FROM participant_profiles WHERE participant_id=?""", (participant,)).fetchone()
         name = conn.execute(_PROFILE_NAME, (participant,)).fetchone()
+        if owner and editor:
+            former = _former_names(conn, participant)
     if not name:
         raise ValueError("That profile is unavailable.")
     result = {"id": participant, "name": name[0], "bio": "", "goals": "",
@@ -232,6 +249,8 @@ def profile(participant: str, *, owner=False) -> dict:
         result.update(bio=row[0], goals=row[1], avatar=row[2], published=bool(row[3]))
     if owner:
         result["home"] = {"seed": row[4], "node": row[5]} if row and row[5] else None
+        if editor:
+            result["former_names"] = former
     return result
 
 
@@ -358,10 +377,19 @@ def recap(participant: str, seed: int) -> list[dict]:
                     index="idx_world_mutations_material_node").fetchall())
         rows = sorted(rows, key=lambda row: row[0], reverse=True)[:8]
     projected = {r['id']: r for r in db.presented_mutations(seed, [row[0] for row in rows])}
-    return [{"event_id": row[0], "node": row[1],
-             "text": projected.get(row[0], {}).get("narration", {}).get("text")
-                 or json.loads(row[3]).get("flavor") or "A recorded change reached this place."}
-            for row in rows]
+    changes = []
+    for event_id, node, _, raw in rows:
+        narration = projected.get(event_id, {}).get("narration") or {}
+        change = {"event_id": event_id, "node": node,
+                  "text": narration.get("text") or json.loads(raw).get("flavor")
+                  or "A recorded change reached this place."}
+        # Compact and group only authored narrations with their recorded
+        # evidence. A flavor that looks like a source reference is still prose.
+        if narration.get("text"):
+            change["phase"] = narration["phase"]
+            change["source_event_id"] = narration.get("source_event_id")
+        changes.append(change)
+    return changes
 
 
 

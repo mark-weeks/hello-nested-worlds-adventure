@@ -1,4 +1,5 @@
 import { $, api, openPage, params, seed, status } from './account-page.js';
+import './clientlogic.js';
 
 // Old profile links must not start a private journal read on the way through.
 // Only pass the opaque public ID, never the old query string.
@@ -20,6 +21,41 @@ if (params.has('participant') || location.hash === '#identity') {
     a.textContent = node.replace(/-\d+$/, '');
     a.href = sceneHref(node);
     return a;
+  }
+  function renderChanges(changes) {
+    const {eventLine, foldRipples} = globalThis.EnfoldedClient;
+    const recap = $('recap');
+    recap.replaceChildren();
+    const events = changes.map(change => {
+      const {event_id: id, node, text, phase, source_event_id} = change;
+      const narration = phase && {text, phase, receiver: node, source_event_id};
+      return {id, node, ...eventLine({id, narration}, text)};
+    });
+    for (const event of foldRipples(events)) {
+      const row = document.createElement('article');
+      const line = document.createElement('p');
+      const destination = link(event.node);
+      const lead = 'At ' + destination.textContent + ', ';
+      // An intervention already names this destination. Keep its full
+      // wording in the evidence and leave unverified prose untouched.
+      const compact = event.records && event.text.startsWith(lead);
+      line.append(destination, ' — ', compact ? event.text.slice(lead.length) : event.text);
+      const details = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = 'Event details';
+      details.append(summary);
+      for (const record of event.records || [event]) {
+        const source = document.createElement('p');
+        const evidence = document.createElement('a');
+        evidence.textContent = 'Recorded event #' + record.id;
+        evidence.href = sceneHref(record.receiver || event.node);
+        source.append(record.text, ' ', evidence);
+        details.append(source);
+      }
+      row.append(line, details);
+      recap.append(row);
+    }
+    if (!events.length) recap.textContent = 'No material changes recorded at your saved places or investigations yet.';
   }
   async function load() {
     const data = await api('/journal/data?seed=' + encodeURIComponent(seed));
@@ -43,13 +79,7 @@ if (params.has('participant') || location.hash === '#identity') {
       card.append(edit, ' ', remove); $('notes').append(card);
     }
     if (!data.notes.length) $('notes').textContent = 'Your first question can begin here.';
-    $('recap').replaceChildren();
-    for (const change of data.recap) {
-      const row = document.createElement('p'); row.append(link(change.node), ' — ' + change.text + ' ');
-      const evidence = document.createElement('a'); evidence.textContent = 'Recorded event #' + change.event_id;
-      evidence.href = sceneHref(change.node); row.append(evidence); $('recap').append(row);
-    }
-    if (!data.recap.length) $('recap').textContent = 'No material changes recorded at your saved places or investigations yet.';
+    renderChanges(data.recap);
   }
   $('place').value = params.get('node') || localStorage.getItem('nw_last_node') || '';
   $('note-form').onsubmit = async event => {

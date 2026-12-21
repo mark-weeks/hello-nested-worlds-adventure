@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { betaKey, inviteMark } from "../auth.js";
 import { joinedTurns } from "../speech.js";
+import { displayName } from "../names.js";
+import { EventTime } from "./EventLine.jsx";
 
 // Keyed by the recipient. History belongs to the current viewer, never
 // fetched by a display name. Switching recipients cancels an old read.
@@ -58,6 +60,10 @@ export default function SpeechThread({viewer, draft, node, seed, playerName, tar
         const current = turn === latest;
         const heard = turn.reply;
         return <div key={turn.key} className={turn.restored ? "speech-turn ph-no-capture" : "speech-turn"}>
+          {turn.restored && <p className="metadata">
+            Earlier{typeof turn.node === "string" && turn.node && <> · {displayName(turn.node)}</>}
+            {typeof turn.at === "string" && turn.at && <> · <EventTime at={turn.at} /></>}
+          </p>}
           <p id={current ? "speak-said" : undefined} className="quiet ph-no-capture">You: {turn.text}</p>
           <div role={current ? "status" : undefined} className={heard && heard.kind !== "reply" ? "speech-error" : undefined}>
             {heard?.disclosure && <p className="metadata">{heard.disclosure}</p>}

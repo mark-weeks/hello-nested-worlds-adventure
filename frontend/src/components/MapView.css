@@ -1,8 +1,8 @@
 .map-view {
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 15rem);
-  min-height: 24rem;
+  --map-height: max(24rem, calc(100dvh - 15rem));
+  height: var(--map-height);
   background: var(--canvas);
   color: var(--text);
 }
@@ -108,14 +108,13 @@
 }
 @media (max-width: 900px) {
   .map-view {
-    height: 44svh;
-    min-height: 17rem;
-    max-height: 30rem;
+    --map-height: clamp(17rem, 44svh, 30rem);
   }
 }
 
 .map-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: .5rem;
   padding: .5rem 1rem;
   border-bottom: 1px solid var(--line);
@@ -125,6 +124,28 @@
   min-width: 44px;
   font: .875rem/1.2 system-ui, sans-serif;
 }
+@media (max-width: 480px) {
+  .map-tools { padding-inline: .5rem; gap: .375rem; }
+  .map-tools button { padding-inline: .5rem; }
+}
+.map-search {
+  margin: 7.5dvh auto auto;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: 85dvh;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--contour);
+  background: var(--surface);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.map-search input, .map-result {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-block: .5rem;
+  text-align: left;
+}
 .map-tools button[aria-pressed="true"] {
   color: var(--accent);
   border-color: var(--accent);
@@ -133,9 +154,14 @@
   opacity: .45;
   cursor: default;
 }
+/* Leave room for the dots when enlarged text wraps the toolbar and hint. */
+.map-view:has(.map-world) {
+  height: auto;
+  min-height: var(--map-height);
+}
 .map-world {
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 0px;
+  min-height: min(9rem, 60dvh);
   width: 100%;
   cursor: grab;
   touch-action: none;

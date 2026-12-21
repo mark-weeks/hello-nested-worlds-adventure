@@ -51,6 +51,32 @@ for (const closeWith of ['button', 'Escape']) {
   });
 }
 
+test("Chronicle distinguishes pending, unavailable and truly empty world history", async ({ page }) => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let calls = 0;
+  await page.route("**/chronicle?*", async route => {
+    if (++calls === 1) {
+      await pending;
+      return route.fulfill({status: 503, json: {error: "temporarily unavailable"}});
+    }
+    return route.fulfill({json: {total: 0, entries: [], next_before: null, era_now: "Quiet"}});
+  });
+  await page.goto(url);
+  await page.getByRole("button", {name: "View full chronicle"}).click();
+  const dialog = page.getByRole("dialog");
+  try {
+    await expect(dialog.getByRole("status")).toHaveText("Loading world history…");
+    await expect(dialog).not.toContainText("You would be first");
+    await expect(dialog.getByRole("button", {name: "further back"})).toHaveCount(0);
+  } finally { release(); }
+  await expect(dialog.getByRole("status")).toContainText("unreadable");
+  await expect(dialog).not.toContainText("No public events");
+  await dialog.getByRole("button", {name: "Try again"}).click();
+  await expect(dialog).toContainText("No public events have been recorded in this world yet.");
+  await expect(dialog.getByRole("button", {name: "Try again"})).toHaveCount(0);
+});
+
 test("Chronicle folds arrivals across pages only within one era and retains every record", async ({ page }) => {
   const arrival = (id, era, receiver, source = 5) => ({
     id, era, at: "2026-12-10 02:34:56.123456",

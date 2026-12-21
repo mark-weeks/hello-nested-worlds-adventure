@@ -63,6 +63,11 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
     if (!text || !connected || !community?.chat.enabled) return;
     if (onChat(text)) setChatInput("");
   };
+  // A roster jump keeps the group audience. Only the separate Speak
+  // shortcut asks to address an individual AI traveler.
+  const follow = traveler => {
+    if (traveler.node !== node.name) onSpeakWith?.(null, traveler);
+  };
   const groupChat = (
     <section className="group-chat" aria-label="Group chat">
       <strong>Everyone online</strong>
@@ -82,13 +87,13 @@ export default function TextPanel({ node, players, blocks = [], participantId, o
       </div>
       <div className="roster" role="group" aria-label="Travelers">
         {travelers.map(p => <div className="traveler-controls" key={p.session_id}>
-          <button className="traveler" disabled={!p.node} onClick={() => onJump?.(p.node, p.address)}>
+          <button className="traveler" disabled={!p.node} onClick={() => follow(p)}>
             <span>◈ {p.name}</span><span>{p.node === node.name ? "Here" : p.node ? displayName(p.node) : "Arriving"}</span>
           </button>
           <TravelerMore {...travelerActions} name={p.name} participant={p.participant_id} />
         </div>)}
         {Object.entries(agents).map(([name, a]) => <div className="traveler-controls" key={name}>
-          <button className="traveler" disabled={!a.node} onClick={() => onJump?.(a.node, a.address)}>
+          <button className="traveler" disabled={!a.node} onClick={() => follow(a)}>
             <span>✦ {name}{a.persona ? ` · ${a.persona}` : ""}</span><span>{a.node === node.name ? "Here" : a.node ? displayName(a.node) : "Arriving"}</span>
           </button>
           <button disabled={!a.node} onClick={() => onSpeakWith?.(name, a)} aria-label={`Speak to ${name}`}>Speak</button>

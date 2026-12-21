@@ -708,8 +708,8 @@ export default function App() {
     // A threshold this tab stood at is not a saved position (the server
     // keeps none at a seal), so it is asked for here, ahead of the place
     // before it. A link names its own destination.
-    // When the position could not be read, the threshold is kept: the local
-    // fallback is the room itself, which would be drawn as if entered.
+    // If the position read failed, keep the threshold so the served room
+    // can still tell us whether the gate is open.
     // Only while the saved position is still the place before it: a copied
     // or restored tab may hold a threshold older than the player's last move.
     const threshold = linked ? null : savedThreshold(sessionStorage, position ? position.node : undefined, inviteMark());
@@ -770,17 +770,18 @@ export default function App() {
     }
   }, [connected, currentNodeName, sendMessage]);
 
-  // Persist the current node so a returning player resumes here next session —
-  // locally for this browser, and on the server so it follows them to other
-  // devices.
+  // A threshold is only a destination. Entry changes our position even
+  // though the room's name and address stay the same. Save this move through
+  // the normal queue, independently of the live presence announcement.
+  const outsideSeal = !!sealNotice && sealNotice.room === currentNodeName && !sealNotice.opened;
   useEffect(() => {
-    if (currentNodeName) {
+    if (currentNodeName && !outsideSeal && betaKey() === PAGE_KEY) {
       localStorage.setItem(LAST_NODE_KEY, currentNodeName);
       rememberAddress(localStorage, currentNodeName, currentAddress);
       localStorage.setItem(LAST_DEPTH_KEY, String(worldDepth));
       queuePosition(currentNodeName, seed, worldDepth);
     }
-  }, [currentNodeName, currentAddress, seed, worldDepth, queuePosition]);
+  }, [currentNodeName, currentAddress, seed, worldDepth, outsideSeal, queuePosition]);
 
   // Drop all transients when the player navigates — a leftover ripple from
   // the previous node is meaningless in the new scene.
@@ -807,7 +808,19 @@ export default function App() {
   useEffect(() => {
     if (!currentNodeName) return;
     if (places.current.here !== currentNodeName) places.current = { here: currentNodeName, before: places.current.here };
-    rememberThreshold(sessionStorage, sealNotice?.room === currentNodeName ? sealNotice : null, currentAddress, places.current.before, startedUnder.current, inviteMark());
+    const notice = sealNotice?.room === currentNodeName ? sealNotice : null;
+    const remember = () => rememberThreshold(sessionStorage, notice, currentAddress, places.current.before, startedUnder.current, inviteMark());
+    // A reload into an open room retires the notice before the new save.
+    // Keep the same tab's matching threshold through every failed retry.
+    const resuming = !notice && savedThreshold(sessionStorage, places.current.before, startedUnder.current)?.room === currentNodeName;
+    if (!notice?.opened && !resuming) { remember(); return; }
+    // A late acknowledgement must never clear a subsequent threshold.
+    let here = true;
+    const arrival = latestPosition.current;
+    if (arrival?.node === currentNodeName) {
+      arrival.promise.then(() => { if (here) remember(); }, () => {});
+    }
+    return () => { here = false; };
   }, [sealNotice, currentNodeName, currentAddress]);
   // The seal line belongs to the refused room; walking away retires it, and
   // a later refusal there raises it again.
@@ -1096,7 +1109,7 @@ export default function App() {
       />
       <SceneView
         world={worldRootRef.current}
-        outside={sealNotice?.room === currentNode.name && !sealNotice.opened}
+        outside={outsideSeal}
         node={currentNode}
         transients={transients}
         parent={nodeStack.at(-2)}

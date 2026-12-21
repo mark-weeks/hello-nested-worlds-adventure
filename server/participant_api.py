@@ -31,10 +31,12 @@ def handle(handler, path, qs, body=None):
                 data = {'participant': me, 'profile': participants.profile(me['id'], owner=True)}
             elif path == '/profile':
                 target = qs.get('participant', [me['id']])[0]
-                data = {'profile': participants.profile(target, owner=target == me['id'])}
-                if target == me['id']:
+                owner = target == me['id']
+                data = {'profile': participants.profile(target, owner=owner, editor=owner)}
+                if owner:
                     data['can_rename'] = True
                     data['name_limit'] = participants.NAME_LIMIT
+                    data['former_names'] = data['profile'].pop('former_names')
             elif path == '/journal/data':
                 data = {'seed': seed, 'participant': me,
                         'profile': participants.profile(me['id'], owner=True),
@@ -66,10 +68,10 @@ def handle(handler, path, qs, body=None):
             # Serialize publication with joins and block changes. A failed
             # claim must never change what the other players see.
             with BLOCKS_LOCK:
-                saved = participants.rename(key, me['id'], name, expected_name=expected)
+                saved, former = participants.rename_with_reservations(key, me['id'], name, expected_name=expected)
                 if saved['name'] != expected:
                     sync_name(saved['id'], saved['name'])
-            data = {'participant': saved}
+            data = {'participant': saved, 'former_names': former}
         elif path == '/profile/save':
             # Validate the whole save before moderation, so no invalid request
             # spends a screen or sends text anywhere; only Boolean true publishes.

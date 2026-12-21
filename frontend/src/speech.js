@@ -80,7 +80,7 @@ export function joinedTurns(history, sent, answered) {
   if (!history) return live.slice(-20);
   const posted = new Set(live.map(turn => turn.reply?.turnId).filter(id => id != null));
   const restored = history.filter(row => !posted.has(row.id)).map(row => ({
-    key: "event-" + row.id, text: row.message, restored: true,
+    key: "event-" + row.id, text: row.message, restored: true, node: row.node, at: row.at,
     reply: {kind: "reply", line: row.response, disclosure: row.ai === true ? "AI-generated reply" : null},
   }));
   // Insert temporary answers before the next confirmed turn in this
