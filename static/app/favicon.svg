@@ -1,1 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect fill="#112433" width="32" height="32" rx="7"/><path fill="#f7d39b" d="M16 2 30 10 16 18 2 10Z"/><path fill="#132d3b" d="M16 7 21.5 10 16 13 10.5 10Z"/><path fill="#d48153" d="M2 13 14.6 20.2V30L2 22.5Z"/><path fill="#82d7ca" d="m30 13-12.6 7.2V30L30 22.5Z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-300 -300 600 600">
+  <title>Enfolded</title>
+  <defs>
+    <radialGradient id="glow">
+      <stop stop-color="#f2b566"/>
+      <stop offset=".13" stop-color="#d69b56"/>
+      <stop offset=".25" stop-color="#865a33"/>
+      <stop offset=".43" stop-color="#422d1c"/>
+      <stop offset=".68" stop-color="#2a1e14"/>
+      <stop offset="1" stop-color="#211912"/>
+    </radialGradient>
+    <path id="fold" d="M-222.5,-274.8 -112.1,-240.3 -37.9,-195.2 7.8,-149 32.7,-107 43.2,-71.9 44.5,-44.5"/>
+  </defs>
+  <style>
+    /* Keep the spiral open when the inner folds are smaller than a pixel. */
+    @media (min-width: 240px) {
+      .outer { stroke-width: 3.5; opacity: .7 }
+      .inner { stroke-width: 2; opacity: .8 }
+    }
+    @media (max-width: 95px) {
+      .fine { display: none }
+      .outer { stroke-width: 15 }
+      .inner { stroke-width: 10 }
+    }
+    @media (max-width: 36px) {
+      .inner rect:last-child { display: none }
+      .outer rect:first-child { stroke: #cfb99c }
+    }
+    @media (max-width: 24px) {
+      .inner { display: none }
+      .outer { stroke-width: 26 }
+      .outer rect { stroke: #f7dbb4 }
+    }
+  </style>
+  <rect x="-300" y="-300" width="600" height="600" rx="60" fill="url(#glow)"/>
+  <!-- Each square turns 14 degrees and spans 75% of the previous one. -->
+  <g fill="none" stroke-linejoin="round">
+    <g class="fine" stroke="#dba36a" stroke-opacity=".55">
+      <use href="#fold"/>
+      <use href="#fold" transform="rotate(90)"/>
+      <use href="#fold" transform="rotate(180)"/>
+      <use href="#fold" transform="rotate(270)"/>
+    </g>
+    <g class="outer" stroke-width="5">
+      <rect x="-250" y="-250" width="500" height="500" transform="rotate(6)" stroke="#a5927c"/>
+      <rect x="-187.5" y="-187.5" width="375" height="375" transform="rotate(20)" stroke="#bba48b"/>
+      <rect x="-140.6" y="-140.6" width="281.2" height="281.2" transform="rotate(34)" stroke="#d4b999"/>
+      <rect x="-105.5" y="-105.5" width="211" height="211" transform="rotate(48)" stroke="#ebcba4"/>
+    </g>
+    <g class="inner" stroke-width="3" stroke="#ffdeac">
+      <rect x="-79.1" y="-79.1" width="158.2" height="158.2" transform="rotate(62)"/>
+      <rect x="-59.3" y="-59.3" width="118.6" height="118.6" transform="rotate(76)"/>
+      <rect x="-44.5" y="-44.5" width="89" height="89"/>
+    </g>
+    <g class="fine" stroke="#ffda9f" stroke-width="1.5">
+      <rect x="-33.4" y="-33.4" width="66.8" height="66.8" transform="rotate(14)"/>
+      <rect x="-25" y="-25" width="50" height="50" transform="rotate(28)"/>
+      <rect x="-18.8" y="-18.8" width="37.6" height="37.6" transform="rotate(42)"/>
+      <rect x="-14.1" y="-14.1" width="28.2" height="28.2" transform="rotate(56)"/>
+    </g>
+  </g>
+</svg>
