@@ -2930,7 +2930,8 @@ def claimed_player_names() -> list[dict[str, Any]]:
 
 
 def _mint_invite_key_on(conn, key: str, name: str,
-                        note: str | None = None) -> None:
+                        note: str | None = None,
+                        invite_group: str | None = None) -> None:
     """Name-uniqueness check + INSERT on an already-open connection.
 
     Shared by `mint_invite_key` and `redeem_registration_token`: redemption
@@ -2953,6 +2954,11 @@ def _mint_invite_key_on(conn, key: str, name: str,
         "INSERT INTO invite_keys (key, name, note) VALUES (?, ?, ?)",
         (digest, name, note),
     )
+    if invite_group:
+        conn.execute(
+            "INSERT INTO invite_key_groups (key, group_name) VALUES (?, ?)",
+            (digest, invite_group),
+        )
 
 
 @_with_db
@@ -3088,15 +3094,35 @@ def list_invite_keys(include_revoked: bool = False) -> list[dict[str, Any]]:
     where = "" if include_revoked else "WHERE revoked_at IS NULL"
     with _connect() as conn:
         rows = conn.execute(
-            f"""SELECT key, name, note, created_at, revoked_at, last_used_at
+            f"""SELECT key, name, note, created_at, revoked_at, last_used_at,
+                       (SELECT group_name FROM invite_key_groups g
+                        WHERE g.key = invite_keys.key)
                 FROM invite_keys {where}
                 ORDER BY created_at DESC"""
         ).fetchall()
         return [
             {"key": r[0], "name": r[1], "note": r[2],
-             "created_at": r[3], "revoked_at": r[4], "last_used_at": r[5]}
+             "created_at": r[3], "revoked_at": r[4], "last_used_at": r[5],
+             "invite_group": r[6]}
             for r in rows
         ]
+
+
+@_with_db
+def invite_group_for_key(key: str) -> str | None:
+    """The group a live key's player joined through, or None.
+
+    None for an unknown or revoked key and for a player who did not come
+    through a group link. `key` is the plaintext credential.
+    """
+    with _connect() as conn:
+        row = conn.execute(
+            """SELECT g.group_name FROM invite_keys i
+               JOIN invite_key_groups g ON g.key = i.key
+               WHERE i.key = ? AND i.revoked_at IS NULL""",
+            (_credential_digest(key),),
+        ).fetchone()
+        return row[0] if row else None
 
 
 @_with_db
@@ -3130,26 +3156,51 @@ def _registration_token_row(row) -> dict[str, Any]:
     return {
         "token": row[0], "note": row[1], "created_at": row[2],
         "redeemed_at": row[3], "redeemed_name": row[4], "revoked_at": row[5],
+        "group": row[6], "max_uses": row[7], "uses": row[8],
+        "expires_at": row[9], "expired": bool(row[10]),
     }
 
 
 _REG_TOKEN_COLS = ("token, note, created_at, redeemed_at, redeemed_name, "
-                   "revoked_at")
+                   "revoked_at, group_name, max_uses, uses, expires_at, "
+                   f"(expires_at IS NOT NULL AND expires_at <= {_NOW})")
+# Redeemable: not spent, not cancelled, under its sign-up limit, not expired.
+# The redemption that reaches max_uses stamps redeemed_at (migration 0037).
+_REG_TOKEN_LIVE = ("redeemed_at IS NULL AND revoked_at IS NULL "
+                   "AND uses < max_uses "
+                   f"AND (expires_at IS NULL OR expires_at > {_NOW})")
 
 
 @_with_db
-def create_registration_token(token: str, note: str | None = None) -> None:
-    """Insert a new single-use registration token (ADR-004 §7 self-service).
+def create_registration_token(token: str, note: str | None = None, *,
+                              group: str | None = None, max_uses: int = 1,
+                              expires_days: int | None = None) -> None:
+    """Insert a new registration token (ADR-004 §7 self-service).
 
-    Caller generates the random token string. Raises sqlite3.IntegrityError
-    on a token collision so the caller can retry with a fresh random value.
-    Stored hashed at rest, like invite keys — the plaintext token exists
-    only in the share link.
+    Single-use and without expiry by default. A group link names its
+    `group`, admits `max_uses` registrations and stops after `expires_days`;
+    each registration still mints its own per-user key. Caller generates the
+    random token string. Raises sqlite3.IntegrityError on a token collision
+    so the caller can retry with a fresh random value. Stored hashed at
+    rest, like invite keys — the plaintext token exists only in the share
+    link.
     """
+    if isinstance(max_uses, bool) or not isinstance(max_uses, int) or max_uses < 1:
+        raise ValueError("max_uses must be a whole number, 1 or more")
+    if expires_days is not None and (
+            isinstance(expires_days, bool) or not isinstance(expires_days, int)
+            or expires_days < 1):
+        raise ValueError("expires_days must be a whole number, 1 or more")
+    group = (group or "").strip() or None
     with _connect() as conn:
         conn.execute(
-            "INSERT INTO registration_tokens (token, note) VALUES (?, ?)",
-            (_credential_digest(token), note),
+            """INSERT INTO registration_tokens
+                   (token, note, group_name, max_uses, expires_at)
+               VALUES (?, ?, ?, ?,
+                       CASE WHEN ? IS NULL THEN NULL
+                            ELSE datetime('now', ?) END)""",
+            (_credential_digest(token), note, group, max_uses, expires_days,
+             f"+{expires_days} days" if expires_days is not None else None),
         )
 
 
@@ -3157,22 +3208,27 @@ def create_registration_token(token: str, note: str | None = None) -> None:
 def lookup_registration_token(token: str) -> dict[str, Any] | None:
     """Return the row for `token` iff it is still redeemable.
 
-    None for unknown, already-redeemed, and cancelled tokens alike — the
-    caller treats all three as "not a valid invite" without learning which.
+    None for unknown, spent, full, expired and cancelled tokens alike — the
+    caller treats them all as "not a valid invite" without learning which.
     """
     with _connect() as conn:
         row = conn.execute(
             f"""SELECT {_REG_TOKEN_COLS} FROM registration_tokens
-                WHERE token = ? AND redeemed_at IS NULL
-                      AND revoked_at IS NULL""",
+                WHERE token = ? AND {_REG_TOKEN_LIVE}""",
             (_credential_digest(token),),
         ).fetchone()
         return _registration_token_row(row) if row else None
 
 
 @_with_db
-def redeem_registration_token(token: str, key: str, name: str) -> None:
-    """Consume `token` and mint the per-user invite key, atomically.
+def redeem_registration_token(token: str, key: str, name: str) -> str | None:
+    """Use `token` once and mint the per-user invite key, atomically.
+
+    Returns the group the token names, or None for an ungrouped invite. The
+    use that reaches the token's sign-up limit spends it; a full or expired
+    token raises TokenInvalid like an unknown one. Because the count and the
+    mint share the one write transaction, two people registering at the same
+    moment can never take the same last place.
 
     One transaction covers the token check, the name-uniqueness check, the
     invite-key INSERT, and the token consumption — so a taken name
@@ -3186,28 +3242,35 @@ def redeem_registration_token(token: str, key: str, name: str) -> None:
         _begin_write(conn)
         token_digest = _credential_digest(token)
         live = conn.execute(
-            """SELECT 1 FROM registration_tokens
-               WHERE token = ? AND redeemed_at IS NULL
-                     AND revoked_at IS NULL""",
+            f"""SELECT group_name FROM registration_tokens
+                WHERE token = ? AND {_REG_TOKEN_LIVE}""",
             (token_digest,),
         ).fetchone()
         if live is None:
             raise TokenInvalid("this invite is not valid")
-        _mint_invite_key_on(conn, key, name)
+        _mint_invite_key_on(conn, key, name, invite_group=live[0])
+        # A single-use invite keeps naming the account it became; a group
+        # link's accounts are the invite_keys rows carrying its group.
         conn.execute(
             f"""UPDATE registration_tokens
-                SET redeemed_at = {_NOW}, redeemed_name = ?
+                SET uses = uses + 1,
+                    redeemed_at = CASE WHEN uses + 1 >= max_uses
+                                       THEN {_NOW} END,
+                    redeemed_name = CASE WHEN max_uses = 1 THEN ? END
                 WHERE token = ?""",
             (name, token_digest),
         )
+        return live[0]
 
 
 @_with_db
 def cancel_registration_token(token: str) -> bool:
     """Cancel an outstanding token (e.g. a leaked link). True iff it was live.
 
-    Only unredeemed tokens can be cancelled — a redeemed one has already
-    become an invite key, and revoking THAT is `revoke_invite_key`.
+    Only unspent tokens can be cancelled — a spent one has already
+    become an invite key, and revoking THAT is `revoke_invite_key`. A group
+    link with places left closes to new registrations; the accounts it
+    already made are untouched.
     Accepts the plaintext token or a unique ≥12-hex-char digest prefix
     (same rationale as `revoke_invite_key`: cancellation must outlive the
     plaintext).

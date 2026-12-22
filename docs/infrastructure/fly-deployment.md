@@ -383,9 +383,10 @@ FLY_APP=enfolded-staging scripts/deploy.sh --first-deploy
 #    is one word, because the remote command is split into words. It is not
 #    Watchcheck, the name the facilitator kit's staging check mints (#156):
 #    a revoked name stays taken. Then mint one key per tester (2-3). Each
-#    output line "Share the URL: <BASE>/app?key=..." becomes
-#    https://enfolded-staging.fly.dev/app?key=... . Keep the tester URLs; do
-#    not send them yet (step 8).
+#    output line reads "Share the URL: https://enfolded-staging.fly.dev/app?key=...".
+#    If it shows <BASE> instead (the command could not read the app name),
+#    replace <BASE> with https://enfolded-staging.fly.dev. Keep the tester
+#    URLs; do not send them yet (step 8).
 fly ssh console -a enfolded-staging -C "python main.py invite mint --name Stagingcheck"
 fly ssh console -a enfolded-staging -C "python main.py invite mint --name '<Name>' --note 'disposable staging watch'"
 #    A name with an apostrophe, such as O'Brien, ends the single quotes
@@ -925,8 +926,12 @@ What is sent, and what is not:
   (session started or ended, moved, spoke to a place or traveler, puzzle
   attempted, solved or failed, scale act, act committed), the place name, and
   the player's credential hash, the same value the chronicle stores as
-  `actor_identity`. No speech, chat, answers, display names or invite keys.
-  Rows written by the world's own agents are skipped.
+  `actor_identity`. For a player who registered through a group link, the
+  group name the operator gave that link is set on their PostHog person
+  (`invite_group`) when their browser asks for the analytics settings, which
+  happens only after the notice is answered. No speech, chat, answers,
+  display names or invite keys. Rows written by the world's own agents are
+  skipped.
 - **From the browser, `/` and `/app` only:** page and click events and a
   session recording, identified by the same hash. Every input is masked; the
   traveler chat log, chat lines in the event feed and the line the player
@@ -953,8 +958,9 @@ each tester is asked to agree again on their next visit. A draft for the
 owner to edit, accurate for the current code:
 
 > To improve the game we record how it is used with PostHog, an analytics
-> service: which actions you take, and a replay of your screen while you
-> play. Text you type and traveler chat are left out of the replay.
+> service: which actions you take, which invite group you joined through,
+> and a replay of your screen while you play. Text you type and traveler
+> chat are left out of the replay.
 
 #### Redeploying staging after a merge
 
@@ -1446,7 +1452,7 @@ the pre-deploy backup runs on the image being replaced, and a rollback can
 put an older image back. The value must be an absolute path; a relative one
 is refused at start.
 
-Two ways to invite, both single-use per person:
+Three ways to invite. Every one gives each person their own key and name:
 
 ```bash
 # (a) Operator-named: you pick the name, hand out a ready-to-play URL.
@@ -1456,13 +1462,31 @@ fly ssh console -C "python main.py invite mint --name Alice --note 'design partn
 #     their own unique name at /register (told "taken — choose another"
 #     if it collides), and redemption mints their play key.
 fly ssh console -C "python main.py invite create --note 'for the art channel'"
+
+# (c) Group link: one registration link for a named group. It admits up to
+#     --max people and stops after 30 days (--days changes that). Each
+#     person still picks their own name and gets their own key.
+fly ssh console -C "python main.py invite create --group 'Marketing team' --max 10"
 ```
 
 Mint output includes a ready-to-share URL of the form
 `https://enfolded-beta.fly.dev/app?key=nw_<hex>&name=Alice`; create output
-includes `https://<host>/register?invite=nwr_<hex>`. Send one per person —
-registration tokens are single-use, so a leaked link mints at most one
-account (and an unredeemed leak is revocable, below).
+includes `https://<host>/register?invite=nwr_<hex>`. On Fly the command
+prints the app's `fly.dev` address; where it cannot read the app name it
+prints `<BASE>` for you to replace. Without `--group`, send one per person:
+that token is single-use, so a leaked link mints at most one account (and an
+unredeemed leak is revocable, below).
+
+A group link is meant to be sent to several people, so a forwarded copy
+admits whoever opens it, up to its limit, and each of them spends from the
+same model budget. Set `--max` to the number of people you mean to invite.
+`invite tokens` shows each link's use ("3 of 10 used, until 2027-01-21"),
+`invite list` shows the group each player joined through, and
+`invite cancel` closes a link to new registrations without touching the
+accounts it already made; revoke those one at a time if you need to. A
+full or expired link answers "this invite is not valid", as an unknown one
+does. With product analytics on, the group name is sent to PostHog (below),
+so name a group for what it is, not for a person.
 Registration also enters `/app`, the owner-approved pilot default recorded
 in ADR-005's 2026-11-04 revision. Journal and return links use that client;
 the World map remains available at `/`. This choice does not complete the

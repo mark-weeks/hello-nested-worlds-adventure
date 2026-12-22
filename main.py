@@ -681,7 +681,50 @@ def cmd_redact(args):
         print("  display name scrubbed (actor_identity retained)")
 
 
-def invite_share_url(key: str, name: str, base: str = "<BASE>") -> str:
+def public_base() -> str:
+    """The address players reach this deployment at, for printed links.
+
+    On Fly the machine knows its app name, so the link can be printed whole.
+    Anywhere else the operator substitutes the host for `<BASE>`.
+    """
+    import os
+    app = os.environ.get("FLY_APP_NAME", "").strip()
+    if re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", app):
+        return f"https://{app}.fly.dev"
+    return "<BASE>"
+
+
+def _group_invite_options(args) -> dict:
+    """Validate `invite create`'s group options; {} for a single-use invite."""
+    from server.handlers import _has_utf8_form
+    group = (args.group or "").strip()
+    if args.group is not None and not group:
+        raise SystemExit("A group name must not be empty.")
+    if not group:
+        if args.max is not None or args.days is not None:
+            raise SystemExit("--max and --days belong to a group link: "
+                             "add --group '<name>'.")
+        return {}
+    if len(group) > 40:
+        raise SystemExit("A group name must be 40 characters or fewer.")
+    if not _has_utf8_form(group) or not persistence.name_is_visible_text(group):
+        raise SystemExit("A group name must be visible plain text.")
+    if args.max is None:
+        raise SystemExit("A group link needs a sign-up limit: add --max <people>.")
+    if not 1 <= args.max <= 500:
+        raise SystemExit("--max must be between 1 and 500.")
+    days = GROUP_INVITE_DAYS if args.days is None else args.days
+    if not 1 <= days <= 365:
+        raise SystemExit("--days must be between 1 and 365.")
+    return {"group": group, "max_uses": args.max, "expires_days": days}
+
+
+# A group link stops admitting people after this many days unless --days says
+# otherwise (owner decision, 2026-12-22).
+GROUP_INVITE_DAYS = 30
+
+
+def invite_share_url(key: str, name: str, base: str | None = None) -> str:
     """Build the invite URL to hand a tester.
 
     The pilot uses `/app` for both first arrival and return from the journal.
@@ -689,6 +732,8 @@ def invite_share_url(key: str, name: str, base: str = "<BASE>") -> str:
     The world map remains available at `/` as an explicit alternate.
     """
     from urllib.parse import quote
+    if base is None:
+        base = public_base()
     return f"{base}/app?key={key}&name={quote(name)}"
 
 
@@ -747,12 +792,13 @@ def cmd_invite(args):
             return
         # Keys are hashed at rest, so the list shows a digest prefix — enough
         # for `invite revoke <prefix>` to target the row, never a credential.
-        print(f"{'Name':<20}  {'Key (hash)':<14}  {'Created':<20}  {'Last used':<20}  Status")
-        print("-" * 92)
+        print(f"{'Name':<20}  {'Key (hash)':<14}  {'Created':<20}  {'Last used':<20}  {'Status':<8}  Group")
+        print("-" * 110)
         for r in rows:
             status = "revoked" if r["revoked_at"] else "active"
             last = r["last_used_at"] or "—"
-            print(f"{r['name']:<20}  {r['key'][:12] + '…':<14}  {r['created_at']:<20}  {last:<20}  {status}")
+            print(f"{r['name']:<20}  {r['key'][:12] + '…':<14}  {r['created_at']:<20}  {last:<20}  "
+                  f"{status:<8}  {r['invite_group'] or '—'}")
     elif action == "revoke":
         ok = persistence.revoke_invite_key(args.key)
         if ok:
@@ -771,18 +817,32 @@ def cmd_invite(args):
         print(f"Share once: {invite_share_url(key, participant['name'])}")
     elif action == "create":
         # Self-service registration (ADR-004 §7): the operator shares this
-        # single-use link; the PLAYER picks their own unique name at
-        # /register, and redemption mints their per-user play key.
+        # link; the PLAYER picks their own unique name at /register, and
+        # redemption mints their per-user play key. Single-use unless
+        # --group makes it one link for a whole group.
+        options = _group_invite_options(args)
         token = "nwr_" + secrets.token_hex(16)
-        persistence.create_registration_token(token, note=args.note)
-        print("Created a single-use registration invite:")
+        persistence.create_registration_token(token, note=args.note, **options)
+        if options:
+            print(f"Created a group registration invite for {options['group']}:")
+            print(f"  sign-ups: up to {options['max_uses']}")
+            print(f"  expires: in {options['expires_days']} days")
+        else:
+            print("Created a single-use registration invite:")
         print(f"  token: {token}")
         if args.note:
             print(f"  note: {args.note}")
-        print(f"\nShare the URL: <BASE>/register?invite={token}")
-        print("The invitee chooses their own name there; it must be unique.")
-        print("(Tokens are stored hashed — this is the only time the link is "
-              "shown. If it leaks, `invite cancel` it.)")
+        print(f"\nShare the URL: {public_base()}/register?invite={token}")
+        if options:
+            print("Each person chooses their own name there and gets their "
+                  "own account.")
+            print("(Tokens are stored hashed — this is the only time the link "
+                  "is shown. `invite cancel` closes it to new sign-ups; "
+                  "accounts already made stay.)")
+        else:
+            print("The invitee chooses their own name there; it must be unique.")
+            print("(Tokens are stored hashed — this is the only time the link "
+                  "is shown. If it leaks, `invite cancel` it.)")
     elif action == "tokens":
         rows = persistence.list_registration_tokens(include_spent=args.all)
         if not rows:
@@ -792,17 +852,30 @@ def cmd_invite(args):
         # Tokens are hashed at rest — the listing shows a digest prefix that
         # `invite cancel <prefix>` accepts; the sharable link is shown once
         # at `invite create` and never again.
-        print(f"{'Token (hash)':<14}  {'Created':<20}  {'Status':<22}  Note")
-        print("-" * 80)
+        print(f"{'Token (hash)':<14}  {'Created':<20}  {'Status':<34}  {'Group':<20}  Note")
+        print("-" * 104)
         for r in rows:
-            if r["redeemed_at"]:
-                status = f"redeemed → {r['redeemed_name']}"
+            used = f"{r['uses']} of {r['max_uses']} used"
+            if r["group"] is None:
+                # A single-use invite names the account it became.
+                if r["redeemed_at"]:
+                    status = f"redeemed → {r['redeemed_name']}"
+                elif r["revoked_at"]:
+                    status = "cancelled"
+                elif r["expired"]:
+                    status = "expired"
+                else:
+                    status = "redeemable"
             elif r["revoked_at"]:
-                status = "cancelled"
+                status = f"cancelled, {used}"
+            elif r["redeemed_at"]:
+                status = f"full, {used}"
+            elif r["expired"]:
+                status = f"expired, {used}"
             else:
-                status = "redeemable"
-            print(f"{r['token'][:12] + '…':<14}  {r['created_at']:<20}  {status:<22}  "
-                  f"{r['note'] or '—'}")
+                status = f"{used}, until {r['expires_at'][:10]}"
+            print(f"{r['token'][:12] + '…':<14}  {r['created_at']:<20}  {status:<34}  "
+                  f"{r['group'] or '—':<20}  {r['note'] or '—'}")
     elif action == "cancel":
         ok = persistence.cancel_registration_token(args.token)
         if ok:
@@ -1274,16 +1347,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_invite_rotate.set_defaults(func=cmd_invite)
 
     p_invite_create = invite_sub.add_parser("create",
-        help="Create a single-use registration invite (the PLAYER picks "
-             "their own name at /register)")
+        help="Create a registration invite (the PLAYER picks their own name "
+             "at /register): single-use, or one link for a group")
     p_invite_create.add_argument("--note", type=str, default=None,
                                  help="Optional free-text note (who this is for)")
+    p_invite_create.add_argument("--group", type=str, default=None,
+        help="Make one link for a named group, for example 'Marketing team'; "
+             "needs --max")
+    p_invite_create.add_argument("--max", type=int, default=None,
+        help="Group link: how many people may register with it")
+    p_invite_create.add_argument("--days", type=int, default=None,
+        help=f"Group link: days until it stops admitting people "
+             f"(default {GROUP_INVITE_DAYS})")
     p_invite_create.set_defaults(func=cmd_invite)
 
     p_invite_tokens = invite_sub.add_parser("tokens",
         help="List registration invites (redeemable only by default)")
     p_invite_tokens.add_argument("--all", action="store_true",
-                                 help="Include redeemed and cancelled invites")
+                                 help="Include redeemed, full and cancelled invites")
     p_invite_tokens.set_defaults(func=cmd_invite)
 
     p_invite_cancel = invite_sub.add_parser("cancel",
