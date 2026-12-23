@@ -35,7 +35,8 @@ from multiverse.verbs import (
     verb_for_level,
 )
 from puzzles import boards as puzzle_boards
-from puzzles import gates
+from puzzles import gates, PuzzleKind
+from puzzles.augury import augury_rules
 from puzzles.engine import PuzzleEngine
 from puzzles.judge import feedback as puzzle_feedback, is_correct
 from server import guard, imageprompt, moderation, observability, participation, product_analytics
@@ -2212,6 +2213,8 @@ class Handler(BaseHTTPRequestHandler):
             "solver":       session.solver,
             "contributors": sorted(session.contributors),
         }
+        if p.kind is PuzzleKind.PREDICTION:
+            payload["augury_rules"] = augury_rules()
         payload.update(_constellation_fields(seed, target))
         self._send_json(payload)
 

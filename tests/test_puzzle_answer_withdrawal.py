@@ -128,5 +128,7 @@ def test_cli_exhaustion_keeps_answer_private_and_returns_failed(monkeypatch, cap
     assert PuzzleEngine().run_puzzle(puzzle) is PuzzleResult.FAILED
     output = capsys.readouterr().out
     assert secret not in output
+    assert "Wrong." in output
+    assert puzzle.hints[0] not in output and "Hint:" not in output
     assert output.rstrip().endswith("The question keeps its answer.")
     assert puzzle.attempts == 2 and puzzle.failed

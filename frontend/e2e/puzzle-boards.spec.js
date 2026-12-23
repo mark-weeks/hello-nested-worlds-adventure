@@ -44,7 +44,7 @@ test('a lamp board is worked by pressing lamps, by pointer or keyboard, and its 
   } finally { await server.close(); }
 });
 
-test('moves that do not reach the goal cost an attempt, earn a hint and leave the board workable', async ({page}) => {
+test('moves that do not reach the goal cost an attempt and leave the board workable without showing a hint', async ({page}) => {
   const server = await serveUX();
   try {
     const interact = await open(page, server, 'Verdant Lantern Chapel');
@@ -52,7 +52,7 @@ test('moves that do not reach the goal cost an attempt, earn a hint and leave th
     await board.getByRole('button', {name: /^Lamp B2,/}).click();
     await interact.getByRole('button', {name: 'Submit these moves', exact: true}).click();
     await expect(interact.getByText('These moves do not reach the goal. 2 attempts left.')).toBeVisible();
-    await expect(interact.getByText(/^Hint: Pressing a lamp twice undoes it/)).toBeVisible();
+    await expect(interact).not.toContainText(/Hint:|Pressing a lamp twice undoes it/);
     await interact.getByRole('button', {name: 'Start over', exact: true}).click();
     await expect(board.getByRole('button', {name: 'Lamp B1, lit', exact: true})).toBeVisible();
   } finally { await server.close(); }
