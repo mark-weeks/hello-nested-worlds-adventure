@@ -422,6 +422,17 @@ function Puzzle({ node, seed, depth, playerName, viewer, onSolved, onVisit, answ
       {/* A solved question is shown as what was asked, not as a standing claim. */}
       {solved && <div id="puzzle-solved-line" style={s.correct}>{node.sealed === false ? "This seal is open. " : ""}This question is answered. It asked:</div>}
       <div style={solved ? s.pAsked : s.pPrompt}>{puzzle.prompt}</div>
+      {puzzle.kind === "PREDICTION" && puzzle.augury_rules && <div style={s.hint}>
+        <p>{puzzle.augury_rules.summary}</p>
+        <details>
+          <summary>How each law carries the cry</summary>
+          <p>The universe’s law appears in Conditions when this question opened.</p>
+          <ul style={s.laws}>
+            {Object.entries(puzzle.augury_rules.laws).map(([law, rule]) =>
+              <li key={law}><strong>{law}</strong> — {rule}</li>)}
+          </ul>
+        </details>
+      </div>}
       {/* Only a forecast reads the world's conditions; the other questions carry all they need. */}
       {puzzle.kind === "PREDICTION" && <Evidence key={`${node.name}-${puzzle.epoch}`} seed={seed} node={node} epoch={puzzle.epoch} outside={outside} />}
       {status && <div role="status">{status} <button onClick={find}>Reopen question</button></div>}
@@ -478,6 +489,7 @@ const s = {
   pDiffWords: { marginLeft:4 },
   pName: { font:"1.25rem/1.3 Georgia,serif" },
   pPrompt: { lineHeight:1.6 },
+  laws: { paddingLeft:"1.25rem", display:"grid", gap:6, marginTop:8 },
   pAsked: { lineHeight:1.6, color:"var(--muted)" },
   attempts: { fontSize:".875rem", color:"var(--muted)" },
   input: { width:"100%" },

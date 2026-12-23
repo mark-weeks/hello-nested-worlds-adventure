@@ -237,3 +237,34 @@ class TestAuguryFamily:
                 continue
             for hop in up_arm_forecast(node).rung:
                 assert hop.strength >= MIN_STRENGTH
+
+
+def test_public_rules_cover_the_upward_laws_without_selecting_one():
+    from puzzles.augury import augury_rules
+
+    rules = augury_rules()
+    assert f"Below {MIN_STRENGTH:.0%}" in rules["summary"]
+    laws = rules["laws"]
+    assert set(laws) == {name for name, law in PROFILES.items() if not law.flip}
+    assert "40%, then 60%" in laws["Palindromic"]
+    assert "50%, then 100%" in laws["Fractal"]
+    assert "80%" in laws["Crystalline"]  # upward, not downward
+    assert "silently at unchanged strength" in laws["Quantum"]
+    assert "breaks off before sounding" in laws["Threadbare"]
+    assert "fixed for that route" in laws["Probabilistic"]
+
+
+def test_cli_shows_the_same_rules_before_any_guess_without_hints(launch_auguries, capsys, monkeypatch):
+    from puzzles.engine import PuzzleEngine
+
+    monkeypatch.setattr("builtins.input", lambda _: "skip")
+    engine = PuzzleEngine()
+    references = []
+    for difficulty in (1, 4):
+        puzzle = next(p for _, p in launch_auguries if p.difficulty == difficulty)
+        engine.run_puzzle(puzzle)
+        output = capsys.readouterr().out
+        assert "Below 5%" in output and "Palindromic — Keeps 40%, then 60%" in output
+        assert all(hint not in output for hint in puzzle.hints)
+        references.append(output.split(puzzle.prompt, 1)[1])
+    assert references[0] == references[1]

@@ -68,3 +68,35 @@ for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) 
     } finally { await server.close(); }
   });
 }
+
+test('Augury rules are available before guessing and misses never show hints', async ({page}) => {
+  const server = await serveUX();
+  try {
+    await page.setViewportSize({width: 390, height: 844});
+    await enterUX(page, server, '/app', 'Amber Willow Fens');
+    const panel = page.getByRole('region', {name: 'Interact here'});
+    await panel.getByRole('button', {name: 'Puzzle', exact: true}).press('Enter');
+    await expect(panel).toContainText('Below 5% of its starting strength');
+    const laws = panel.getByText('How each law carries the cry', {exact: true});
+    await laws.press('Enter');
+    await expect(panel.getByText(/Palindromic — Keeps 40%, then 60%/)).toBeVisible();
+    await laws.press('Space');
+    await panel.getByText('Conditions when this question opened', {exact: true}).press('Enter');
+    await panel.getByText(/^Farther out/).press('Enter');
+    await expect(panel.locator('#question-evidence')).toContainText('Palindromic');
+    const answer = panel.getByLabel('Puzzle answer');
+    for (const attempt of [1, 2]) {
+      const reply = page.waitForResponse(r => new URL(r.url()).pathname === '/puzzle/attempt');
+      await answer.fill('a miss');
+      await answer.press('Enter');
+      const result = await (await reply).json();
+      expect(result.attempt).toBe(attempt);
+      expect(result.hint).toBeTruthy();
+      await expect(panel).toContainText('Wrong. ' + (result.max_attempts - attempt) + ' attempt');
+      await expect(panel).not.toContainText(result.hint);
+    }
+    await page.locator('enfolded-navigation').getByRole('button', {name: /^↑/}).press('Enter');
+    await expect(panel.getByRole('region', {name: 'Progress and credit'})).toBeVisible();
+    await expect(laws).toHaveCount(0);
+  } finally { await server.close(); }
+});

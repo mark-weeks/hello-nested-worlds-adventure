@@ -5,10 +5,11 @@ import random
 from typing import List
 
 from multiverse.node import SpatialNode
+from puzzles.augury import augury_rules
 from puzzles.data import DEFAULT_POOL, LEVEL_POOLS
 from puzzles.generators import CANONICAL_LEVELS, build_puzzle, node_rng
 from puzzles.judge import feedback
-from puzzles.types import Puzzle, PuzzleResult
+from puzzles.types import Puzzle, PuzzleKind, PuzzleResult
 
 
 # ── Puzzle selector ────────────────────────────────────────────────────────
@@ -86,6 +87,11 @@ class PuzzleEngine:
     def run_puzzle(self, puzzle: Puzzle) -> PuzzleResult:
         print(f"\n=== {puzzle.name} ({puzzle.kind.name}) ===")
         print(puzzle.prompt)
+        if puzzle.kind is PuzzleKind.PREDICTION:
+            rules = augury_rules()
+            print(rules["summary"])
+            for law, rule in rules["laws"].items():
+                print(f"  {law} — {rule}")
 
         while puzzle.result == PuzzleResult.UNSOLVED:
             remaining = puzzle.max_attempts - puzzle.attempts
