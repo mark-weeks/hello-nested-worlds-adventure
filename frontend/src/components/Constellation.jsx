@@ -4,7 +4,6 @@ import { displayName } from "../names.js";
 // Only the recorded completion names the finisher. Today's solvers can
 // be different, even when every question has been answered again.
 export default function Constellation({ progress, justCompleted = false, here, onVisit }) {
-  if (!progress?.total) return null;
   const { node, of, solved, total, complete, completed_by, completed_at, members = [] } = progress;
   const when = completed_at && new Date(completed_at.replace(" ", "T") + "Z");
   const name = total === 1 ? of.slice(0, -1) : of;
@@ -35,10 +34,10 @@ export default function Constellation({ progress, justCompleted = false, here, o
           {" "}Renewed questions count as solves without lighting the set again.
         </div>}
       </div>
-      <details>
+      {members.length > 0 && <details>
         <summary style={s.summary}>{rooms ? "Rooms" : "Systems"} and credit{members.some(canVisit) && " · Travel"}</summary>
         <div style={s.note}>Each solver earns credit for their question. The first time the set lights, the last solver earns the finish.</div>
-        {members.length > 0 && <ul role="list" aria-label="Current questions" style={s.members}>
+        <ul role="list" aria-label="Current questions" style={s.members}>
           {members.map(member => {
             const label = displayName(member.node);
             if (canVisit(member)) {
@@ -56,21 +55,21 @@ export default function Constellation({ progress, justCompleted = false, here, o
                 : "unanswered"}
             </li>;
           })}
-        </ul>}
-      </details>
+        </ul>
+      </details>}
     </div>
   );
 }
 
 const s = {
-  wrap: { padding:"12px 12px 0", background:"var(--raised)", borderRadius:"var(--contour)", overflowWrap:"anywhere", fontSize:".875rem" },
+  wrap: { marginTop:8 },
   status: { color:"var(--text)" },
   title: { color:"var(--accent)" },
   count: { display:"flex", flexWrap:"wrap", alignItems:"center", gap:"0 12px", margin:"4px 0" },
   lights: { color:"var(--accent)", fontSize:"1rem" },
-  note: { color:"var(--muted)", paddingBottom:8 },
-  summary: { paddingInline:0 },
-  members: { display:"grid", gap:8, listStyle:"none", margin:0, padding:"0 0 12px" },
+  note: { color:"var(--muted)", paddingBlock:"6px 8px" },
+  summary: { marginTop:6, paddingInline:0, fontWeight:650 },
+  members: { display:"grid", gap:8, listStyle:"none", margin:0, padding:0 },
   visit: { width:"100%", textAlign:"left", overflowWrap:"anywhere" },
   seal: { display:"block", color:"var(--muted)" },
 };

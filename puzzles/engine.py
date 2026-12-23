@@ -103,13 +103,15 @@ class PuzzleEngine:
                 print("(You leave the puzzle for another traveler.)")
                 break
             result = puzzle.attempt(guess)
-            hint = feedback(puzzle, guess) or puzzle.hint()
 
             if result == PuzzleResult.SOLVED:
                 print("Correct!")
             elif result == PuzzleResult.FAILED:
                 print("The question keeps its answer.")
             else:
-                print("Wrong." + (f" Hint: {hint}" if hint else ""))
+                print("Wrong.")
+                echo = feedback(puzzle, guess)
+                if echo:
+                    print(echo)
 
         return puzzle.result

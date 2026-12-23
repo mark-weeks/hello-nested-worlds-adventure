@@ -35,7 +35,7 @@ root=store.world_tree(382)
 puzzle_content.pin(382, root.name, 0, 1, {
     'name':'The Fixture Question', 'kind':'RIDDLE',
     'prompt':'A question for the disclosure rehearsal.',
-    'answer':sys.argv[4], 'hints':[], 'max_attempts':2, 'difficulty':2,
+    'answer':sys.argv[4], 'hints':['A private fixture hint.'], 'max_attempts':2, 'difficulty':2,
 }, [])
 print(json.dumps({'node':root.name}))
 `, database, key, player, fixtureAnswer], {cwd: repo});
@@ -95,6 +95,11 @@ for (const client of ['/app']) for (const legacy of [false, true]) {
         expect(result.correct).toBe(false);
         expect(result.attempt).toBe(index + 1);
         expect(result.result).toBe(index ? 'FAILED' : 'UNSOLVED');
+        if (index === 0) {
+          expect(result.hint).toBe('A private fixture hint.');
+          await expect(page.getByText('Wrong. 1 attempt left.', {exact: true})).toBeVisible();
+          await expect(page.locator('body')).not.toContainText(result.hint);
+        }
         if (legacy && index === 1) expect(result).toHaveProperty('correct_answer', legacyAnswer);
         else expect(result).not.toHaveProperty('correct_answer');
       }

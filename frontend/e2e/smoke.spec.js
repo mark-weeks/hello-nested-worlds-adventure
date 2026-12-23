@@ -95,7 +95,10 @@ test("/app puzzle tab loads immediately and preserves a solved result", async ({
   await page.goto("/app");
   await page.getByRole("button", { name: "Puzzle", exact: true }).click();
   await expect(page.getByText("The Remembered Door")).toBeVisible();
-  await expect(page.getByText("Already resolved — solved by Ada.")).toBeVisible();
+  const progress = page.getByRole("region", { name: "Progress and credit" });
+  await expect(progress.getByText("Solved by Ada.")).toBeVisible();
+  await expect(progress).toContainText("This puzzle stands alone.");
+  await expect(progress.locator("summary")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Find puzzle here" })).toHaveCount(0);
   await expect(page.getByPlaceholder("Your answer…")).toBeDisabled();
   // An answered question reads as what was asked, and offers no box or count to act on.

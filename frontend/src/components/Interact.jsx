@@ -351,6 +351,8 @@ function Puzzle({ node, seed, depth, playerName, viewer, onSolved, onVisit, answ
       right = !!data.correct;
       if (right) forgetEchoes(nodeName);
       else if (puzzle.mode === "resonance" && data.hint && viewer === state.current.viewer) {
+        // Only the Resonant Word uses this field for the result of a move.
+        // Never display or save the optional hints on other puzzles.
         const lines = [...echoes, data.hint];
         setWord({viewer, lines});
         saveEchoes(viewer, seed, nodeName, puzzle, data.attempt ?? attempt + 1, lines);
@@ -388,6 +390,26 @@ function Puzzle({ node, seed, depth, playerName, viewer, onSolved, onVisit, answ
   const resonant = puzzle.mode === "resonance";
   return (
     <div style={s.panel}>
+      <section aria-labelledby="puzzle-progress" style={s.progress}>
+        <h2 id="puzzle-progress" style={s.progressTitle}>Progress and credit</h2>
+        <div role="status">
+          {!solved ? "This puzzle is unanswered." : <>
+            {result.persisted || result.already_solved ? "Solved" : "Correct — solved"}
+            {result.solver && <> by <bdi>{result.solver}</bdi></>}.
+            {result.contributors?.some(name => name !== result.solver) && <div style={s.hint}>
+              Also worked on this question: {result.contributors.filter(name => name !== result.solver).join(", ")}
+            </div>}
+            <div style={s.hint}>
+              {result.changed && Object.keys(result.changed).length
+                ? changeLine(result.changed)
+                : "Its change remains part of this world."}
+            </div>
+          </>}
+        </div>
+        {progress?.total > 0
+          ? <Constellation progress={progress} here={node} onVisit={onVisit} justCompleted={result?.parent_constellation?.just_completed} />
+          : <div style={s.hint}>This puzzle stands alone. Look for constellation progress in regions and rooms, or in galaxies and planetary systems.</div>}
+      </section>
       <div style={s.pKind}>
         {puzzle.kind.replace(/_/g, " ")}
         {/* The stars are decoration; the words carry the meaning for every reader. */}
@@ -423,30 +445,14 @@ function Puzzle({ node, seed, depth, playerName, viewer, onSolved, onVisit, answ
       />
       {!done && <div id="puzzle-attempts" style={s.attempts}>{remaining} of {puzzle.max_attempts} attempt{puzzle.max_attempts !== 1 ? "s" : ""} left.</div>}
       {!done && <button style={s.btn} onClick={submit} disabled={busy || (board && !answer)}>{board ? "Submit these moves" : "Submit"}</button>}
-      {result && result.correct && (
-        <div style={s.correct} role="status">
-          {result.persisted || result.already_solved ? "Already resolved" : "Correct"}
-          {result.solver ? ` — solved by ${result.solver}` : ""}.
-          {result.contributors?.some(name => name !== result.solver) && <div style={s.hint}>
-            Also worked on this question: {result.contributors.filter(name => name !== result.solver).join(", ")}
-          </div>}
-          <div style={s.reward}>
-            {result.changed && Object.keys(result.changed).length
-              ? changeLine(result.changed)
-              : "Its change remains part of this world."}
-          </div>
-        </div>
-      )}
       {result && !result.correct && result.result === "FAILED" && (
         <div style={s.failed}>The question keeps its answer.</div>
       )}
       {result && !result.correct && result.result === "UNSOLVED" && (
         <div style={s.wrong}>
           {board ? "These moves do not reach the goal." : resonant ? "Not the word." : "Wrong."} {remaining} attempt{remaining !== 1 ? "s" : ""} left.
-          {result.hint && !resonant ? <div style={s.pHint}>Hint: {result.hint}</div> : null}
         </div>
       )}
-      <Constellation progress={progress} here={node} onVisit={onVisit} justCompleted={result?.parent_constellation?.just_completed} />
       {solved && betaKey() && <a className="control" href={`/journal?seed=${seed}&node=${encodeURIComponent(nodeName)}#contributions`}>My contributions in Journal</a>}
     </div>
   );
@@ -478,7 +484,7 @@ const s = {
   correct: { color:"var(--text)" },
   failed: { color:"var(--attention)" },
   wrong: { color:"var(--attention)" },
-  pHint: { color:"var(--muted)", marginTop:8 },
   echoes: { margin:0, paddingLeft:"1.25rem", display:"flex", flexDirection:"column", gap:6, fontSize:".875rem" },
-  reward: { color:"var(--muted)", marginTop:8 },
+  progress: { padding:12, background:"var(--raised)", borderRadius:"var(--contour)", overflowWrap:"anywhere", fontSize:".875rem" },
+  progressTitle: { margin:0, fontSize:"1rem", color:"var(--accent)" },
 };

@@ -158,10 +158,12 @@ Recognition must distinguish intended purpose, the action actually chosen and
 what happened. Alignment can describe demonstrated tendencies across multiple
 axes; contribution standings recognize eligible achievements. They are distinct,
 as specified by [ADR-017](../decisions/ADR-017-multidimensional-leaderboards.md).
-What is implemented today is narrower: the puzzle panel's **Rooms and credit**
-and **Systems and credit** lists name who solved each current question and
-the first recorded lighting, and the Journal's private **My contributions**
-counts the player's own solves and first finishes (#230, #232). Standings,
+At every scale, **Progress and credit** at the top of Puzzle shows the current
+question’s status and available solver credit. Standalone puzzles point to the
+scales with constellations. There, **Rooms and credit** or **Systems and credit**
+discloses current questions and travel. The first recorded lighting stays
+separate from current solves. The Journal's private **My contributions**
+counts the player's own solves and first finishes (#230, #232, #243). Standings,
 badges and keepsakes remain proposals in the
 [Round 6 record](../evaluation/2026-12-20-round-6.md#recommended-next-experiments).
 Do not reward eloquent intentions, assign a hidden morality total, or infer another
@@ -234,9 +236,10 @@ Player presence uses a diamond and solid ring; inhabitants use a star and dashed
 ring. Presence below the visible horizon uses sparser patterns. Names and personas
 remain available; color supplements these cues. Observation meters keep both their
 length and numeric strength.
-Opening Puzzle loads the question directly. The map preserves its draft, hint and
-attempt state when switching modes, and reads recorded attempts/completion when
-opening a place. HTTP refusals retain their authored explanation and offer retry;
+Opening Puzzle loads the question directly. A miss shows the outcome and
+remaining attempts without offering a hint. The map preserves the draft and
+attempt state when switching modes and reads recorded attempts and completion
+when opening a place. HTTP refusals retain their authored explanation and offer retry;
 transport failures use local player-facing copy. Act keeps four suggestions, the
 bordered intention disclosure, optional combination, and the same retry receipt.
 Controls target at least 44px height. Destination and suggestion grids use rem-based
