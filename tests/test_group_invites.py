@@ -106,6 +106,28 @@ class TestLimitAndExpiry:
             persistence.redeem_registration_token("nwr_g", "nw_a", "Aster")
         assert _token_row("nwr_g")["expired"] is True
 
+    def test_a_group_link_cannot_be_stored_without_an_expiry(self, capsys):
+        with pytest.raises(ValueError, match="expires_days"):
+            persistence.create_registration_token("nwr_g", group="Sample", max_uses=2)
+        assert persistence.list_registration_tokens(include_spent=True) == []
+        assert "No registration invites" in _run(capsys, "invite", "tokens", "--all")
+
+    @pytest.mark.parametrize("by_prefix", [False, True])
+    def test_an_expired_link_leaves_the_default_list_and_cannot_be_cancelled(
+            self, capsys, by_prefix):
+        persistence.create_registration_token("nwr_g", group="Friends", max_uses=5,
+                                              expires_days=30)
+        persistence.redeem_registration_token("nwr_g", "nw_a", "Aster")
+        _expire("nwr_g")
+        assert persistence.list_registration_tokens() == []
+        handle = persistence._credential_digest("nwr_g")[:12] if by_prefix else "nwr_g"
+        assert persistence.cancel_registration_token(handle) is False
+        assert "No redeemable" in _run(capsys, "invite", "cancel", handle)
+        row = _token_row("nwr_g")
+        assert row["revoked_at"] is None and row["expired"] is True
+        assert "No registration invites outstanding" in _run(capsys, "invite", "tokens")
+        assert "expired, 1 of 5 used" in _run(capsys, "invite", "tokens", "--all")
+
     def test_cancel_closes_the_link_and_keeps_the_accounts(self):
         persistence.create_registration_token("nwr_g", group="Friends", max_uses=5,
                                               expires_days=30)

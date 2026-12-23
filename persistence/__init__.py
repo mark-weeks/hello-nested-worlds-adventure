@@ -3192,6 +3192,9 @@ def create_registration_token(token: str, note: str | None = None, *,
             or expires_days < 1):
         raise ValueError("expires_days must be a whole number, 1 or more")
     group = (group or "").strip() or None
+    if group is not None and expires_days is None:
+        # A link meant for several people always stops on a known day.
+        raise ValueError("a group link needs expires_days")
     with _connect() as conn:
         conn.execute(
             """INSERT INTO registration_tokens
@@ -3267,6 +3270,9 @@ def redeem_registration_token(token: str, key: str, name: str) -> str | None:
 def cancel_registration_token(token: str) -> bool:
     """Cancel an outstanding token (e.g. a leaked link). True iff it was live.
 
+    Live as registration reads it (`_REG_TOKEN_LIVE`): an expired link is
+    already closed, so it is not cancelled and keeps reading as expired.
+
     Only unspent tokens can be cancelled — a spent one has already
     become an invite key, and revoking THAT is `revoke_invite_key`. A group
     link with places left closes to new registrations; the accounts it
@@ -3278,8 +3284,7 @@ def cancel_registration_token(token: str) -> bool:
     with _connect() as conn:
         cur = conn.execute(
             f"""UPDATE registration_tokens SET revoked_at = {_NOW}
-                WHERE token = ? AND redeemed_at IS NULL
-                      AND revoked_at IS NULL""",
+                WHERE token = ? AND {_REG_TOKEN_LIVE}""",
             (_credential_digest(token),),
         )
         if cur.rowcount > 0:
@@ -3293,8 +3298,8 @@ def _cancel_token_by_digest_prefix(conn, supplied: str) -> bool:
     if len(prefix) < 12 or not all(c in "0123456789abcdef" for c in prefix):
         return False
     rows = conn.execute(
-        """SELECT token FROM registration_tokens
-           WHERE token LIKE ? AND redeemed_at IS NULL AND revoked_at IS NULL""",
+        f"""SELECT token FROM registration_tokens
+            WHERE token LIKE ? AND {_REG_TOKEN_LIVE}""",
         (prefix + "%",),
     ).fetchall()
     if len(rows) != 1:
@@ -3309,9 +3314,9 @@ def _cancel_token_by_digest_prefix(conn, supplied: str) -> bool:
 @_with_db
 def list_registration_tokens(include_spent: bool = False) -> list[dict[str, Any]]:
     """All registration tokens, newest first. Redeemable-only unless
-    include_spent (then redeemed and cancelled rows appear too)."""
-    where = ("" if include_spent
-             else "WHERE redeemed_at IS NULL AND revoked_at IS NULL")
+    include_spent (then redeemed, full, expired and cancelled rows appear
+    too)."""
+    where = "" if include_spent else f"WHERE {_REG_TOKEN_LIVE}"
     with _connect() as conn:
         rows = conn.execute(
             f"""SELECT {_REG_TOKEN_COLS} FROM registration_tokens {where}

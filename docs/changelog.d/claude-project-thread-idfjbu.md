@@ -27,13 +27,20 @@ Status: README invite-gate rows and runbook invite section: single-use registrat
   `<BASE>` otherwise. Not verified: whether a `fly ssh console -C` session carries
   `FLY_APP_NAME`, and the `$set` event against live PostHog (checked against
   PostHog's ingestion documentation only).
+  Codex's executing review of `113efcf` found two defects, both fixed here: the
+  persistence call stored a group link with no expiry when the caller omitted one,
+  and `invite tokens` then failed on the null date (it now refuses to store one, and
+  the listing tolerates such a row); and an expired link still appeared in the default
+  list and could be cancelled, which replaced its expired status (listing and both
+  cancel paths now use the same liveness rule as registration).
   **Verified:** Ruff passed. The full Python run gave 4,989 passed, 4 skipped and 3 failed:
   two schema-upgrade tests compare every `invite_keys` row across an upgrade, and the
   first draft added a column to that table. The group record moved to its own table
   (`invite_key_groups`, which key rotation carries along), and those 3 plus the 11
   affected files were re-run: 380 passed. The full Python suite was not repeated after
   that change. Vitest (464 passed), bundle freshness and installed-wheel smoke passed.
-  Playwright not run. 30 new tests cover the limit, expiry, cancel, rotation, the
+  After the review fixes, 9 affected files were re-run: 421 passed.
+  Playwright not run locally. 34 new tests cover the limit, expiry, cancel, rotation, the
   concurrent last place, `POST /register`, the commands and the PostHog event.
   **Irreversibility check:** migration added — `0037` is additive only (four columns
   with defaults on `registration_tokens`, and a new `invite_key_groups` table, all

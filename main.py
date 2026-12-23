@@ -873,7 +873,10 @@ def cmd_invite(args):
             elif r["expired"]:
                 status = f"expired, {used}"
             else:
-                status = f"{used}, until {r['expires_at'][:10]}"
+                # Creation refuses a group link without an expiry; a row
+                # written some other way must not stop the whole listing.
+                until = r["expires_at"][:10] if r["expires_at"] else "no expiry"
+                status = f"{used}, until {until}"
             print(f"{r['token'][:12] + '…':<14}  {r['created_at']:<20}  {status:<34}  "
                   f"{r['group'] or '—':<20}  {r['note'] or '—'}")
     elif action == "cancel":
@@ -1364,7 +1367,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_invite_tokens = invite_sub.add_parser("tokens",
         help="List registration invites (redeemable only by default)")
     p_invite_tokens.add_argument("--all", action="store_true",
-                                 help="Include redeemed, full and cancelled invites")
+                                 help="Include redeemed, full, expired and cancelled invites")
     p_invite_tokens.set_defaults(func=cmd_invite)
 
     p_invite_cancel = invite_sub.add_parser("cancel",
