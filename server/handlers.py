@@ -1878,8 +1878,10 @@ class Handler(BaseHTTPRequestHandler):
     def _do_register(self, body: dict) -> None:
         """POST /register — invite-gated self-service registration (ADR-004 §7).
 
-        The player redeems a single-use registration token and picks their own
-        name; redemption mints their per-user invite key. The token is the
+        The player redeems a registration token and picks their own name;
+        redemption mints their per-user invite key. A token is single-use
+        unless the operator made it a group link, which admits a set number
+        of registrations until it expires. The token is the
         credential (this endpoint is reachable without a play key — the
         registrant doesn't have one yet), so nothing mints without a live
         token, and the beta stays a closed cohort. A taken name replies 409
@@ -1926,8 +1928,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             persistence.redeem_registration_token(token, key, name)
         except persistence.TokenInvalid:
-            # Unknown, spent, and cancelled tokens all read the same — don't
-            # leak which. 403: the credential (the invite) failed.
+            # Unknown, spent, full, expired and cancelled tokens all read the
+            # same — don't leak which. 403: the credential (the invite) failed.
             return self._send_error("this invite is not valid", 403)
         except persistence.NameUnavailable:
             # 409: the invite is fine, the NAME collided. The client shows

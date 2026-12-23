@@ -201,7 +201,14 @@ def rotate(credential: str, replacement: str) -> dict:
         conn.execute(f"UPDATE participant_credentials SET replaced_at={db._NOW} WHERE credential_digest=?",
                      (digest,))
         # Resume, name and budget configuration stay on the same operational row.
+        # The group this player joined through follows the key (migration 0037).
+        # Moved by hand, delete then re-insert: SQLite foreign keys are off
+        # here, so nothing would carry or check the row for us.
+        group = conn.execute("SELECT group_name FROM invite_key_groups WHERE key=?", (digest,)).fetchone()
+        conn.execute("DELETE FROM invite_key_groups WHERE key=?", (digest,))
         conn.execute("UPDATE invite_keys SET key=? WHERE key=?", (new_digest, digest))
+        if group:
+            conn.execute("INSERT INTO invite_key_groups (key, group_name) VALUES (?, ?)", (new_digest, group[0]))
     return {"id": participant, "name": name}
 
 

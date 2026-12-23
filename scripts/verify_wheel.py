@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 _MIGRATION_PREFIX = "persistence/migrations/"
-_SCHEMA_VERSIONS = list(range(1, 37))
+_SCHEMA_VERSIONS = list(range(1, 38))
 
 
 def _run(*args: str, cwd: Path | None = None, env: dict[str, str] | None = None) -> None:
@@ -49,7 +49,7 @@ def migration_versions(names: list[str]) -> list[int]:
 
 
 def assert_source_schema_inventory(source: dict[str, bytes]) -> None:
-    """Ship 0001 through 0036, retaining every operational schema step."""
+    """Ship 0001 through 0037, retaining every operational schema step."""
     retired = f"{_MIGRATION_PREFIX}0030_cost_budget_names.sql"
     if retired in source:
         raise RuntimeError(f"source contains a deleted migration: {retired}")
@@ -74,10 +74,13 @@ def assert_source_schema_inventory(source: dict[str, bytes]) -> None:
     former_names = f"{_MIGRATION_PREFIX}0036_participant_former_names.sql"
     if former_names not in source:
         raise RuntimeError(f"schema 36 must include {former_names}")
+    group_invites = f"{_MIGRATION_PREFIX}0037_group_registration_invites.sql"
+    if group_invites not in source:
+        raise RuntimeError(f"schema 37 must include {group_invites}")
     versions = migration_versions(list(source))
     if sorted(versions) != _SCHEMA_VERSIONS or len(versions) != len(_SCHEMA_VERSIONS):
         raise RuntimeError(
-            "source migrations must be exactly versions 0001 through 0036, "
+            "source migrations must be exactly versions 0001 through 0037, "
             f"found {sorted(versions)}"
         )
 
@@ -228,6 +231,7 @@ def main() -> None:
             "persistence/migrations/0034_world_node_names_unique.sql",
             "persistence/migrations/0035_participant_history.sql",
             "persistence/migrations/0036_participant_former_names.sql",
+            "persistence/migrations/0037_group_registration_invites.sql",
             "persistence/speech.py",
             "server/speech_api.py",
             "server/community_policy.py",

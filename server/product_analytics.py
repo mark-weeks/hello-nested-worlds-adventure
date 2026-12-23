@@ -8,10 +8,12 @@ security policy is unchanged. A bad value logs one warning and never stops
 the boot.
 
 What leaves the server is a closed list: the name of a chronicle event a
-player authored, the place it happened at, and the player's credential hash
-(the same sha256(key)[:16] the chronicle stores as `actor_identity`). No
-speech, chat, answers, display names, invite keys or addresses are sent, and
-rows written by the world's own agents are skipped.
+player authored, the place it happened at, the player's credential hash
+(the same sha256(key)[:16] the chronicle stores as `actor_identity`), and,
+for a player who registered through a group link, the group name the
+operator gave that link. No speech, chat, answers, display names, invite
+keys or addresses are sent, and rows written by the world's own agents are
+skipped.
 
 Sending never runs on a request thread. Events go to a bounded queue that one
 daemon thread drains; when PostHog is slow or down the queue fills and new
@@ -189,6 +191,19 @@ def capture(identity: str, event: str, properties: dict | None = None) -> None:
         _ensure_worker().put_nowait(item)
     except queue.Full:
         pass
+
+
+def invite_group_known(identity: str, group: str | None) -> None:
+    """Record the group link a player joined through on their PostHog person.
+
+    The group name is the operator's label for the link ("Marketing team"),
+    not anything the player wrote. Sent as PostHog's `$set` event, which
+    sets a person property and counts as no play event. Nothing is sent for
+    a player who did not come through a group link.
+    """
+    if not group:
+        return
+    capture(identity, "$set", {"$set": {"invite_group": group}})
 
 
 def mutation_recorded(mutation_type: str, actor_identity: str | None,
