@@ -1,5 +1,6 @@
 Section: Added
 Status: README invite-gate rows and runbook invite section: single-use registration links gain a group form (`invite create --group`), to reflect wherever the status documents count invite mechanisms
+Status: migration count 36 to 37 in README.md, docs/infrastructure/stack.md and docs/architecture/overview.md (0037 added)
 
 - **One registration link can now admit a whole group** (`persistence/migrations/0037_group_registration_invites.sql`,
   `persistence/__init__.py`, `main.py`, `server/analytics_api.py`, `server/product_analytics.py`,
