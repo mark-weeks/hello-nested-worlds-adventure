@@ -2,8 +2,8 @@
 
 *Updated on 2026-12-30 against `main` at #244 (`fe25f67`, merged
 2026-12-23 12:23 PST). The text changed in this pass was re-read at that
-commit, and the shipped list below runs through #244. No `v0.1.2*` tag
-exists; the newest tag is `v0.1.1-qa.2`. The staging twin's setup is as the
+commit, and the shipped list below runs through #244. The newest tag is
+`v0.1.2-qa.1`, at `fe25f67`, published as a QA prerelease on 2026-12-30. The staging twin's setup is as the
 owner reported it on 13 December. Its deploys are read from the Deploy
 staging workflow's runs on GitHub; nothing else about the twin can be
 checked from the repository. This page keeps four claims apart: merged on
@@ -89,9 +89,10 @@ alerts, the restore rehearsal and the remaining drills) as done.
 ## Where the project stands
 
 - **Production is not deployed.** The hosted world at enfolded.world has never
-  run and its chronicle is empty. Three QA prereleases were cut for local QA
+  run and its chronicle is empty. Four QA prereleases have been cut
   (`v0.1.0-qa.1` and `v0.1.1-qa.1` on 2026-08-30, `v0.1.1-qa.2` on
-  2026-08-31); no production release has been cut.
+  2026-08-31, and [`v0.1.2-qa.1`](https://github.com/mark-weeks/hello-nested-worlds-adventure/releases/tag/v0.1.2-qa.1) on 2026-12-30 from `fe25f67`, the
+  build the cohort plays); no production release has been cut.
 - **A disposable staging twin is live.** On 13 December 2026 the owner set up
   the Fly app `enfolded-staging` by the
   [staging setup checklist](../infrastructure/staging-setup-checklist.md):
@@ -373,7 +374,7 @@ alerts, the restore rehearsal and the remaining drills) as done.
 | [Community Ideas board](community-ideas.md) | Player-submitted ideas, support votes, moderation, explicit GitHub promotion | Merged (#102–#104); not deployed |
 | [Expressive world: next steps](expressive-world-next-steps.md) | The boundary of the #105–#107 batches and their remaining gaps | Checkpoint; the gaps feed the decision agenda |
 | [Beta readiness record](../evaluation/2026-10-03-beta-readiness.md) | Beta scope and promise, the #109 evidence for the remaining launch gates and their owners, the October 31 conditional target (lapsed; the re-plan, packet decision 6, is set: watch sessions 8 and 10 December 2026, read-out 14 December; items 39, O8) | Current (#109); not launch approval. The checklist governs exit criteria; the Q4 plan governs order |
-| [Beta launch checklist](beta-launch-checklist.md) | Eight Watch entry requirements, study measurements and later improvements, over 95 inventory items, with the decisions held for the owner. The Q4 plan governs order | Living. Since #173 it holds the eight Watch entry requirements, the study measurements and the later improvements, with all 95 IDs kept. Row statuses carry their own dates and evidence. F2 stays Partial: the candidate remains `0.1.2rc1`, whose schema-32 wheel #172 verified. Thresholds marked as proposals are not decided |
+| [Beta launch checklist](beta-launch-checklist.md) | Eight Watch entry requirements, study measurements and later improvements, over 95 inventory items, with the decisions held for the owner. The Q4 plan governs order | Living. Since #173 it holds the eight Watch entry requirements, the study measurements and the later improvements, with all 95 IDs kept. Row statuses carry their own dates and evidence. F2 is Done since 2026-12-30: `v0.1.2-qa.1` was cut at `fe25f67` and its Release workflow run published the `0.1.2rc1` wheel. Thresholds marked as proposals are not decided |
 | [Owner decision packet, November 2026](decision-packet-2026-11.md) | Twelve decisions with needed-by dates, what each blocks, and options with costs: S5 chat permanence, the newcomer-watch venue, puzzle failure semantics, world status, minimum tester age, the re-plan date, reserving Observer and Scout, the lapsed Q4 decisions A, C and H, S2, E2 and Q4 decision I | Prepared 2026-11-02 at `23b8830`. Decision 7 decided 2026-11-03; decision 2 decided (a) and decision 3's options superseded by owner direction on 2026-11-06; decision 10 decided as a policy, decision 2 updated (the Fly staging twin preferred) and three of decision 3's questions answered on 2026-11-07; decision 10's operating rules were proposed by agent. Later owner records answer more: decision 6, the re-plan, is set by item 39 and O8, and decision 10's operating rules 1 to 4 are accepted (item 25); decisions 1 and 5's Version 4 study policies were selected on 2026-11-15; the [18 November](owner-decisions-2026-11-18.md) and [20 November](owner-decisions-2026-11-20.md) records answer further decisions |
 | [Newcomer watch facilitator kit](../evaluation/2026-11-02-newcomer-watch-kit.md) | Setup, script, capture and teardown for 2 to 3 protocol-2 newcomer sessions on the Fly staging twin, with a local, declared-disposable world as the fallback | Draft. Venue: the Fly staging twin, preferred by the owner on 2026-11-07, with the local world allowed on 2026-11-06 kept as the fallback; the kit's per-scale silence with no provider key is superseded: the watch runs with AI on (D-A, item 3). O3 names the incumbent's compatible endpoint, with OpenAI's own endpoint as the fallback; G1's [endpoint check](../evaluation/2026-11-20-chat-completions-endpoint-check.md) recommends OpenAI's endpoint. The owner's data-use note for it is not yet signed. The kit's refresh is C2 (item 8), not yet merged; code citations re-verified at the branch head (`3200eed` code) on 2026-11-10, runbook citations by section. Recruits nobody and deploys nothing |
 | [2026-11-06 next-build evaluation](../evaluation/2026-11-06-next-build.md) | The evidence, plans and critique behind the owner's 2026-11-06 decisions on agent disclosure and structural parity, the watch venue and puzzle failure; the first production boot as the one-way door | Findings with the owner's 2026-11-06 decisions recorded, and an addendum listing the 2026-11-07 decisions on the venue, provider data and puzzles and, as item 4, the owner's two 2026-11-10 decisions on place voices and identity answers (#166). Ratifies no ADR and authorizes no build |
@@ -574,8 +575,8 @@ kept so the archived text can be cross-read.
   the workflow has run eight times since 13 December, the latest from
   `f744fbd`. Those are deploys of the twin for agent play tests. The
   rehearsal items themselves (observed newcomer sessions, the soak, the
-  probes and the restore) are not recorded as run. No `v0.1.2-qa.1` tag
-  exists in the repository.
+  probes and the restore) are not recorded as run. The `v0.1.2-qa.1` tag
+  was cut later, on 2026-12-30, from `fe25f67`.
 - **3.3** Cohort rhythm: a recurring gathering and a weekly read of
   `scripts/beta_metrics.py`. The
   [pilot protocol](../evaluation/2026-09-12-pilot-protocol.md) defines the

@@ -126,8 +126,9 @@ made only where stated.*
   progress may be reset. What the cohort has found is not yet written up
   here.
 - **Production is not deployed.** enfolded.world has never run and its
-  chronicle is empty. No production release has been cut; the newest tag is
-  the local QA prerelease `v0.1.1-qa.2`.
+  chronicle is empty. No production release has been cut. The newest tag is
+  the QA prerelease [`v0.1.2-qa.1`](https://github.com/mark-weeks/hello-nested-worlds-adventure/releases/tag/v0.1.2-qa.1), published on 30 December 2026
+  from `fe25f67`, the build the closed beta runs.
 - **The cohort plays on a disposable staging twin.** The owner set up the Fly
   app `enfolded-staging` on 13 December 2026 by the
   [staging setup checklist](docs/infrastructure/staging-setup-checklist.md):
