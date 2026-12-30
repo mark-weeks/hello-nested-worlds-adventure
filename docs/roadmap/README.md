@@ -106,7 +106,7 @@ alerts, the restore rehearsal and the remaining drills) as done.
   setting on the twin, disclosed in the twin's notice text. Later deploys go
   through the Deploy staging workflow, which has run twelve times, each
   green, from 13 to 23 December. The latest finished on 2026-12-23 20:25 UTC
-  from `fe25f67` (#244), the head of `main`
+  from `fe25f67` (#244), then the head of `main`
   ([run](https://github.com/mark-weeks/hello-nested-worlds-adventure/actions/runs/51430057146)),
   with its backup, schema check and `/health` steps passing. That shows a
   schema-37 image is serving. The applied schema version was not read.
@@ -142,10 +142,10 @@ alerts, the restore rehearsal and the remaining drills) as done.
   the readiness record, #110–#244, by subject and newest first within each.
   Since #211 (merged; each entry's own checks are in the changelog, and none
   is yet accepted by a human tester):
-  - *Since #236:* one registration link can admit a group, with a limit and
-    an expiry, migration `0037_group_registration_invites` (#242); Puzzle
-    shows progress and solver credit in the same place at all eleven scales,
-    and the browser and CLI no longer show authored hints (#244); browser
+  - *Since #236:* Puzzle shows progress and solver credit in the same place
+    at all eleven scales, and the browser and CLI no longer show authored
+    hints (#244); one registration link can admit a group, with a limit and
+    an expiry, migration `0037_group_registration_invites` (#242); browser
     tabs use the landing page's spiral (#241); entering an opened room
     survives reload, and Puzzle points to the next unanswered question of a
     set (#240); voices credit the first lighting and travelers weigh
@@ -329,9 +329,8 @@ alerts, the restore rehearsal and the remaining drills) as done.
   stay unratified. Also open: a monitored role address for the recording
   terms' contact (the Round 6 record asks for one before the configured
   contact is replaced), the listening check of the score (#214) and of the
-  voices (#234), and when human testers are invited.
-- **Open:** M7 (pilot cohort) and M8; deployment and its launch gates; the
-  cohort start date, set at the watch read-out (L6), and the other undecided
+  voices (#234).
+- **Open:** M7 (pilot cohort) and M8; deployment and its launch gates; the undecided
   items in the [November decision packet](decision-packet-2026-11.md);
   ratification of the bounded parts of ADR-013 and ADR-014 realised under
   ADR-024/025, whose code is merged while their status is still Proposed;
