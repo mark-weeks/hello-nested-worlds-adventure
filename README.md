@@ -10,10 +10,12 @@ when you, or anyone else, comes back.
 
 *The title "Enfolded" derives from David Bohm's [implicate order](https://en.wikipedia.org/wiki/Implicate_and_explicate_order) — the idea that every part of the universe enfolds the whole, and what we perceive as separate objects are unfolded projections of a deeper connected reality. This game is a playable version of that idea.*
 
-Enfolded is in invited testing on a temporary staging world. The permanent
-world at [enfolded.world](https://enfolded.world) is not yet deployed. Play
-needs an invitation; [Where things stand](#where-things-stand) has the
-details.
+Enfolded is in closed beta. Invited players are exploring a temporary test
+world, and progress there may be reset. The
+[Enfolded page](https://mark-weeks.github.io/) has the trailer and a tour.
+Play needs a personal invitation, and there is no public sign-up. The
+permanent world at [enfolded.world](https://enfolded.world) is not yet
+deployed. [Where things stand](#where-things-stand) has the details.
 
 ## A first visit
 
@@ -113,41 +115,44 @@ The rest of this page is for contributors and operators.
 
 ## Where things stand
 
-*Updated 2026-12-21 against `main` at #236 (`f744fbd`). "Merged" below means
+*Updated 2026-12-30 against `main` at #244 (`fe25f67`). "Merged" below means
 on `main` and covered by its automated tests. Deployed to the staging twin,
 checked in play there, and accepted by human testers are separate claims,
 made only where stated.*
 
+- **The closed beta has started.** The owner records that the 8–12 person
+  cohort started on 23 December 2026, on the staging twin below. Players join
+  by personal invitation; there is no public sign-up, and the test world's
+  progress may be reset. What the cohort has found is not yet written up
+  here.
 - **Production is not deployed.** enfolded.world has never run and its
   chronicle is empty. No production release has been cut; the newest tag is
   the local QA prerelease `v0.1.1-qa.2`.
-- **A disposable staging twin is live.** The owner set up the Fly app
-  `enfolded-staging` on 13 December 2026 by the
+- **The cohort plays on a disposable staging twin.** The owner set up the Fly
+  app `enfolded-staging` on 13 December 2026 by the
   [staging setup checklist](docs/infrastructure/staging-setup-checklist.md):
   invite gate closed, participation notice served, and AI replies on under a
   [model policy](docs/development/model-policy.md) with dollar limits. The
-  Deploy staging workflow last finished on 21 December 2026 (04:25 UTC) from
-  `f744fbd` (#236), with its backup, schema check and `/health` steps green
-  ([run](https://github.com/mark-weeks/hello-nested-worlds-adventure/actions/runs/50727732034)).
-  That shows the build is serving. Nobody has yet played the Round 6 changes
-  (#229–#236) there, and the schema version on the twin was not read for
-  this page.
-- **AI agents have play-tested it; people have not.** Claude, Codex and Grok
-  Bot played the twin in successive rounds from 13 to 20 December. Their
-  findings drove #206–#211 and then #213–#236: one React client with a
-  whole-world map (the original explorer was retired on 15 December), puzzles
-  that are worked out, a score that reacts to each place, an account menu
-  with sound controls, recoverable Speak conversations, shared constellation
-  progress with personal credit, editable unique names and 16 avatars. These
-  are small agent samples. No human tester has played, and voice quality has
-  prompt tests but no listening evidence.
-- **Next:** check the Round 6 changes together on the twin
-  ([what to verify](docs/evaluation/2026-12-20-round-6.md#round-6-changes-to-verify-together)),
-  then invited human testers (the newcomer watch), then the 8–12 person
-  cohort. The watch is run by the owner alone under the
-  [13 December decisions](docs/roadmap/owner-decisions-2026-12-13.md); off-host
-  backups, alerting and the hosted restore rehearsal are deferred until before
-  the first cohort invitation.
+  Deploy staging workflow last finished on 23 December 2026 (20:25 UTC) from
+  `fe25f67` (#244), then the head of `main`, with its backup, schema check and
+  `/health` steps green
+  ([run](https://github.com/mark-weeks/hello-nested-worlds-adventure/actions/runs/51430057146)).
+  That shows the build is serving. The job's schema check logged schema 37
+  on the twin before the deploy step; it was not read again afterwards.
+- **AI agents play-tested it first.** Claude, Codex and Grok Bot played the
+  twin in successive rounds from 13 to 20 December. Their findings drove
+  #206–#211 and then #213–#244: one React client with a whole-world map (the
+  original explorer was retired on 15 December), puzzles that are worked out,
+  a score that reacts to each place, an account menu with sound controls,
+  recoverable Speak conversations, shared constellation progress with
+  personal credit shown at every scale, editable unique names, 16 avatars and
+  group invitation links. These were small agent samples. Voice quality has
+  prompt tests but no recorded listening evidence.
+- **Next:** the cohort's first-session observations and seven-day return, and
+  the fixes they call for. Off-host backups, alerting and the hosted restore
+  rehearsal, which the
+  [13 December decisions](docs/roadmap/owner-decisions-2026-12-13.md) deferred
+  until before the first cohort invitation, are not recorded as done.
 
 The [roadmap index](docs/roadmap/README.md) says which plans and decisions
 govern now, the [beta launch checklist](docs/roadmap/beta-launch-checklist.md)
@@ -214,7 +219,7 @@ A propagation system that carries effects up and down the hierarchy with dampeni
 A named cast of twelve deterministic FSM travelers with distinct personas, goals, and relationships to specific nodes and scales — their traversal and in-character banter run without model calls, and the configured voice model responds only when they are addressed directly (`/agent/voice`). Agents traverse the world, interact with nodes and each other, accumulate memory, keep one recorded commitment, and can be engaged in conversation. Some destabilize; some tend. Their behavior is driven by goals and shaped by world state.
 
 **Persistence** (`persistence/`)
-World state lives in a database. The multiverse exists between sessions. Interaction history, causal state, agent memory, participant ownership, stored puzzle content, delivery queues, community ideas, recorded speech ownership and reserved former names persist across 36 additive migrations. Multiple participants can be present simultaneously.
+World state lives in a database. The multiverse exists between sessions. Interaction history, causal state, agent memory, participant ownership, stored puzzle content, delivery queues, community ideas, recorded speech ownership and reserved former names persist across 37 additive migrations. Multiple participants can be present simultaneously.
 
 **Server** (`server/`)
 Real-time API layer. WebSocket-based synchronization for multi-participant presence and player chat, broadcasting causal events to all connected clients. REST endpoints for world state, observation, puzzles, node speech, scale-native actions, the journal, the situation and the Ideas board. Serves the one React client at `/`, `/app` and `/map`, and the account pages `/identity`, `/journal` and `/privacy`.
@@ -264,7 +269,7 @@ Human-to-human, human-to-agent, agent-to-human, agent-to-agent: all four interac
 | Agent traversal (`agents/`) | Functional — a named roster of twelve (`agents/roster.py`: *Tessera, Halden, Mirrorbird…*) over four persona archetypes (*tender · destabilizer · scholar · wanderer*), FSM traversal, self-preservation, interaction logging, causal event emission, persistent memory across runs (keyed by node NAME; the visit budget counts fresh ground), agent-to-agent encounters whose banter rotates deterministically before it repeats (`agents/banter.py`). **Agents obey the puzzle rules**: they attempt the node's actual engine puzzle at its current epoch with difficulty-weighted odds and can fail — no free solves, and an agent solve never counts as human progress. **M4 attention (ADR-022):** known places are separated from relevant revisits, work per heartbeat tick is bounded, and useful memory is retained, so inhabitants stay responsive after exploration saturates. One inhabitant keeps a recorded commitment in the first situation. Danger alerts propagate upward with dampening |
 | Puzzle engine (`puzzles/`) | Functional — node-voiced generators for all 11 levels (`puzzles/generators.py`) deal **classics and originals that are worked out, not looked up**: tumbler codes with graded feedback, truth-and-lies witnesses, arrival orderings, measuring vessels, last-stone games, letter sums, riddles and scale rhymes, the Resonant Word (per-letter echoes), carvings whose method is implied rather than stated, the Single Thread, the Waking, and three boards (lamps, a sliding frame, turning channels) answered as a list of moves (`puzzles/classics.py`, `puzzles/originals.py`, `puzzles/boards.py`; `puzzles/judge.py` decides every answer). A sealed room asks a tumbler code of its own, so two sealed rooms never share a question. The lookup families (Keeper Witness, Ancestral Compass, lineage, bond, enfold) and the alphabet-shift cipher are retired; a retired question a place had already opened and nobody solved is succeeded by a new one without rewriting its stored row. Traversal is non-linear (drop in anywhere, move up or down), so **difficulty is a per-node property spread across the full 1–4 range at every scale — not a depth curve**. **The Causal Augury (ADR-010) teaches the world's dynamics**: 396 hash-elected nodes (9.41%, stable across renewal epochs) at Region and deeper serve prediction puzzles whose answers are the causal engine's own forecast (`causality/forecast.py`, pinned equivalent to the live bus) — count a rising cry's reach, name the scale where it dies, find where Fractal skies ring undimmed. The executable ecology gate (`scripts/puzzle_quality.py`) prevents the generic decode families from retaking the world: in seed 382 it finds 19 families and no retired one, decode families at 6.84%, no family above 9.41% (the Causal Augury, 396 places), prompts 99.38% unique and answers 53.33% unique (`python scripts/puzzle_quality.py --seed 382`, run 2026-12-21 at `f744fbd`). The gate measures variety, not whether players find the questions interesting. Puzzle definitions can store graduated hints. The server may return one after a miss, but the browser and CLI hide authored hints. Both still show the Resonant Word’s per-letter feedback. The server keeps answers out of the prompt, hints and current node properties. **First-use content is durable (ADR-024):** the definition and original observational evidence a node first serves are stored, `/puzzle` carries an `epoch`, `/puzzle/evidence` shows the pinned evidence, and an answer to a superseded question is refused (409) without consuming an attempt. Identity remains deterministic across full-tree and direct stored-node resolution, so co-op and renewal epochs agree. Static pools remain a fallback for unknown levels. |
 | Causality engine (`causality/`) | Functional — bidirectional event propagation (up + down) from any origin with configurable per-hop dampening under each Universe's law profile (`causality/laws.py`); events broadcast to all WebSocket clients carrying their REAL propagated strength (hop distance included, ancestors measured truthfully); persisted `ripple_score` accumulates atomically (concurrent participants compound, not overwrite); strong events change node properties via `multiverse/effects.py` and the change survives rebuilds (`causality/wiring.py` is the one standard wiring every world-changing surface uses; the `GET /agent` simulation and the live `/observe` walk are deliberately unwired). **Consequences travel at world speed** (`causality/staging.py`): only the origin's immediate ring fires inside the triggering request — farther rings are staged in a durable queue (`causal_queue`) and drained by a pump thread, one ring per hop delay (default 12s, `NESTED_WORLDS_HOP_DELAY`), each arrival broadcast live as it lands. **Accepted work survives interrupted delivery (M1, ADR-019):** claim and application are fenced atomically (`causality/delivery.py`); process death, duplicate delivery, concurrent workers and restart recovery are tested, and every queue is inspectable with `python main.py work-report`. **Delayed choices compose (M2, ADR-020):** contribution, shared one-time and explicit no-op policies with saturation made explicit; `multiverse/delayed_v2.py` is the frozen interpreter for accepted work |
-| Persistence (`persistence/`) | Functional — SQLite store (WAL, 36 additive migrations) for world identity, agent runs, puzzle results and stored first-use puzzle content, agent memory, node interaction history, world mutations, chronicled deltas, staged causal hops and the other delivery queues, participant ownership with journal notes/profile/home (ADR-024), request-ID receipts, the first situation (ADR-025), community ideas and promotions (ADR-026), expressive interventions (migration 0027), cost budgets, the scene-image cache, partial indexes that let a participant's recorded speech and credit be read by owner (migration 0035), and a participant's reserved former names (migration 0036). **The database is a continuous chronicle, not per-cohort scratch**: each new player (human or agent) builds on the traces of everyone before them — migrations are additive-only and the DB is never wiped between cohorts (policy in `docs/roadmap/phase-2-scale.md`). **State at any recorded moment is reconstructible (ADR-009/011):** born properties plus version-ordered stored deltas, with causal pressure and interaction wear folded through the same exact node-local cursor; effects code is never replayed. The chronicle is append-only: redaction (`python main.py redact`), double-gated pruning and disaster restore (`python main.py restore`) are the only sanctioned maintenance paths |
+| Persistence (`persistence/`) | Functional — SQLite store (WAL, 37 additive migrations) for world identity, agent runs, puzzle results and stored first-use puzzle content, agent memory, node interaction history, world mutations, chronicled deltas, staged causal hops and the other delivery queues, participant ownership with journal notes/profile/home (ADR-024), request-ID receipts, the first situation (ADR-025), community ideas and promotions (ADR-026), expressive interventions (migration 0027), cost budgets, the scene-image cache, partial indexes that let a participant's recorded speech and credit be read by owner (migration 0035), a participant's reserved former names (migration 0036) and group registration invites (migration 0037). **The database is a continuous chronicle, not per-cohort scratch**: each new player (human or agent) builds on the traces of everyone before them — migrations are additive-only and the DB is never wiped between cohorts (policy in `docs/roadmap/phase-2-scale.md`). **State at any recorded moment is reconstructible (ADR-009/011):** born properties plus version-ordered stored deltas, with causal pressure and interaction wear folded through the same exact node-local cursor; effects code is never replayed. The chronicle is append-only: redaction (`python main.py redact`), double-gated pruning and disaster restore (`python main.py restore`) are the only sanctioned maintenance paths |
 | Server (`server/`) | Functional — REST (`/health` `/worlds` `/world` `/node` `/agent` `/observe` `/puzzle` `/puzzle/evidence` `/history` `/chronicle` `/wayback` `/image` `/speak` `/puzzle/attempt` `/act` `/agent/voice` `/position` `/client-error` `/speech/history`, plus the sub-APIs `/interventions` `/interventions/commit`, `/me` `/profile` `/profile/save` `/profile/avatar` `/profile/name` `/profile/home` `/blocks` `/journal/data` `/journal/note`, `/participation`, `/community` `/reports`, `/analytics/config`, `/situation` `/situation/discover` `/situation/choose` `/situation/follow-up`, and `/ideas/{list,detail,search,submit,vote,withdraw}`), pages at `/` `/app` `/map` `/guide` `/register` `/identity` `/journal` `/privacy` `/ideas`, WebSocket multiplayer at `/ws`, co-op puzzle sessions, security headers + CSP, body/frame size caps. **Canonical-world boundary:** `NESTED_WORLDS_CANONICAL_SEED` governs every HTTP, SSE, WebSocket, position, and heartbeat path; missing seed selects it, a mismatch is rejected before lookup/birth, and stale alternate-world positions cannot redirect a player. **Node identity is server-derived**: `/speak`, `/image`, `/agent/voice`, `/wayback`, `/node` and every write route resolve the named node against that world (404 for forged names). **Player-reachable agent walks store nothing:** `GET /agent` (a simulation as Scout) and `/observe` (a live walk as Observer, streamed to its watcher, one walk at a time) write no chronicle row, ripple, overlay, agent run, memory or puzzle pin, and `/observe` broadcasts presence only; no browser client has used `/observe` since the original explorer was retired (#218), and the endpoint remains. **Authenticated acts carry retry IDs:** a replay returns the original committed receipt and a changed intent under the same ID is refused (ADR-024/028). WebSockets retain strict RFC 6455 framing and non-blocking per-player writer queues; agents remain addressable through persisted memory and node-scoped history |
 | World heartbeat (`server/heartbeat.py`) | Functional — the canonical world runs unattended: a daemon loop (default every 180s, `NESTED_WORLDS_HEARTBEAT*` env) sends the roster on paced traversals that persist history/ripple/effects and broadcast live to the shared room, bounded by M4 attention, and a pump thread drains the four durable queues (staged causal hops, matured cosmic verbs, situation consequences, expressive work). It cannot fall back to an old alternate seed when the hosted boundary is active. FSM-driven — zero API spend |
 | Discovery and return (`persistence/participants.py`, `persistence/situations.py`, `multiverse/situation.py`) | Functional in bounded form (ADR-024/025, #100–#101), with the scripted choice retired (#109) — participants own private notes, a home bookmark and a return recap (`/journal`), and an optionally published bio, goals and one of 16 avatars (`/identity`), separately from credentials, so `python main.py invite rotate` replaces a key without losing them; notes never enter prompts. **Since Round 6 (#229–#236):** a player can change their traveler name (`POST /profile/name`), unique against every current and former name, within four distinct names in total, with former names reserved for reuse and earlier chat and world entries keeping the name used then; `GET /speech/history` returns up to 20 recorded exchanges with one place or traveler to the participant who made them, across key rotation and without redacted turns; and `/journal#contributions` counts the participant's own solves and first lightings in this world, with no credit from names, ambient solves or incoming ripples ([discovery and return](docs/development/discovery-return.md)). The one authored situation (`python main.py situation --seed 382`, operator-only, never automatic) stays installable and readable: its clues and follow-up still resolve, but `/situation/choose` refuses new choices while retaining every existing receipt, and opening a situation is not beta onboarding. New play goes through Act. The M7 study follows pilot protocol 2 (`docs/evaluation/2026-09-12-pilot-protocol.md`, `scripts/pilot_report.py`), which keeps research measurement outside world canon. **Human pilot evidence (M7) is still pending** |
@@ -550,4 +555,4 @@ revoke previously granted rights.
 
 ## Author
 
-**Mark Weeks** — [markweeks.dev](https://markweeks.dev) · [multilogue.io](https://multilogue.io) · [enfolded.world](https://enfolded.world)
+**Mark Weeks** — [Enfolded page](https://mark-weeks.github.io/) · [markweeks.dev](https://markweeks.dev) · [multilogue.io](https://multilogue.io) · [enfolded.world](https://enfolded.world)

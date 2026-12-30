@@ -1916,7 +1916,7 @@ pre-0030 restore discards every later world and player record, not just block
 preferences, and is a disaster restore rather than a routine release rollback.
 
 **Upgrading to schema 36 (`0035_participant_history`,
-`0036_participant_former_names`).** `main` ships 36 migrations since #235. A
+`0036_participant_former_names`).** `main` shipped 36 migrations at #235. A
 database at schema 34 takes both steps on the first boot of a schema-36
 image, inside `persistence.init_db` and before the port opens.
 
