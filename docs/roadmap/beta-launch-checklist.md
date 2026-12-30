@@ -143,8 +143,8 @@ to PR #175; this checklist changes no standing agent or verification rule.
 
 | Status | Count |
 |---|---|
-| Done | 14 |
-| Partial | 45 |
+| Done | 15 |
+| Partial | 44 |
 | Not started | 34 |
 | Unknown | 2 |
 
@@ -152,7 +152,7 @@ to PR #175; this checklist changes no standing agent or verification rule.
 
 | Stage | Items | Done | Open |
 |---|---|---|---|
-| Admission evidence | 40 | 11 | 29 |
+| Admission evidence | 40 | 12 | 28 |
 | Study measurement | 22 | 0 | 22 |
 | Later improvement | 33 | 3 | 30 |
 
@@ -176,7 +176,7 @@ excuses it in writing.
 | Model agnosticism | 6 | 1 | 3 | 2 | 0 |
 | Accessibility | 6 | 2 | 3 | 1 | 0 |
 | Legal and policy | 5 | 2 | 1 | 2 | 0 |
-| Deployment and ops | 6 | 1 | 2 | 3 | 0 |
+| Deployment and ops | 6 | 2 | 1 | 3 | 0 |
 | Community and beta cohort | 4 | 0 | 1 | 3 | 0 |
 | Community governance and self-policing | 12 | 1 | 4 | 7 | 0 |
 | Distinctiveness: why players return | 7 | 0 | 3 | 4 | 0 |
@@ -322,7 +322,7 @@ runbooks, records), Ran (script executed), Inference (proposal, not a repo fact)
 | ID | Item | Exit criterion | Status | Evidence | Stage |
 |---|---|---|---|---|---|
 | F1 | Fly staging twin | `/health` ok, invite gate closed, `/speak` returns ai true. | Not started | (Docs) Needs Mark's Fly account, billing, flyctl and token ([docs/infrastructure/fly-deployment.md](../infrastructure/fly-deployment.md)). | Admission evidence · Mark decides |
-| F2 | Release candidate | Version bumped from `0.1.1rc2`, tag cut, release workflow green, wheel smoke passes. | Partial | (Code, prior verification) The candidate remains `0.1.2rc1`; PR #172 verified its schema-32 wheel before this provisional schema-33 batch. The next candidate must pass its current installed-wheel gate; no tagged release workflow or published-artifact verification is claimed here. Cutting `v0.1.2-qa.1` remains open; the last published QA tag is still `v0.1.1-qa.2`. | Admission evidence |
+| F2 | Release candidate | Version bumped from `0.1.1rc2`, tag cut, release workflow green, wheel smoke passes. | Done | (Release, 2026-12-30) The owner pushed `v0.1.2-qa.1` at `fe25f67` (#244), the commit the staging twin has run since 2026-12-23. The [Release workflow run](https://github.com/mark-weeks/hello-nested-worlds-adventure/actions/runs/52832532438) passed Ruff, the full Python suite (4,998 passed, 4 skipped: four history-dependent cases in `tests/test_deploy_staging_workflow.py` that skip in the job's depth-one checkout and pass with full history), Vitest with a byte-fresh bundle, the Playwright smoke and the installed-wheel smoke on the exact wheel it attached, and published the [prerelease](https://github.com/mark-weeks/hello-nested-worlds-adventure/releases/tag/v0.1.2-qa.1) with `enfolded-0.1.2rc1-py3-none-any.whl` (schema 37). It is a QA prerelease, not a production release. Earlier: the candidate was `0.1.2rc1` from #169, and PR #172 verified its schema-32 wheel. | Admission evidence |
 | F3 | Secrets via a secure channel | Secrets set only with `fly secrets` and never in the repo. | Not started | (Docs) Runbook. Only after Mark confirms. | Admission evidence · Mark decides |
 | F4 | Rollback | A previous release is redeployed on staging in under 10 min. | Partial | (Code, docs) `scripts/deploy.sh --rollback <image>` backs up first, refuses a failed backup, compares the live `schema_version` with the image's migrations, and runs `fly deploy --image` only when they match. The procedure is [fly-deployment.md](../infrastructure/fly-deployment.md#same-schema-release-rollback) and [delivery-recovery.md](../infrastructure/delivery-recovery.md#same-schema-release-rollback). A cross-schema downgrade stays the disaster restore, which abandons later history. The live staging redeploy, timed under 10 min, has not been run; it waits on a Fly app (F1). | Admission evidence |
 | F5 | Incident response | One-page playbook: kill switches, redaction, who decides. | Done | (Docs) [incident-response.md](../infrastructure/incident-response.md) names the kill switches and caps in `server/guard.py`, how `fly secrets set` restarts the one machine, invite revocation and sanctions, moderation hold, `redact`, and when to roll back versus restore. Mark Weeks decides. Juries (G6, G7) are deferred until reports outrun the owner's 24-hour reading ([item 32](owner-decisions-2026-11-18.md#2-adopted-answers)) and are not active; until then the owner alone decides sanctions, redaction and deletion (G3, G8), while the second operator reads the report queues and the log and can use the kill switches ([O8](owner-decisions-2026-11-20.md#o8-people-and-dates)). No held policy (age, chat permanence, destinations, world status, backup retention) is decided here. | Admission evidence |
@@ -469,3 +469,4 @@ backups, consent, provider or spend decisions.
 - Status update on 2026-11-21 (the status pull request) for the owner decisions of [18 November](owner-decisions-2026-11-18.md) and [20 November](owner-decisions-2026-11-20.md). No row changes status, and the counts are unchanged: Done 13, Partial 45, Not started 35, Unknown 2 (`tests/test_beta_checklist_counts.py`). The held-decisions table records the decided rows: destinations (rules 1 to 4 accepted; no data use note written), spend amounts (adopted, to be confirmed in the policy file), ADR statuses, the watch route (ADR-035 still Proposed), world status (held until the read-out), governance, the covenant wording, agents in the first cohort, ADR-036, the watch venue and voice mode, and the off-host backup. Open questions 1 to 8 are answered; question 9 is not. Evidence is updated for S2, E1, E2, M4, D3, L4 and P3. The admission gate separates the builds due before the kept world's first production boot from those due before the first cohort invitation (a partial list that points to O17), and notes that the second operator is named by 27 November and before any watch invitation. The adapters row names OpenAI's endpoint as the data use note candidate (G1), and the ADR-statuses row gives each Q4 decision's status. Later in the same pull request, C2c, E1, K1, B3, F5, G3, G4, G8 and G10, P3's rehearsal length, the governance note and the Fly account row were corrected where they still showed a decided question as open. No entry requirement is added.
 - Status update on 2026-12-14 (the status pull request for #186 to #211). L5 moves from Not started to Done (#194). Evidence only, no status change: E2, S1, P3, P4, P5, P6, K1, S5, L3, R3, M4, D3 and A1, whose stale "No honesty rule exists" is replaced. The admission notes record X2 (#191), the solo watch (13 December decisions L1 and L4) and the requirement-5 probe and clear. Counts are Done 14, Partial 45, Not started 34 and Unknown 2. The twin's state is as the owner reported it on 2026-12-13 and is not checkable from the repository. No other row was re-read.
 - Status update on 2026-12-21 (the status pull request for #213 to #236, `main` at `f744fbd`). No status changes, so the counts stay Done 14, Partial 45, Not started 34 and Unknown 2. Evidence only: B2 (optional PostHog on the staging twin, #228), D2 (the gate and seed-382 figures after #227, re-run), D4 and L4 (scene prompts after #217 and #220), D5 and Y6 (the generative score, #214, and the Y6 citations that pointed at the retired explorer), and the "On puzzles" note. P6: migrations 0001 to 0036 are on `main` and the pinned schema version is 36; `0035_participant_history` adds three partial indexes and `0036_participant_former_names` adds one empty table, and neither rewrites a row. Where an older row or note says "both clients" or cites the original explorer, read it as of its own date: the explorer was retired on 2026-12-15 (#218) and one React client remains. The human acceptance, accessibility, device and recovery checks in this inventory are all still outstanding. No other row was re-read.
+- Status update on 2026-12-30 for the `v0.1.2-qa.1` prerelease. F2 moves from Partial to Done: the tag is cut at `fe25f67`, the [Release workflow run](https://github.com/mark-weeks/hello-nested-worlds-adventure/actions/runs/52832532438) is green and the published wheel passed its installed-wheel smoke. Counts are Done 15, Partial 44, Not started 34 and Unknown 2.
