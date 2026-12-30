@@ -109,7 +109,9 @@ alerts, the restore rehearsal and the remaining drills) as done.
   from `fe25f67` (#244), then the head of `main`
   ([run](https://github.com/mark-weeks/hello-nested-worlds-adventure/actions/runs/51430057146)),
   with its backup, schema check and `/health` steps passing. That shows a
-  schema-37 image is serving. The applied schema version was not read.
+  schema-37 image is serving. The job's schema check logged `live schema 37;
+  checkout schema 37` at 20:24:39 UTC, before the deploy step; the applied
+  schema version was not read again after the deploy.
 - **The cohort has started.** The owner records that the 8–12 person cohort
   started on 2026-12-23 on the twin
   ([record above](#cohort-start--owner-record-2026-12-30)). Its
@@ -120,8 +122,13 @@ alerts, the restore rehearsal and the remaining drills) as done.
   led to #206, #207, #208 and #211; the later rounds, and the owner's own
   direction after his 15 and 19 December sessions, led to #213–#244. The
   [Round 6 record](../evaluation/2026-12-20-round-6.md) holds the latest
-  observations (Codex and Grok Bot, small samples) and the checks to run
-  together on the twin, and the
+  written-up observations (Codex and Grok Bot, small samples) and the checks
+  to run together on the twin. A Round 7 on the twin has no record of its
+  own; the changelog entries for #238, #239 and #240 carry what it observed:
+  both a settled and a disturbed badge on one place, a galaxy and a region
+  that named the finisher of a set but not who first lit it, and three
+  reloads after automatic entry that lost the room. Those entries record the
+  fixes as merged and tested, not as seen again on the twin. The
   [voice-inputs record](../evaluation/2026-12-21-voice-inputs.md) holds the
   offline request captures and the staging comparison still to run. Not yet
   established by anyone: a first finish seen on staging, two invitations
@@ -440,9 +447,11 @@ pages link to it.
 
 Migration numbers are assigned at merge time. The first batch to merge takes
 the next free number. Drafts must not reserve numbers. The current top
-migration on `main` is `0036_participant_former_names` (one empty table that
-reserves a participant's former names, #235, approved by the owner at that
-merge). Before it, `0035_participant_history` (three partial indexes over
+migration on `main` is `0037_group_registration_invites` (group
+registration invites, #242), so the next migration to merge takes `0038`.
+Before it, `0036_participant_former_names` (one empty table that reserves a
+participant's former names, #235, approved by the owner at that merge),
+`0035_participant_history` (three partial indexes over
 existing history for the owner's own speech and credit reads, #229),
 `0034_world_node_names_unique` (a unique index on place names within a world,
 [ADR-041](../decisions/ADR-041-natural-unique-names.md), #183),

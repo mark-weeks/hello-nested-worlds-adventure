@@ -137,8 +137,8 @@ made only where stated.*
   `fe25f67` (#244), then the head of `main`, with its backup, schema check and
   `/health` steps green
   ([run](https://github.com/mark-weeks/hello-nested-worlds-adventure/actions/runs/51430057146)).
-  That shows the build is serving. The schema version on the twin was not
-  read for this page.
+  That shows the build is serving. The job's schema check logged schema 37
+  on the twin before the deploy step; it was not read again afterwards.
 - **AI agents play-tested it first.** Claude, Codex and Grok Bot played the
   twin in successive rounds from 13 to 20 December. Their findings drove
   #206–#211 and then #213–#244: one React client with a whole-world map (the
@@ -219,7 +219,7 @@ A propagation system that carries effects up and down the hierarchy with dampeni
 A named cast of twelve deterministic FSM travelers with distinct personas, goals, and relationships to specific nodes and scales — their traversal and in-character banter run without model calls, and the configured voice model responds only when they are addressed directly (`/agent/voice`). Agents traverse the world, interact with nodes and each other, accumulate memory, keep one recorded commitment, and can be engaged in conversation. Some destabilize; some tend. Their behavior is driven by goals and shaped by world state.
 
 **Persistence** (`persistence/`)
-World state lives in a database. The multiverse exists between sessions. Interaction history, causal state, agent memory, participant ownership, stored puzzle content, delivery queues, community ideas, recorded speech ownership and reserved former names persist across 36 additive migrations. Multiple participants can be present simultaneously.
+World state lives in a database. The multiverse exists between sessions. Interaction history, causal state, agent memory, participant ownership, stored puzzle content, delivery queues, community ideas, recorded speech ownership and reserved former names persist across 37 additive migrations. Multiple participants can be present simultaneously.
 
 **Server** (`server/`)
 Real-time API layer. WebSocket-based synchronization for multi-participant presence and player chat, broadcasting causal events to all connected clients. REST endpoints for world state, observation, puzzles, node speech, scale-native actions, the journal, the situation and the Ideas board. Serves the one React client at `/`, `/app` and `/map`, and the account pages `/identity`, `/journal` and `/privacy`.
