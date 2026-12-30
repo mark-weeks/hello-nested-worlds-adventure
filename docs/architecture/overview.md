@@ -95,7 +95,7 @@ Model-backed persona system. The default provider is Anthropic; this is an imple
 - Agents attempt puzzles under the engine's rules (difficulty-weighted, reproducible, can fail) and never claim human progress; memory is keyed by node name; M4 attention (ADR-022) separates known places from relevant revisits and bounds work per heartbeat tick
 
 ### `persistence/` — World State
-SQLite-backed store, WAL mode, 36 additive migrations (`persistence/migrations/`, applied atomically per file).
+SQLite-backed store, WAL mode, 37 additive migrations (`persistence/migrations/`, applied atomically per file).
 - **`__init__.py`** — world identity (`world_nodes`, `world_meta` with write-once `pin_world_meta`), the append-only chronicle (`record_mutation`, `get_node_history`, `get_mutations`), chronicled deltas (`record_substance_change` / `record_substance_transition`) and the state-at-T fold (ADR-009/011), agent runs and memory, puzzle results, invite keys and registration tokens, cost budgets, image cache, online backup/restore, content-level redaction and double-gated pruning
 - **`participants.py`** — participant identity separate from credentials (ADR-024): journal notes, published profile, home bookmark, credential rotation, the private count of a participant's own solves and first lightings, and name changes with reserved former names (migration 0036; [discovery and return](../development/discovery-return.md))
 - **`speech.py`** — the read behind `GET /speech/history`: a participant's own recorded exchanges with one place or traveler, found by owner through the partial indexes of migration 0035, across key rotation and without redacted turns

@@ -396,6 +396,54 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **One registration link can now admit a whole group** (`persistence/migrations/0037_group_registration_invites.sql`,
+  `persistence/__init__.py`, `main.py`, `server/analytics_api.py`, `server/product_analytics.py`,
+  `tests/test_group_invites.py`). At the owner's request (2026-12-22): sending one single-use
+  link per tester had become a chore. `invite create --group '<name>' --max <people>`
+  makes a link that admits that many registrations and stops after 30 days (`--days`
+  changes it; the limit is always stated, so no link is unlimited). Each person still
+  chooses a unique name and gets a per-user key, so identity, journals and per-player
+  analytics are unchanged. The count and the mint share one `BEGIN IMMEDIATE`
+  transaction: 8 simultaneous registrations against a 3-place link admit exactly 3.
+  A taken name uses no place. A full or expired link answers the same 403
+  "this invite is not valid" as an unknown one, and the registration page is unchanged.
+  `invite tokens` shows use and expiry, `invite list` shows each player's group, and
+  `invite cancel` closes a link without touching accounts it made. Plain
+  `invite create` is still single-use with no expiry. Invites spent before the
+  migration read as spent with no backfill (`redeemed_at` remains the spent mark). The player's group lives in a
+  table of its own, because two upgrade tests hold `invite_keys` rows to their exact
+  shape.
+  With product analytics on, the group name is set on the player's PostHog person
+  (`invite_group`, a `$set` event) when the browser asks for the analytics settings,
+  which the server refuses until the participation notice is answered; nothing is
+  sent at registration. This widens the closed list of what leaves the server by one
+  operator-written label; the runbook's notice draft gains a clause for it.
+  The invite commands print `https://<app>.fly.dev` when `FLY_APP_NAME` is set and
+  `<BASE>` otherwise. Not verified: whether a `fly ssh console -C` session carries
+  `FLY_APP_NAME`, and the `$set` event against live PostHog (checked against
+  PostHog's ingestion documentation only).
+  Codex's executing review of `113efcf` found two defects, both fixed here: the
+  persistence call stored a group link with no expiry when the caller omitted one,
+  and `invite tokens` then failed on the null date (it now refuses to store one, and
+  the listing tolerates such a row); and an expired link still appeared in the default
+  list and could be cancelled, which replaced its expired status (listing and both
+  cancel paths now use the same liveness rule as registration).
+  **Verified:** Ruff passed. The full Python run gave 4,989 passed, 4 skipped and 3 failed:
+  two schema-upgrade tests compare every `invite_keys` row across an upgrade, and the
+  first draft added a column to that table. The group record moved to its own table
+  (`invite_key_groups`, which key rotation carries along), and those 3 plus the 11
+  affected files were re-run: 380 passed. The full Python suite was not repeated after
+  that change. Vitest (464 passed), bundle freshness and installed-wheel smoke passed.
+  After the review fixes, 9 affected files were re-run: 421 passed.
+  Playwright not run locally. 34 new tests cover the limit, expiry, cancel, rotation, the
+  concurrent last place, `POST /register`, the commands and the PostHog event.
+  **Irreversibility check:** migration added — `0037` is additive only (four columns
+  with defaults on `registration_tokens`, and a new `invite_key_groups` table, all
+  operational tables outside the chronicle); no golden re-pin, no new `world_mutations`
+  write path, no world-meta pin, no era bank. It changes who can register (an
+  authentication surface), so the merge waits for the owner's read; the owner asked
+  for this build in the project thread on 2026-12-22.
+
 - **Reserve a traveler's name across edits** (`server/participant_api.py`,
   `persistence/participants.py`, `server/rooms.py`, `server/websocket.py`,
   `docs/development/discovery-return.md`). The owner asked for editable,
@@ -772,6 +820,120 @@ A refused address is tried, then the next. A refusal that uses 60% of the budget
   **Irreversibility check:** none — no migration, no golden re-pin, no new `world_mutations` write path, no world-meta pin, no era-bank edit. The diff is per-task model-id resolution, its tests, and operator docs.
 
 ### Fixed
+
+- **Puzzle shows progress and solver credit in the same place at all eleven
+  scales** (`frontend/src/components/Interact.jsx`, `Constellation.jsx`,
+  `static/app/`, `static/guide.html`, `puzzles/augury.py`, `puzzles/engine.py`,
+  `server/handlers.py`, `frontend/e2e/`).
+  A player looking for **Rooms and credit** on a planet had no way to tell
+  why it was missing (#243). **Progress and credit** now names the current
+  solver when known or marks the question unanswered. Seven scales explain
+  that the puzzle stands alone and point to the four with room or system
+  lists. The lists stay above the question, even on long boards.
+  At the owner’s request, the browser and CLI hide authored puzzle hints.
+  The Resonant Word keeps the letter feedback its rules depend on.
+  Review found that this also hid the Causal Augury’s rules. Every Augury
+  now offers the same reference for all 11 upward laws and the 5% cutoff
+  before the first guess. It reads the engine’s public rules without using
+  the puzzle’s hints, selecting a law for the player or forecasting a route.
+  **Verified:** Ruff, 464 Vitest checks, bundle freshness and installed-wheel
+  smoke passed. Python reported 4,999 passes and one skip. The skipped
+  history check passed separately after fetching the v0.1.1-qa.2 tag.
+  The hint change landed during that run, so the 26 answer-withdrawal and
+  frontend contract checks also ran separately and passed. Both versions
+  of the guide were checked in Chromium. All 40 focused browser tests
+  passed with one worker after an earlier two-worker run timed out loading
+  the world in a renewal test.
+  Keyboard journeys covered all eleven scales at 1440 × 900 and 390 × 844.
+  Moving from region to planet cleared the open list, its first finish
+  and the region’s own solver. A separate 320 px touch check found no
+  horizontal overflow at any scale with normal or doubled text.
+  After review, 76 focused Python checks and five Chromium tests passed.
+  At Amber Willow Fens the law reference was available before the first
+  guess and neither of two misses showed a hint. The reference fit at
+  1440 px, 390 px and 320 px with doubled text on the narrowest screen.
+  **Irreversibility check:** none — the browser and CLI show public rules
+  supplied separately from stored questions. No change to puzzle definitions,
+  birth or golden pins, migrations, chronicle writes, world metadata or era names.
+
+- **Enfolded tabs now show the spiral from the landing page’s social image**
+  (`frontend/public/favicon.svg`, `frontend/public/favicon.ico`, rebuilt in `static/app/`).
+  At the owner’s request, replaced the cube with the glowing squares from
+  [og-image.png](https://github.com/mark-weeks/mark-weeks.github.io/blob/db26181d88959c0e5a38ae74b42e6ddf508af39c/og-image.png).
+  Each square turns 14 degrees and spans 75% of the previous one. At tab sizes
+  the SVG thickens the outlines and omits the smallest folds to keep the center visible.
+  **Verified:** Ruff, Python (4,965 passed, 1 skipped), Vitest (464 passed), bundle
+  freshness and installed-wheel smoke passed. A focused Playwright check covered
+  8 local routes. All 3 ICO frames (16, 32 and 48 px) matched Chromium’s renders
+  of the SVG pixel for pixel.
+  **Irreversibility check:** none — only the icons and this entry changed.
+  No migrations, world writes, continuity pins or era names changed.
+
+- **Entering an opened room survives reload, and Puzzle points to the next
+  unanswered place** (`frontend/src/App.jsx`, `frontend/src/components/`,
+  `static/journal.js`, `static/identity.js`, `persistence/participants.py`,
+  `persistence/speech.py`, `frontend/e2e/`). All three Round 7 reloads
+  after automatic entry lost the room. The position queue now distinguishes
+  standing outside from entering, even while the room name stays the same.
+  A galaxy or region explains its separate puzzle credit and links to
+  unanswered members through the usual seal checks. The whole-world map
+  offers search by name or position. Following a roster entry keeps group
+  chat selected. Earlier exchanges show their place and local time. The
+  name editor counts slots and offers reserved names privately.
+  Grok Bot's Journal and Chronicle findings led to folding related arrivals
+  under Event details and distinguishing a pending or failed read from an
+  empty world history.
+  **Verified:** 464 Vitest checks, 36 focused name and participant checks
+  and 13 speech-history checks passed. Three Chromium cases covered map
+  and scene entry, a missed solve broadcast and consecutive interrupted
+  saves. The tab kept the room across both reloads and cleared its
+  recovery record after the server acknowledged entry.
+  Separate browser runs covered both constellation scales, name reuse,
+  Chronicle recovery and map search down to 320 pixels with doubled text.
+  See the PR verification record for the combined run.
+  **Irreversibility check:** none — existing position and rename operations
+  keep their authorization and ownership rules. Other server changes read
+  existing records. No migration, chronicle write path, birth or golden
+  change, world metadata pin or era bank edit.
+
+- **Voices credit the first lighting and travelers weigh different choices** (`consciousness/__init__.py`,
+  `persistence/__init__.py`, `server/handlers.py`, `tests/test_constellation_credit.py`).
+  In Round 7 a galaxy and a region could name the finisher but denied
+  knowing who first lit the set. Both voice routes now read Puzzle’s
+  first local lighting even after renewal or ten newer events. A withheld
+  record supplies no name, date or reason. Unlit sets without a record
+  add no prompt text. Dates carry UTC and the prompts discourage guessing
+  the visitor’s local day after Grok Bot saw a one-day discrepancy. All
+  four travelers sampled in the same galaxy advised tracing the strain.
+  Each archetype now weighs a different choice at a disturbed place,
+  without seeing peers’ replies to the same question. The comparison uses
+  the original traveler name before formatting.
+  **Verified:** 184 focused tests and 32 fragment tests passed, as did
+  Ruff and whitespace checks. Offline captures covered both scales, both
+  voice routes and all 12 cast members. Review checks covered redaction,
+  names that render alike, and synthetic credit in both evaluation paths
+  with player database access forbidden. The cache advisory estimates
+  4,191 and 2,204 tokens. No live calls, output quality or cache hits
+  measured.
+  **Irreversibility check:** none — only prompts and read-only projections
+  change at runtime. Test writes target temporary databases. No migration,
+  new chronicle write path, birth or golden change, world-meta pin or
+  era bank change.
+
+- **A settled place no longer shows a second badge for an old disturbance**
+  (`multiverse/utils.py`, `causality/wiring.py`, `causality/staging.py`,
+  `tests/test_live_conditions.py`). Round 7 found both conditions active
+  in Hidden Crown Chamber and on both object passages. Alerts have always
+  cleared stabilization. Before #225, a later solve left the disturbance
+  set. Live readers and event handlers now treat that pair as settled.
+  Wayback retains both flags at the original step.
+  **Verified:** Ruff and 64 focused tests passed. The two legacy checks
+  that failed before the fix now agree on the room and child across
+  `/world`, `/node`, descriptions and voice. A strength 0.1 hop on a
+  cache-only place produced one settled broadcast and zero material deltas.
+  **Irreversibility check:** none — only live reads and the inputs to existing
+  transitions change. No migration, golden re-pin, new chronicle writer,
+  history rewrite, world metadata or era bank change.
 
 - **Keep names, portraits and place descriptions current in the browser**
   (`frontend/src/App.jsx`, `frontend/src/components/AccountBar.jsx`,

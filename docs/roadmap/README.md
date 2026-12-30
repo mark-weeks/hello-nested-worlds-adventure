@@ -1,16 +1,16 @@
 # Roadmap index — what governs now
 
-*Updated on 2026-12-21 against `main` at #236 (`f744fbd`, merged
-2026-12-20 20:16 PST). The text changed in this pass was re-read at that
-commit, and the shipped list below runs through #236. No `v0.1.2*` tag
+*Updated on 2026-12-30 against `main` at #244 (`fe25f67`, merged
+2026-12-23 12:23 PST). The text changed in this pass was re-read at that
+commit, and the shipped list below runs through #244. No `v0.1.2*` tag
 exists; the newest tag is `v0.1.1-qa.2`. The staging twin's setup is as the
 owner reported it on 13 December. Its deploys are read from the Deploy
 staging workflow's runs on GitHub; nothing else about the twin can be
 checked from the repository. This page keeps four claims apart: merged on
 `main`, verified locally or in CI, verified on the staging twin, and
 accepted by human testers. A merge establishes only the first two.
-Sections this pass did not change were last verified on 2026-12-14 at #211
-or, where that pass says so, on 2026-11-21 at #190.*
+Sections this pass did not change were last verified on 2026-12-21 at #236,
+on 2026-12-14 at #211 or, where that pass says so, on 2026-11-21 at #190.*
 This is the one place that says which roadmap documents are live, which
 decisions are open, and which plans are archived. Update it whenever a plan
 ships, a decision is ratified, or a document moves to
@@ -71,6 +71,21 @@ restore rehearsal and the remaining drills are due before the first cohort
 invitation (L5). L7 directs agents to add no review layer, sign-off or
 rehearsal without naming the harm it prevents at the project's scale.
 
+## Cohort start — owner record, 2026-12-30
+
+The owner records that **the 8–12 person cohort started on 2026-12-23**. He
+stated it on 2026-12-30 in the working chat; it takes effect with his merge
+of the pull request that added this section. The cohort plays on the staging
+twin, by personal invitation.
+
+This is the record that
+[AGENTS.md's current delivery priority](../../AGENTS.md#current-delivery-priority)
+names as its end condition: after it, normal task scope and the owner's
+recorded priorities govern agent-chosen work. The record changes no other
+decision. It does not record a newcomer watch, and it does not record the
+items L5 deferred to before the first cohort invitation (off-host backups,
+alerts, the restore rehearsal and the remaining drills) as done.
+
 ## Where the project stands
 
 - **Production is not deployed.** The hosted world at enfolded.world has never
@@ -89,17 +104,21 @@ rehearsal without naming the harm it prevents at the project's scale.
   re-read. Optional PostHog analytics for the twin is merged (#228) and off
   unless its two settings are present; whether it is on is the owner's
   setting on the twin, disclosed in the twin's notice text. Later deploys go
-  through the Deploy staging workflow, which has run eight times, each
-  green, from 13 to 21 December. The latest finished on 2026-12-21 04:25 UTC
-  from `f744fbd` (#236)
-  ([run](https://github.com/mark-weeks/hello-nested-worlds-adventure/actions/runs/50727732034)),
+  through the Deploy staging workflow, which has run twelve times, each
+  green, from 13 to 23 December. The latest finished on 2026-12-23 20:25 UTC
+  from `fe25f67` (#244), the head of `main`
+  ([run](https://github.com/mark-weeks/hello-nested-worlds-adventure/actions/runs/51430057146)),
   with its backup, schema check and `/health` steps passing. That shows a
-  schema-36 image is serving. The applied schema version was not read, and
-  nobody has yet played the Round 6 changes there.
-- **Agent play tests, no human testers yet.** Claude, Codex and Grok Bot
+  schema-37 image is serving. The applied schema version was not read.
+- **The cohort has started.** The owner records that the 8–12 person cohort
+  started on 2026-12-23 on the twin
+  ([record above](#cohort-start--owner-record-2026-12-30)). Its
+  first-session observations, reports and seven-day return are not yet
+  written up in the repository.
+- **Agent play tests came first.** Claude, Codex and Grok Bot
   played the twin in successive rounds from 13 to 20 December. Rounds 1 and 2
   led to #206, #207, #208 and #211; the later rounds, and the owner's own
-  direction after his 15 and 19 December sessions, led to #213–#236. The
+  direction after his 15 and 19 December sessions, led to #213–#244. The
   [Round 6 record](../evaluation/2026-12-20-round-6.md) holds the latest
   observations (Codex and Grok Bot, small samples) and the checks to run
   together on the twin, and the
@@ -108,21 +127,30 @@ rehearsal without naming the harm it prevents at the project's scale.
   established by anyone: a first finish seen on staging, two invitations
   completing a set together, the Round 6 changes in play, voice quality by
   reading or listening, the score by ear, and the accessibility and device
-  checks. No human tester has played. The owner invites human testers when
-  he judges the fixes ready.
+  checks. This paragraph describes the agent rounds; nothing from the cohort
+  is recorded against these items yet.
 - **Dates.** The watch sessions of 8, 10 and 11 December and the 14 December
-  read-out in O8 did not happen (L6). The owner sets new session dates; the
-  read-out follows the last session, and the cohort start is set there. The
+  read-out in O8 did not happen (L6), and no later watch session or read-out
+  is recorded. The cohort started on 2026-12-23 by the owner's record. The
   October 31 target in the
   [beta readiness record](../evaluation/2026-10-03-beta-readiness.md) lapsed
-  earlier, and the January targets are withdrawn (item 39). Still open for the
-  cohort: backup activation, hosted restore, freshness alerting, device
+  earlier, and the January targets are withdrawn (item 39). Not recorded as
+  done for the cohort: backup activation, hosted restore, freshness alerting, device
   checks, first-session observations and the seven-day return.
 - **Shipped on `main` since `0.1.0-beta`** (the `[Unreleased]` section of
   [`docs/CHANGELOG.md`](../CHANGELOG.md) holds the measured record). Since
-  the readiness record, #110–#236, by subject and newest first within each.
+  the readiness record, #110–#244, by subject and newest first within each.
   Since #211 (merged; each entry's own checks are in the changelog, and none
   is yet accepted by a human tester):
+  - *Since #236:* one registration link can admit a group, with a limit and
+    an expiry, migration `0037_group_registration_invites` (#242); Puzzle
+    shows progress and solver credit in the same place at all eleven scales,
+    and the browser and CLI no longer show authored hints (#244); browser
+    tabs use the landing page's spiral (#241); entering an opened room
+    survives reload, and Puzzle points to the next unanswered question of a
+    set (#240); voices credit the first lighting and travelers weigh
+    different choices (#239); a settled place no longer shows a second badge
+    for an old disturbance (#238).
   - *Identity and return:* 16 illustrated avatars, a name editor, tab icons,
     and place details that refresh on return and after a nearby solve (#236);
     a player can change their traveler name, unique against every current
